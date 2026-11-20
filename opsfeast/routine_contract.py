@@ -6,6 +6,8 @@ import json
 import re
 from . import ConfigError, mapping, plain_values
 
+from .inspection_snapshot import cached
+
 VERSION='0.1.0'
 ROUTINES='python-routines'
 MEAL='recipe-meal'
@@ -20,6 +22,7 @@ class RoutineSpec:
     platforms: tuple
 
 
+@cached(watch=lambda directory, metadata: [directory])
 def validate(directory,metadata):
     from .recipe_launch import describe as launch
     launch(metadata)

@@ -19,6 +19,16 @@ For per-installation Web ports and agent ownership, follow [Web endpoint 0.2.0](
 For reviewed recipe/Core output participating in a multi-host Console task, use [shared task river 0.1.0](../../docs/shared-console.md) and the [record-service skill](../opsfeast-console-records/SKILL.md): declare task targets and tag host-specific blocks with target_id. This is an optional record presentation service, not automatic recipe logging or multi-host execution. Preserve the recipe's own scope/results and the task's per-host authorization; the reader's host TAB never selects execution targets.
 
 
+For slow Web review, use [request-local preflight](../../docs/web-recipe-menu.md#request-local-preflight-reuse).
+The existing preview endpoint shares static reads/plans within one request, not
+across executions. Keep per-host parameters separate and retain fresh Start/worker
+fingerprint checks. A changed input returns `preflight_inputs_changed_retry`;
+return to selection/review without retrying or executing automatically. The status
+beside the checkbox names checks and elapsed waiting; it is not measured item
+completion. The internal inspection snapshot must not wrap host execution or
+be used as a recipe-authoring cache.
+
+
 ## Human-directed interactive programs
 
 Recipe experience now uses [structured note associations](../../docs/host-notes.md#relate-notes-to-recipes).
@@ -1013,4 +1023,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-19 09:15:37*

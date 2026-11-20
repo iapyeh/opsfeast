@@ -34,7 +34,7 @@ def install(app, *, product, root, require_admin, json_body):
         return JSONResponse(status_code=422, content={'detail':str(exc)})
     @app.exception_handler(RecipeRunError)
     async def selection_error(request, exc):
-        return JSONResponse(status_code=409 if str(exc) in ('recipe_selection_already_running', 'recipe_preview_changed_review_again', 'recipe_preview_expired') else 422,
+        return JSONResponse(status_code=409 if str(exc) in ('recipe_selection_already_running', 'recipe_preview_changed_review_again', 'recipe_preview_expired', 'preflight_inputs_changed_retry') else 422,
                             content={'detail': str(exc)})
     from contextlib import asynccontextmanager
     previous = app.router.lifespan_context

@@ -9,6 +9,8 @@ from opsfeast import ConfigError, mapping, plain_values
 from recipe_dispatch import declared_version
 from recipe_inputs import prepare_vars
 
+from opsfeast.inspection_snapshot import cached
+
 CONTRACT = 'python-session'
 REPORT_CONTRACT = 'python-report'
 CORE_CONTRACT = 'python-recipe'
@@ -17,6 +19,7 @@ VERSION = '0.1.0'
 STATUSES = {'success', 'partial', 'failed', 'skipped', 'unsupported'}
 
 
+@cached(watch=lambda directory, metadata, **kwargs: [directory])
 def validate(directory, metadata, *, identity_directory=None):
     if isinstance(metadata.get('runner'),dict) and metadata['runner'].get('contract') in ('python-routines','recipe-meal'):
         from opsfeast.routine_contract import validate as validate_routines

@@ -383,6 +383,10 @@ def unique_mapping(loader, node, deep=False):
 UniqueLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, unique_mapping)
 
 
+from .inspection_snapshot import cached as _inspection_cached
+
+
+@_inspection_cached(watch=lambda path: [path])
 def read_yaml(path):
     try:
         return yaml.load(path.read_text(encoding='utf-8'), Loader=UniqueLoader)

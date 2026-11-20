@@ -10,6 +10,7 @@ import tempfile
 from uuid import uuid4
 
 from opsfeast import ConfigError, read_yaml
+from .inspection_snapshot import cached
 from .transfer import checked, relative, digest, canonical, atomic, locked
 
 
@@ -41,6 +42,7 @@ def tree(directory):
     return files
 
 
+@cached(watch=lambda directory: [directory])
 def fingerprint(directory):
     return digest({name:{'sha256':digest(value),'executable':bool((Path(directory)/name).stat().st_mode & 0o111)} for name,value in tree(directory).items()})
 

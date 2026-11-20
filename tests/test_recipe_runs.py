@@ -364,6 +364,34 @@ class RecipeRunWebTests(unittest.IsolatedAsyncioTestCase):
     setUp = web.WebPreviewTests.setUp
     request = web.WebPreviewTests.request
 
+    async def test_mid_preview_change_returns_typed_conflict_without_leaking_a_plan(self):
+        import recipe_catalog
+        from opsfeast.web.app import create_app
+        with contextlib.redirect_stdout(io.StringIO()):
+            profile = Instance.open(self.root).init_profile()
+        path = profile.root / 'hosts.yaml'
+        path.write_text('hosts: {node: {connection: {local: true}}}\n')
+        app = create_app(self.root, agent_token='r' * 32)
+        original = recipe_catalog.inspect_one
+        changed = False
+        def inspect(*args, **kwargs):
+            nonlocal changed
+            if not changed:
+                changed = True
+                path.write_text(path.read_text() + '# concurrent edit\n')
+            return original(*args, **kwargs)
+        body = json.dumps({'profile': 'main', 'hosts': ['node'], 'recipes': [
+            {'reference': 'system/account/inventory/local-users', 'vars': {}, 'inputs': []}], 'timeout': 30}).encode()
+        with patch('recipe_catalog.inspect_one', side_effect=inspect), \
+             patch('subprocess.Popen', side_effect=AssertionError('must not execute')):
+            status, _, raw = await self.request('/api/v1/recipe-runs/preview', 'POST', body=body,
+                headers=[(b'authorization', b'Bearer ' + b'r' * 32), (b'content-type', b'application/json')], app=app)
+        self.assertEqual(status, 409)
+        self.assertEqual(json.loads(raw), {'detail': 'preflight_inputs_changed_retry'})
+        self.assertEqual(app.state.recipe_runs.plans, {})
+        self.assertIsNone(app.state.recipe_runs.active)
+        app.state.recipe_runs.close()
+
     async def test_auth_origin_exact_confirmation_and_read_only_discovery(self):
         from opsfeast.web.app import create_app
         with contextlib.redirect_stdout(io.StringIO()): profile = Instance.open(self.root).init_profile()

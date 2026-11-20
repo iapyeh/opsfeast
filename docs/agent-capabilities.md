@@ -32,6 +32,13 @@ Use [unified Recipe definition authoring](recipe-definition-authoring.md): every
 
 For Web plate progress, reuse the existing [saved execution API and river](web-recipe-menu.md#execution-page-and-return-navigation). New runs persist bounded `progress_events` in controller receive order across hosts; each event carries sequence, receive time, host, recipe references and text. The viewer renders a continuous timestamped log. Shared workers emit once; absent old events and truncation stay explicit. Reading never executes work.
 
+For Web plate preflight, reuse the [existing preview endpoint](web-recipe-menu.md#request-local-preflight-reuse).
+Its static reads/plans use one request-local snapshot, with isolated host parameters
+and changed-input rejection. Start and workers revalidate freshly. The internal
+inspection cache is not a host-execution or recipe-authoring API. The checkbox
+shows checks, elapsed waiting and completion nearby; no per-item percentage or
+automatic confirmation is implied.
+
 ## Design-only Recipe flow plans
 
 Use [the flow-plan skill](../skills/opsfeast-recipe-flows/SKILL.md) to design/review
@@ -978,4 +985,4 @@ grouped routine workers. Reuse existing recipe-runs reads for that selection; it
 not an installable Recipe or a CLI resume reference. Report Agent/multiple stages
 remain unsupported. Preserve user/external Recipes and historical data.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-19 09:15:37*

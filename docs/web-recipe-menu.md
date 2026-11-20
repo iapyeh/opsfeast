@@ -642,10 +642,48 @@ python -B -m opsfeast.execution_settings set --installation /path/to/opsfeast --
 POST `/api/v1/recipe-runs/preview` accepts the plate selection without threads. POST `/api/v1/recipe-runs` accepts preview_id, confirmed:true and optional threads. Omission uses the installation default at Start; supplied threads overrides it for this run only. The saved execution record exposes the actual threads, while plate drafts, meals and preview plans do not contain it. Invalid zero/negative/fractional/Boolean/null HTTP thread values fail before starting work. Repeated Start for an already-started preview returns its original run without changing threads. Scope/fingerprint validation and explicit execution confirmation remain intact. Synthetic tests verify runtime/default isolation, concurrency, stop, authentication and revision conflicts; no managed-host connections or fleet capacity claims are established.
 
 
-The review page immediately renders a provisional summary from the current plate/catalog while server validation runs in the background. Pending scopes are labelled unverified, technical details wait for the real plan, and confirmation/start remain disabled. Users can edit threads or return to the plate without waiting. Typed runtime thread values survive the incoming plan without requesting another preview; late responses cannot overwrite a returned/replaced page. This improves initial UI responsiveness without claiming that server validation itself has become faster.
+The review page immediately renders a provisional summary from the current plate/catalog while server validation runs in the background. Pending scopes are labelled unverified, technical details wait for the real plan, and confirmation/start remain disabled. Users can edit threads or return to the plate without waiting. Typed runtime thread values survive the incoming plan without requesting another preview; late responses cannot overwrite a returned/replaced page. The request-local reuse described below also reduces repeated server validation work.
 
 
 The threads input displays 8 immediately rather than an empty inheritance placeholder. Saved execution defaults are fetched independently of the full preview and replace that initial value when available. A manually entered per-run value is never overwritten by a late defaults response; the authoritative preview still controls confirmation.
+
+## Request-local preflight reuse
+
+The existing POST `/api/v1/recipe-runs/preview` reuses static reads and calculations
+within that one request: catalog discovery, parsed configuration, recipe contract
+validation, routine planning, inventory selection, code/engine fingerprints and
+configuration-file digests. Host-specific variables, account policies and scopes
+remain independent; cached mutable results are copied for each caller. No candidate
+program, connection or Recipe worker runs during preview.
+
+The internal `opsfeast.inspection_snapshot` scope is for static inspection only,
+not a recipe-authoring API or a cache around host execution. It is context-local,
+cleared when the request ends and never written to disk. Source/configuration
+contents and path types are checked again before returning. A changed dependency
+returns HTTP 409 `preflight_inputs_changed_retry`, discards the unusable preview
+and asks the reader to return to selection/review. It does not retry automatically.
+Start uses a separate fresh scope before creating workers; workers retain their
+own fresh fingerprint checks. No cached preview replaces execution revalidation.
+The opaque preview fingerprint now combines file digests rather than embedding
+raw configuration bytes; old previews must be reviewed again after a reload.
+
+The wait/completion/error status is beside the confirmation checkbox and linked
+through `aria-describedby`. While waiting it names the checks and shows elapsed
+seconds, with both confirmation and Start disabled. Elapsed time is not a percentage
+or a per-item backend progress count. A completed preview enables the checkbox;
+Start still needs the human's check and valid threads. Failure, leaving the view
+or a late response clears the timer without submitting work or overriding a newer
+view. Editing threads during validation keeps the existing one-preview behavior.
+
+Synthetic measurement on the maintainer's Python 3.14 environment: the same
+12-host/3-recipe (36-pair) read-only preview decreased from 10.228 s to 0.303 s.
+An expanded 30-host/12-recipe (360-pair) preview completed in 1.158 s. These are
+single local fixture measurements, not real-host or fleet timing guarantees.
+`tests/test_inspection_snapshot.py` checks bounded catalog scans, isolation,
+unchanged plan fingerprints, source changes, concurrent requests and fresh reads;
+`tests/test_recipe_runs.py` covers the authenticated conflict/no-execution behavior.
+`tests/test_routine_menu.mjs` checks adjacent accessible status, elapsed waiting,
+explicit confirmation, timer cleanup and late-response handling.
 
 ## Staged plate execution
 
@@ -718,4 +756,4 @@ Meals retain static readiness but suppress Web launch when a nested recipe needs
 an agent. See [launch guidance 0.1.0](python-workflows.md#agent-conversation-as-the-launch-surface)
 for fields, API readiness semantics, errors and authorization limits.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-19 09:19:02*

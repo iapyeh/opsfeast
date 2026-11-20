@@ -7,9 +7,12 @@ from pathlib import Path
 from opsfeast import ConfigError
 from host_runtime import now
 
+from ..inspection_snapshot import cached
+
 ROOT=Path(__file__).parent
 
 
+@cached(watch=lambda: [ROOT/'collection.json'])
 def catalog():
     return json.loads((ROOT/'collection.json').read_text())
 

@@ -27,6 +27,32 @@ test('meal is offered as a set rather than a duplicate recipe dish',()=>{
  assert.equal(groups.flatMap(g=>g.bundle).filter(i=>i.reference===item.reference).length,1);
 });
 class Node {events={};disabled=true;checked=false;textContent='';innerHTML='';nodes={};querySelector(s){return this.nodes[s]??=new Node();}addEventListener(n,f){this.events[n]=f;}}
+test('verification status sits beside confirmation, reports elapsed wait and stops when ready',async()=>{
+ const root=new Node();let resolve,tick,elapsed=0;const cleared=[];
+ const waiting=new Promise(done=>{resolve=done;});
+ const pending=reviewPlateRaw(root,{profile:'main',selection:{hosts:[],recipes:[]},e,
+  api:path=>path.endsWith('/settings')?Promise.resolve({threads:8}):waiting,
+  onEdit(){},onStarted(){throw Error('must not execute');},clock:()=>elapsed,
+  setIntervalFn:fn=>{tick=fn;return 7;},clearIntervalFn:id=>cleared.push(id)});
+ assert.match(root.innerHTML,/class="recipe-confirmation"><p id="recipe-preview-status"[^>]*role="status"/);
+ assert.match(root.innerHTML,/id="recipe-confirm"[^>]*aria-describedby="recipe-preview-status"/);
+ assert.ok(root.innerHTML.indexOf('id="recipe-preview-status"')>root.innerHTML.indexOf('recipe-review-details'));
+ assert.match(root.querySelector('#recipe-preview-status').textContent,/主機設定、菜色參數與檔案指紋.*0 秒/);
+ elapsed=9000;tick();assert.match(root.querySelector('#recipe-preview-status').textContent,/9 秒.*尚未連線或執行/);
+ assert.equal(root.querySelector('#recipe-confirm').disabled,true);
+ resolve({preview_id:'verified',profile:'main',pairs:[],timeout:30});await pending;
+ assert.deepEqual(cleared,[7]);assert.match(root.querySelector('#recipe-preview-status').textContent,/驗證完成.*可以勾選/);
+ assert.equal(root.querySelector('#recipe-confirm').disabled,false);
+ assert.equal(root.querySelector('#recipe-start').disabled,true);
+});
+test('leaving review cancels the wait indicator before a late response',async()=>{
+ const root=new Node();let resolve;const cleared=[];
+ const waiting=new Promise(done=>{resolve=done;});
+ const pending=reviewPlateRaw(root,{profile:'main',selection:{},e,api:()=>waiting,onEdit(){},onStarted(){},
+  setIntervalFn:()=>0,clearIntervalFn:id=>cleared.push(id)});
+ root.querySelector('#recipe-edit').events.click();assert.deepEqual(cleared,[0]);
+ resolve({pairs:[]});await pending;assert.deepEqual(cleared,[0]);
+});
 test('review cannot start before explicit confirmation and sends only the reviewed preview ID',async()=>{
  const root=new Node(),calls=[],started=[];
  const plan={preview_id:'reviewed',profile:'main',pairs:[],connection_groups:[],timeout:30,worker_deadline_seconds:600};

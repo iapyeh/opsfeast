@@ -5,6 +5,8 @@ from pathlib import Path
 import re
 from opsfeast import ConfigError
 
+from opsfeast.inspection_snapshot import cached
+
 MATCH_FIELDS = {'os_name', 'distribution_id', 'os_version', 'distribution_version', 'kernel_release', 'architecture'}
 
 
@@ -103,6 +105,7 @@ def select(entries, facts):
     return winners[0]
 
 
+@cached(watch=lambda directory: [directory])
 def bundle_digest(directory):
     digest = hashlib.sha256()
     for path in sorted(directory.rglob('*.py')):

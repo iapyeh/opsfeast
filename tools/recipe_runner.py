@@ -18,6 +18,7 @@ from terminal_events import emit
 from console_output import print_report
 
 from host_runtime import connected, now
+from opsfeast.inspection_snapshot import cached as _inspection_cached
 from recipe_dispatch import validate, bundle_digest
 from recipe_inputs import RecipeContext, prepare_vars, cli_variables
 import recipe_contract
@@ -145,9 +146,12 @@ def save_receipt(path, report):
                                'error_type':type(exc).__name__}
 
 
+
+
+@_inspection_cached()
 def preflight(root, host, recipe, cli_vars=None, assignments=(), *, explicit_host=True):
-    config = Validator(root)
-    config.load(config.root / 'hosts.yaml')
+    from recipe_catalog import configuration
+    config = configuration(root)
     config.check_connections()
     if host not in config.hosts:
         raise ConfigError(f'unknown host ID: {host}')

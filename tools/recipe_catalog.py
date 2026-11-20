@@ -5,15 +5,19 @@ from pathlib import Path
 from opsfeast import ConfigError, Validator, REPOSITORY_RECIPES
 from recipe_inspection import inspect_one
 
+from opsfeast.inspection_snapshot import cached
+
 VERSION = '0.1.0'
 
 
+@cached()
 def configuration(root):
     config = Validator(root)
     config.load(config.root / 'hosts.yaml')
     return config
 
 
+@cached()
 def catalog(root=None, query=None, kind=None):
     sources = [{'name': 'repository', 'root': REPOSITORY_RECIPES.resolve(), 'enabled': True, 'prefix': ''}]
     if root is not None:
@@ -94,6 +98,7 @@ def catalog(root=None, query=None, kind=None):
     return result
 
 
+@cached()
 def choose(root, selector):
     if selector.startswith('bundle:'):
         selector = selector[len('bundle:'):]

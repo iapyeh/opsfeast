@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from . import ConfigError, Instance, Recipe, RootUnavailableError, REPOSITORY_ROOT
 from .routine_contract import validate,order,ROUTINES,MEAL
+from .inspection_snapshot import cached
 from host_runtime import connected,verify_connection_identity,identity,now,runtime_class,output
 
 @dataclass(frozen=True)
@@ -45,14 +46,22 @@ def _program(path):
     with _implementation_lock:return runpy.run_path(str(path))
 
 
-def engine_digest():
-    paths=[Path(__file__),Path(__file__).with_name('routine_contract.py'),Path(__file__).with_name('core.py'),*[REPOSITORY_ROOT/'tools'/name for name in ('root_access.py','host_runtime.py','inventory_property_types.py','inventory_attention.py','recipe_inputs.py','recipe_settings.py')]]
+def _engine_paths():
+    paths=[Path(__file__),Path(__file__).with_name('routine_contract.py'),Path(__file__).with_name('inspection_snapshot.py'),Path(__file__).with_name('core.py'),*[REPOSITORY_ROOT/'tools'/name for name in ('root_access.py','host_runtime.py','inventory_property_types.py','inventory_attention.py','recipe_inputs.py','recipe_settings.py')]]
     paths+=list((Path(__file__).parent/'inventory').glob('*.py'))+[Path(__file__).parent/'inventory/collection.json']
+    return paths
+
+
+
+
+@cached(watch=lambda: _engine_paths())
+def engine_digest():
     h=hashlib.sha256()
-    for path in sorted(paths):h.update(path.name.encode()+b'\0'+path.read_bytes())
+    for path in sorted(_engine_paths()):h.update(path.name.encode()+b'\0'+path.read_bytes())
     return h.hexdigest()
 
 
+@cached()
 def collection(metadata):
     from .inventory.service import catalog
     data=catalog()

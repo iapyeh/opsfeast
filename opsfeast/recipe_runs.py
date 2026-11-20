@@ -21,6 +21,7 @@ from uuid import UUID, uuid4
 
 from . import ConfigError
 from .core import Instance
+from .inspection_snapshot import InspectionSnapshot, cached
 
 VERSION = '0.1.0'
 MAX_STDOUT = 4 * 1024 * 1024
@@ -43,6 +44,7 @@ def _digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str, allow_nan=False).encode()).hexdigest()
 
 
+@cached()
 def inventory_selection(metadata, directory, selection=None):
     """Resolve explicit job/property scope without importing the collector."""
     if metadata.get('runner',{}).get('contract') in ('python-routines','recipe-meal'):
@@ -71,6 +73,9 @@ def inventory_selection(metadata, directory, selection=None):
             'catalog_sha256': _digest(data)}
 
 
+
+
+@cached(watch=lambda root, *args, **kwargs: [Path(root)/'feast.yaml', Path(root)/'inventory.yaml'])
 def prepare_pair(root, reference, host, variables, inputs, selection=None):
     """Static validation shared by preview and the worker immediately before run."""
     from recipe_catalog import choose, configuration
@@ -106,10 +111,10 @@ def prepare_pair(root, reference, host, variables, inputs, selection=None):
         identity = {'login_user': None, 'requested': None, 'inventory_root_selection': False,
                     'verified': False, 'local': True}
     selected_inventory = inventory_selection(item['descriptor'], directory, selection)
-    files = {str(p): p.read_bytes().hex() for p in config.documents}
+    files = {str(p): _file_digest(p) for p in config.documents}
     for name in ('feast.yaml', 'inventory.yaml'):
         path = root / name
-        if path.exists(): files[str(path)] = path.read_bytes().hex()
+        if path.exists(): files[str(path)] = _file_digest(path)
     # Reports accept only exact saved result IDs, not arbitrary server paths.
     safe_inputs = []
     from recipe_reports import result_path
@@ -118,7 +123,7 @@ def prepare_pair(root, reference, host, variables, inputs, selection=None):
             raise RecipeRunError('saved_report_result_id_required')
         path = result_path(root, value)
         safe_inputs.append(str(path))
-        files[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+        files[str(path)] = _file_digest(path)
     composition=None
     if item['descriptor'].get('runner',{}).get('contract') in ('python-routines','recipe-meal'):
         from .routine_execution import describe
@@ -142,6 +147,11 @@ def prepare_pair(root, reference, host, variables, inputs, selection=None):
                 public['invocation'].extend(['--job' if key == 'jobs' else '--property', name])
         public['invocation'].append('--json')
     return public, safe_inputs
+
+
+@cached(watch=lambda path: [path])
+def _file_digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 class RecipeRuns:
@@ -171,6 +181,18 @@ class RecipeRuns:
         return _digest({'root': str(profile.root), 'namespace': data['namespace'] if data else None})
 
     def preview(self, body):
+        result = None
+        try:
+            with InspectionSnapshot(error_type=RecipeRunError):
+                result = self._preview(body)
+            return result
+        except RecipeRunError:
+            if result is not None:
+                with self.lock:
+                    self.plans.pop(result['preview_id'], None)
+            raise
+
+    def _preview(self, body):
         if not isinstance(body, dict) or set(body)-{'meals'} != {'profile', 'hosts', 'recipes', 'timeout'}:
             raise RecipeRunError('invalid_recipe_selection')
         if not isinstance(body['profile'], str) or not body['profile']:
@@ -313,10 +335,11 @@ class RecipeRuns:
             try:validate_threads(threads)
             except ConfigError:raise RecipeRunError('invalid_recipe_threads') from None
             # Check every pair again before creating any worker.
-            for pair, choice in zip(plan['public']['pairs'], plan['private']):
-                current, _ = prepare_pair(plan['root'], pair['reference'], pair['host_id'], choice['vars'], choice['inputs'], choice.get('inventory_selection'))
-                if current['fingerprint'] != pair['fingerprint']:
-                    raise RecipeRunError('recipe_preview_changed_review_again')
+            with InspectionSnapshot(error_type=RecipeRunError):
+                for pair, choice in zip(plan['public']['pairs'], plan['private']):
+                    current, _ = prepare_pair(plan['root'], pair['reference'], pair['host_id'], choice['vars'], choice['inputs'], choice.get('inventory_selection'))
+                    if current['fingerprint'] != pair['fingerprint']:
+                        raise RecipeRunError('recipe_preview_changed_review_again')
             record = {'schema_version': VERSION, 'id': str(uuid4()), 'profile': plan['public']['profile'],
                       'profile_binding': plan['public']['profile_binding'],
                       'created_at': now(), 'completed_at': None, 'state': 'running', 'remote_cleanup': 'not_applicable',
