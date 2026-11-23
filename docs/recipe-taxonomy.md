@@ -2,6 +2,8 @@
 
 Recipes use **domain → optional subdomains → action → recipe name**. There is no fixed two-level path or fixed subdomain depth. The filesystem path provides one canonical browsing location; the descriptor ID identifies the recipe independently of that location. This guide defines authoring conventions, not a newly enforced descriptor schema.
 
+The Web Recipes index uses [discovery tags](web-recipe-menu.md#browse-by-asset-action-and-topic) for Asset, Action and Topic filters. The [design and Bundle trial](recipe-tag-design.md) records the assignment rules and evidence.
+
 ```text
 recipes/
   database/
@@ -89,4 +91,4 @@ The inventory normalizer and retention schema are moved byte-for-byte so existin
 
 Use stable descriptor IDs across classification-only moves. Update product registries, public examples, consumers/report filters, shared schema references, skills and installed-package resources together. Rebase relative document/schema links and test deep source selection, symlink boundaries, static discovery, package contents, offline replay and preserved historical references. A future general move command is not implemented by this directory reorganization; use a separately reviewed change with explicit affected references and no automatic user-data rewrite.
 
-*Last modified: 2026-11-09 13:04:56*
+*Last modified: 2026-11-23 14:03:44*

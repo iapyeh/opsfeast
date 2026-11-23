@@ -47,6 +47,23 @@ class RecipeTaxonomyTests(unittest.TestCase):
     setUp = vault_fixtures.VaultTests.setUp
     enable = vault_fixtures.VaultTests.enable
 
+    def test_bundle_discovery_tags_cover_every_descriptor(self):
+        from opsfeast.recipe_menu import menu
+        from opsfeast.recipe_tags import BUNDLE_TAGS
+
+        with patch('subprocess.Popen', side_effect=AssertionError('static discovery only')):
+            items = {item['reference']: item for item in menu()['items']}
+        self.assertEqual(set(items), set(BUNDLED))
+        self.assertEqual(set(BUNDLE_TAGS), set(items))
+        self.assertTrue(all(item['tags']['action'] for item in items.values()))
+        self.assertEqual(items['system/storage/inventory/disks-raid']['tags'], {
+            'asset': ['hardware', 'storage'], 'action': ['inventory', 'check'], 'topic': ['raid', 'status'],
+        })
+        self.assertEqual(items['feast/report/execution-summary']['tags']['asset'], [])
+        overview = items['system/inventory/overview']
+        self.assertTrue(overview['is_meal'])
+        self.assertEqual(len(overview['tags']['asset']), 5)
+
     def test_bundle_catalog_keeps_ids_versions_and_classified_leaves(self):
         result = catalog.catalog()
         self.assertEqual(result['status'], 'success', result)

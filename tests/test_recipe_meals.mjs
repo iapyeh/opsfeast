@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mealEntries,renderMealDetail,readMealForm} from '../web/assets/recipe-meals.mjs';
-import {renderRecipeCatalog,filterRecipes} from '../web/assets/recipe-catalog.mjs';
+import {renderRecipeGroup,filterRecipes} from '../web/assets/recipe-catalog.mjs';
 import {renderSetEditor} from '../web/assets/locales/recipe-menu-zh-TW.mjs';
 import {loginDestination} from '../web/assets/login-navigation.mjs';
 const e=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -9,10 +9,10 @@ const child={id:'child',title:'Child <meal>',description:'Synthetic',recipes:[':
 const parent={id:'parent',title:'Parent',description:'Outer',recipes:[],meals:['child'],selections:{}};
 const data={items:[{reference:':valid',title:'Valid',runnable:true},{reference:':draft',title:'Draft',status:'success',runnable:false}],sets:[{...parent,id:'bundle:foundation'}],user_sets:[child,parent]};
 test('combined list is a table of review links without per-row operations',()=>{
- const meals=mealEntries(data),html=renderRecipeCatalog([...data.items,...meals],{e,profile:'main'});
+ const meals=mealEntries(data),html=renderRecipeGroup([...data.items,...meals].filter(item=>item.runnable),{e,profile:'main',runnable:true});
  assert.match(html,/<table/);assert.match(html,/meal=child/);assert.match(html,/recipe=%3Avalid/);
  assert.doesNotMatch(html,/<button|加入執行餐盤|修改套餐|刪除套餐/);
- assert.deepEqual(filterRecipes(meals,{kind:'meal',status:'runnable'}).map(m=>m.id),['bundle:foundation','child','parent']);
+ assert.deepEqual(filterRecipes(meals,{kind:'meal'}).map(m=>m.id),['bundle:foundation','child','parent']);
 });
 test('meal readiness retains empty, missing, draft and cyclic states and nested results',()=>{
  const invalid=[{...child,id:'empty',recipes:[]},{...child,id:'draft',recipes:[':draft']},{...child,id:'missing',recipes:[':missing']},{...child,id:'cycle',recipes:[],meals:['cycle']}];

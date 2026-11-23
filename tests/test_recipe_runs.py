@@ -403,6 +403,7 @@ class RecipeRunWebTests(unittest.IsolatedAsyncioTestCase):
         status, _, raw = await self.request('/api/v1/recipe-menu?profile=main', headers=auth, app=app)
         from recipe_identity import BUNDLED
         self.assertEqual(status, 200); self.assertEqual({item['reference'] for item in json.loads(raw)['items']},set(BUNDLED))
+        self.assertTrue(all(item['tags']['action'] for item in json.loads(raw)['items']))
         self.assertEqual(json.loads(raw)['groups'],[{'id':'web','title':'Web servers','host_ids':['node']}])
         self.assertNotIn('login_user',json.loads(raw)['hosts'][0])
         body = json.dumps({'profile':'main','hosts':['node'],'recipes':[{'reference':'system/account/inventory/local-users','vars':{},'inputs':[]}],'timeout':30}).encode()

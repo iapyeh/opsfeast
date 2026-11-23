@@ -4,6 +4,7 @@ No recipe imports, connections, dependency installation or scheduling here.
 """
 from pathlib import Path
 from .profiling import catalog as profiling_catalog
+from .recipe_tags import bundle_tags
 
 VERSION = '0.1.0'
 
@@ -67,6 +68,8 @@ def menu(profile=None):
                          is_meal=runner.get('contract')=='recipe-meal',access_mode=meta.get('access_mode', 'not_declared'), platforms=meta.get('platforms', {}),
                          side_effects=meta.get('side_effects', []), permissions=meta.get('permissions', {}),
                          guide=('recipes/' + ref + '/README.md') if ref in GUIDANCE else None)
+        if source['source'] == 'repository':
+            items[-1]['tags'] = bundle_tags(ref)
         if source['runnable'] and (meta.get('collection') or meta.get('inventory') or runner.get('contract')=='recipe-meal'):
             from inventory_jobs import inspect_collection
             items[-1]['inventory_catalog'] = inspect_collection(Path(source['directory']), meta)

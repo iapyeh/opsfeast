@@ -9,8 +9,11 @@ Read [bundle coverage](profiling-coverage.md), [execution](recipe-execution.md),
 
 ## Recipes review and execution plate
 
-`/recipes` is the simple Recipe and meal index. The table shows name, type,
-static state, source and purpose. Names open dedicated pages; there are no per-row
+`/recipes` is the simple Recipe and meal index. The runnable table appears first,
+followed by the unavailable group. Both tables show name, type, source and purpose.
+Search and filters apply to the runnable table. The unavailable table shows all
+unavailable entries from the loaded catalog and updates on a catalog refresh.
+Names open dedicated pages. The index has no per-row
 edit/delete/add-to-plate controls. Search/filter and refresh stay on the index,
 along with **Create meal** and global category management. All recipes share the same descriptor and detail page.
 States are **可執行 / 不可執行** (runnable / not runnable): these
@@ -81,6 +84,41 @@ exclusion, add/restore/reset behavior, default-Profile scope, both login allowli
 and activity/report/river links. Browser verification uses a separate synthetic
 installation; it covers draft review, adding a runnable recipe and category edits
 without starting a recipe or connecting a host.
+
+### Browse by Asset, Action and Topic
+
+The Recipes index opens in **All**. Its eight Asset choices are Hardware and virtual
+resources, System platform and base software, Network, Storage and filesystems,
+Runtimes and applications, Data files and databases, Identity and access, and
+Asset management information. A recipe can match multiple Asset choices. Each view
+shows one row per exact reference.
+
+Open **Categories and tags** to the left of search. Select any number of Asset,
+Recipe category, Action and Topic checkboxes. **All** clears the Asset choices.
+The same dropdown contains source and type selectors. Its button shows the number of
+selected conditions even when the panel is closed. **List management** contains
+refresh, meal creation and custom category management. The status explanation
+opens next to the result count.
+
+Select Action and Topic tags present in the loaded catalog. Match
+any selected value within each checkbox group. Combine the selected Asset, Action,
+Topic and existing search/source/type/category filters with AND. An empty
+tag selection accepts every item in that dimension. Storage with Check and RAID
+finds the disk and RAID recipe. All with Report also finds the two generic
+reports with no Asset tags. The refresh button keeps the selected filters.
+
+Authenticated `GET /api/v1/recipe-menu?profile=NAME` and
+`opsfeast.recipe_menu.menu(profile)` expose Bundle discovery tags as
+`items[].tags = {"asset": [...], "action": [...], "topic": [...]}`. These arrays
+carry stable IDs. For example, the disk and RAID row includes Asset `hardware`
+and `storage`, Action `inventory` and `check`, and Topic `raid` and `status`.
+The implementation keeps assignments in `opsfeast/recipe_tags.py` by exact
+Bundle reference. Empty arrays represent an unassigned dimension. Profile and
+external recipes, suggested sets and saved user meals have no discovery tag
+assignments in this release and appear in All. The descriptor-defined system
+inventory Overview has its own Asset tags and retains its exact recipe review
+link. Existing custom category assignments and the execution plate's domain
+groups continue to work. See the [vocabulary and Bundle trial](recipe-tag-design.md).
 
 ## Current category-first selection preview (2026-11-10)
 
@@ -756,4 +794,4 @@ Meals retain static readiness but suppress Web launch when a nested recipe needs
 an agent. See [launch guidance 0.1.0](python-workflows.md#agent-conversation-as-the-launch-surface)
 for fields, API readiness semantics, errors and authorization limits.
 
-*Last modified: 2026-11-19 09:19:02*
+*Last modified: 2026-11-23 10:36:38*

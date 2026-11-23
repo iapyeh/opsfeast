@@ -7,6 +7,7 @@ export default {
   languageName: "繁體中文",
   shell: {
     title: "OpsFeast · 工作台", skip: "跳至主要內容", navigation: "主要導覽",
+    collapseSidebar: "收合側欄", expandSidebar: "展開側欄",
     brand: "維運工作空間", workspace: "本機工作台", noProfile: "尚未選擇 profile",
     area: "工作空間", reference: "教科書與文件", home: "總覽", operations: "操作工作台",
     hosts: "主機與群組", recipes: "Recipes", retention: "資料與成果", apps: "應用與呈現",

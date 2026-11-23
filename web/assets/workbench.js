@@ -4,7 +4,7 @@ import {uiIcon} from "./ui-icons.mjs";
 import {getMessages, readLocale, saveLocale, supportedLocales, translate} from "./i18n.mjs";
 import {mountSiteSettings} from "./site-settings.mjs";
 import {mountProfiles} from "./profiles-settings.mjs";
-import {mountWorkspace, workspacePaths, workspaceCopy} from "./workspace.mjs";
+import {mountWorkspace, workspacePaths, workspaceCopy, mountSidebarToggle} from "./workspace.mjs";
 import {siteAssetUrl} from "./site-assets.mjs";
 import {loginDestination} from "./login-navigation.mjs";
 import {mountFirstUse} from "./first-use.mjs";
@@ -104,10 +104,28 @@ function loginCard() {
   const ready=authState.configured&&!authState.unavailable;
   return `<section class="login-card"><div class="login-card-heading">${logo()}<span class="subtle-tag">${e(ready?m.admin.signIn:m.admin.unconfigured)}</span></div><h2>${e(a.loginTitle)}</h2><p class="field-hint">${e(authState.unavailable?m.admin.unavailable:ready?m.admin.loginHint:m.admin.notReady)}</p><form id="login-form"><label for="account">${e(a.account)}</label><input id="account" type="text" autocomplete="username" required maxlength="64" ${ready?'':'disabled'}><label for="password">${e(a.password)}</label><input id="password" type="password" autocomplete="current-password" required ${ready?'':'disabled'}><button id="login-submit" class="button primary login-preview" type="submit" ${ready?'':'disabled'}>${e(m.admin.signIn)} ↗</button></form><p id="login-status" role="status" class="preview-hint"></p><div class="login-help"><a href="/settings/site">${e(m.site.title)} →</a></div><details class="account-help"><summary>${e(m.admin.recoveryTitle)}</summary><p class="field-hint">${e(m.admin.recoveryHint)}</p></details></section>`;
 }
-function workspaceView() {
+function sidebarView() {
   const links = [["home", "/workspace", "home"], ["hosts", "/hosts", "hosts"], ["recipes", "/recipes", "recipes"], ["recipe-plate", "/recipe-plate", "plate"], ["work", "/work", "work"], ["logs", "/logs", "logs"], ["apps", "/apps", "apps"], ["settings", "/settings", "settings"]];
-  const nav = ([id, href, icon]) => `<a href="${href}"${((key === id || id === "recipes" && (path === "/recipes/data" || path === "/retention")) || id === "settings" && settingsPage) ? ' class="active" aria-current="page"' : ""}><span class="nav-icon">${uiIcon(icon)}</span>${e(id === "settings" ? m.settings.title : (workspaceCopy.nav[id] || s[id]))}${id === "operations" ? `<span class="nav-tag">${e(s.previewTag)}</span>` : ""}</a>`;
-  return `<a class="skip" href="#main">${e(s.skip)}</a><aside class="sidebar" aria-label="${e(s.navigation)}">${brand("/workspace")}<div class="workspace"><span class="workspace-icon">O</span><div>${e(s.workspace)}<small>${e(authState.authenticated?(profileState?(new URLSearchParams(location.search).get("profile")||profileState.default_profile||m.profiles.none):m.profiles.unknown):s.noProfile)}</small></div></div><div class="nav-label">${e(s.area)}</div><nav>${links.map(nav).join("")}</nav><div class="nav-label second-label">${e(s.reference)}</div><nav>${[["learn", "/learn", "learn"], ["docs", "/docs", "docs"], ["skills", "/skills", "skills"]].map(nav).join("")}</nav><div class="sidebar-bottom"><span class="status-dot"></span>${e(s.local)}<small>${e(s.server)}</small></div></aside><div class="shell"><header class="topbar"><nav class="breadcrumb" aria-label="${e(s.area)}"><a href="/workspace">${e(s.area)}</a><span>/</span><strong>${e(title)}</strong></nav><div class="topbar-right">${languageControl()}<a class="guest-link" href="/">${e(s.guestLink)}</a><span class="preview-pill">${e(authState.authenticated?t("admin.authenticated",{username:authState.username}):s.user)}</span>${authState.authenticated?`<button id="logout" class="logout-button" type="button">${e(m.admin.logout)}</button>`:""}</div></header><main id="main" tabindex="-1">${notice()}${(workspacePaths.includes(path)||path==="/hosts") ? `<section id="roadmap-view"></section>` : key === "site" ? `<section id="site-settings"></section>` : settingsCategory === "profiles" ? `<section id="profile-settings"></section>` : settingsPage ? settingsView() : ""}${footer()}</main></div>`;
+  function nav([id, href, icon]) {
+    const label = id === "settings" ? m.settings.title : (workspaceCopy.nav[id] || s[id]);
+    const active = key === id || id === "recipes" && (path === "/recipes/data" || path === "/retention") || id === "settings" && settingsPage;
+    return `<a href="${href}" title="${e(label)}"${active ? ' class="active" aria-current="page"' : ""}>
+      <span class="nav-icon">${uiIcon(icon)}</span><span class="sidebar-link-label">${e(label)}</span>
+    </a>`;
+  }
+  return `<aside class="sidebar" id="workspace-sidebar" aria-label="${e(s.navigation)}">
+    <div class="sidebar-heading">${brand("/workspace")}
+      <button class="sidebar-toggle" id="sidebar-toggle" type="button" aria-controls="workspace-sidebar"></button>
+    </div>
+    <div class="workspace"><span class="workspace-icon">O</span><div>${e(s.workspace)}<small>${e(authState.authenticated?(profileState?(new URLSearchParams(location.search).get("profile")||profileState.default_profile||m.profiles.none):m.profiles.unknown):s.noProfile)}</small></div></div>
+    <div class="nav-label">${e(s.area)}</div><nav aria-label="${e(s.area)}">${links.map(nav).join("")}</nav>
+    <div class="nav-label second-label">${e(s.reference)}</div><nav aria-label="${e(s.reference)}">${[["learn", "/learn", "learn"], ["docs", "/docs", "docs"], ["skills", "/skills", "skills"]].map(nav).join("")}</nav>
+    <div class="sidebar-bottom"><span class="status-dot"></span>${e(s.local)}<small>${e(s.server)}</small></div>
+  </aside>`;
+}
+
+function workspaceView() {
+  return `<a class="skip" href="#main">${e(s.skip)}</a>${sidebarView()}<div class="shell"><header class="topbar"><nav class="breadcrumb" aria-label="${e(s.area)}"><a href="/workspace">${e(s.area)}</a><span>/</span><strong>${e(title)}</strong></nav><div class="topbar-right">${languageControl()}<a class="guest-link" href="/">${e(s.guestLink)}</a><span class="preview-pill">${e(authState.authenticated?t("admin.authenticated",{username:authState.username}):s.user)}</span>${authState.authenticated?`<button id="logout" class="logout-button" type="button">${e(m.admin.logout)}</button>`:""}</div></header><main id="main" tabindex="-1">${notice()}${(workspacePaths.includes(path)||path==="/hosts") ? `<section id="roadmap-view"></section>` : key === "site" ? `<section id="site-settings"></section>` : settingsCategory === "profiles" ? `<section id="profile-settings"></section>` : settingsPage ? settingsView() : ""}${footer()}</main></div>`;
 }
 function settingsView() {
   const c = m.settings;
@@ -137,6 +155,9 @@ function setBreadcrumb(parts) {
 
 // Shell templates render separately from authenticated, read-only workspace data.
 document.getElementById("app").innerHTML = firstUsePage ? `<div class="public-shell setup-shell"><header class="public-header"><a class="setup-brand" href="/">${e(m.firstUse.brand)}</a>${languageControl()}</header><main id="main"><div class="setup-heading"><h1>${e(m.firstUse.title)}</h1><p>${e(m.firstUse.intro)}</p></div><div id="first-use"></div>${footer()}</main></div>` : publicPage ? publicView() : workspaceView();
+if (!publicPage) {
+  mountSidebarToggle(document.getElementById("workspace-sidebar"), document.getElementById("sidebar-toggle"), {storage, labels:s});
+}
 if(firstUsePage){if(path!=="/setup")history.replaceState(null,"","/setup");document.title=`${m.firstUse.title} · OpsFeast`;mountFirstUse(document.getElementById("first-use"),{m,e,origin:location.origin,port:location.port});}
 if(settingsCategory){
   const selectedProfile=new URLSearchParams(location.search).get('profile')||profileState?.default_profile;

@@ -1,5 +1,24 @@
 import {agentMeal} from '../recipe-launch.mjs';
 import {formatDateTime} from '../i18n.mjs';
+export const recipeTags = {
+ asset: {
+  hardware:'硬體與虛擬資源', 'system-platform':'系統平台與基礎軟體', network:'網路',
+  storage:'儲存與檔案系統', applications:'執行環境與應用系統', data:'資料檔案與資料庫',
+  'identity-access':'身分、憑證與存取權限', 'asset-management':'資產管理資訊',
+ },
+ action: {
+  inventory:'盤點', check:'檢查', audit:'稽核', report:'報告', initialize:'初始化',
+  create:'建立', configure:'設定', upgrade:'升級', rotate:'輪替', decommission:'退役',
+  cleanup:'清理', backup:'備份', restore:'還原', notify:'通知',
+ },
+ topic: {
+  configuration:'組態', status:'狀態', metrics:'指標', logs:'日誌', notifications:'通知',
+  'time-sync':'時間同步', packages:'套件', processes:'行程', vulnerabilities:'弱點',
+  capacity:'容量', raid:'RAID', replication:'複寫', recovery:'復原', accounts:'帳號',
+  'access-control':'存取控制', keys:'金鑰', tokens:'權杖', certificates:'憑證',
+  compliance:'合規', 'execution-history':'執行紀錄', 'retained-observations':'保存的觀測',
+ },
+};
 export const domains = {hardware:'硬體與環境',storage:'儲存與檔案系統',software:'作業系統與軟體',network:'網路與通訊',workloads:'服務與工作負載',identity:'身分與存取',observability:'日誌與監控',analysis:'基準與異常分析',reports:'報告與成果',custom:'其他／未分類'};
 const capabilities = {'hardware.identity':'主機識別與製造資訊','hardware.cpu':'CPU 規格與拓撲','hardware.memory':'記憶體與 DIMM','hardware.expansion':'PCIe／USB 與外接裝置','hardware.firmware':'韌體與開機安全','hardware.sensors':'溫度與風扇','hardware.health':'硬體健康與錯誤','storage.devices':'磁碟與控制器','storage.filesystems':'檔案系統與掛載','storage.topology':'儲存分層拓撲','storage.capacity':'空間與 inode','storage.io':'磁碟 I/O','storage.health':'磁碟與陣列健康','software.os':'OS 與核心','software.packages':'系統套件','software.environments':'語言與執行環境','software.libraries':'函式庫與相依關係','network.interfaces':'網路介面與 IP','network.resolution':'DNS 與名稱解析','network.routing':'路由與閘道','network.listeners':'監聽端點','network.policy':'防火牆與 NAT','network.connections':'連入／連出活動','network.traffic':'流量與網路錯誤','workloads.services':'系統服務','workloads.time':'時間同步','workloads.applications':'應用與資料庫','workloads.schedules':'cron／timers 與排程','workloads.processes':'行程特徵與活動','workloads.resources':'負載與資源壓力','identity.accounts':'使用者與群組','identity.authentication':'認證與 SSH 政策','identity.privileges':'sudo 與特權邊界','identity.activity':'登入與特權使用事件','observability.logs':'日誌來源、設定與輪替','observability.agents':'SNMP 與監控代理','analysis.configuration':'設定變更與偏差','analysis.performance':'效能基準與異常','analysis.behavior':'行為基準與關聯'};
 const kinds = {inventory:'清冊',configuration:'設定',state:'狀態',metrics:'數值',events:'事件',analysis:'分析'};

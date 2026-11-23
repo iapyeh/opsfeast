@@ -26,6 +26,8 @@ Use [unified Recipe definition authoring](recipe-definition-authoring.md): every
 
 [Recipe discovery/review and execution plate](web-recipe-menu.md#recipes-review-and-execution-plate) are separate Web entrances: `/recipes` lists all cataloged recipes, including incomplete definitions; `/recipe-plate` owns composition, confirmed execution, saved rivers and report views. Reuse GET `/api/v1/recipe-menu` for source/status/errors and classification; the existing Python catalog and execution APIs are unchanged.
 
+For [Bundle tag discovery](web-recipe-menu.md#browse-by-asset-action-and-topic), use the Categories and tags dropdown on `/recipes` or read `items[].tags` from the authenticated menu or `opsfeast.recipe_menu.menu(profile)`. Match Asset, Action and Topic by stable IDs and keep the returned exact reference for review. Clear tag selections to include Profile/external recipes and suggested/user meals. Existing custom categories remain available.
+
 
 [Recipe definition authoring 0.1.0](recipe-definition-authoring.md): `opsfeast.recipe_authoring.new_definition/save/inspect` and `python -B -m opsfeast.recipe_authoring` provide Profile-local, revision-checked snapshots and stable auto-updating Web previews. Definitions without entrypoints are cataloged but cannot execute. Save an ordinary initial definition when conversational creation begins.
 
@@ -985,4 +987,4 @@ grouped routine workers. Reuse existing recipe-runs reads for that selection; it
 not an installable Recipe or a CLI resume reference. Report Agent/multiple stages
 remain unsupported. Preserve user/external Recipes and historical data.
 
-*Last modified: 2026-11-19 09:15:37*
+*Last modified: 2026-11-23 14:03:44*

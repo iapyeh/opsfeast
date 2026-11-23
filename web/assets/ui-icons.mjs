@@ -8,6 +8,8 @@ const paths={
   logs:'M4 5h16 M4 12h16 M4 19h16 M8 3v4 M16 10v4 M11 17v4',
   apps:'M3 3h7v7H3Z M14 3h7v7h-7Z M3 14h7v7H3Z M14 14h7v7h-7Z',
   settings:'M9 3h6l1 4 4 1v8l-4 1-1 4H9l-1-4-4-1V8l4-1Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  sidebarCollapse:'M3 4h18v16H3Z M9 4v16 M16 9l-3 3 3 3',
+  sidebarExpand:'M3 4h18v16H3Z M9 4v16 M13 9l3 3-3 3',
   learn:'M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3Z M12 6v15',
   docs:'M6 3h9l4 4v14H6Z M14 3v5h5 M9 12h7 M9 16h5',
   skills:'m12 3 9 9-9 9-9-9Z M8 12h8 M12 8v8'

@@ -1,3 +1,4 @@
+import {uiIcon} from './ui-icons.mjs';
 import c from './locales/workspace-zh-TW.mjs';
 import {formatDateTime} from './i18n.mjs';
 import {mountRecipeMenu} from './recipe-menu.mjs';
@@ -8,6 +9,28 @@ import {workspaceUrl} from './workspace-url.mjs';
 export {workspaceUrl} from './workspace-url.mjs';
 import {renderActivitySummary} from './activity-summary.mjs';
 export {renderActivitySummary} from './activity-summary.mjs';
+export function mountSidebarToggle(sidebar, toggle, {storage, labels}) {
+  const preference = "opsfeast.sidebar.collapsed";
+  let collapsed = false;
+  try { collapsed = storage?.getItem(preference) === "true"; } catch { /* Continue without persistence. */ }
+
+  function render() {
+    const label = collapsed ? labels.expandSidebar : labels.collapseSidebar;
+    sidebar.toggleAttribute("data-collapsed", collapsed);
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
+    toggle.innerHTML = uiIcon(collapsed ? "sidebarExpand" : "sidebarCollapse");
+  }
+
+  toggle.addEventListener("click", () => {
+    collapsed = !collapsed;
+    render();
+    try { storage?.setItem(preference, String(collapsed)); } catch { /* Keep the current layout. */ }
+  });
+  render();
+}
+
 const state=value=>{
   if(typeof value==='string')return c.states[value]||value;
   if(value&&typeof value==='object'&&!Array.isArray(value)&&Object.values(value).every(count=>Number.isInteger(count)&&count>=0))

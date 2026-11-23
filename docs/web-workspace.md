@@ -11,11 +11,16 @@ interfaces with their existing authorization rules.
 
 ## Human workflows
 
+On desktop, use the button beside the workspace logo to collapse or expand
+the sidebar. The collapsed sidebar keeps the navigation icons and gives more
+width to the page. The browser remembers the choice across workspace pages.
+On narrow screens, navigation is above the page.
+
 - `/workspace`: configured host count, active notifications and open/in-progress/
   blocked todos from the selected Profile. Counts are configuration and saved
   service evidence, not online status. The newest five of each service are shown;
   use **查看全部** to read the service list.
-- `/recipes`: the [Recipe discovery/review list](web-recipe-menu.md#recipes-review-and-execution-plate), including incomplete definitions. Search/filter by source, status and category; open
+- `/recipes`: the [Recipe discovery/review list](web-recipe-menu.md#recipes-review-and-execution-plate), including incomplete definitions. Search runnable items by text or use the classification and tag filters. Open
   `?recipe=ENCODED_REFERENCE` for the exact review page. Execution actions require a validated entrypoint.
 - `/recipe-plate`: target/recipe/meal selection, parameters and confirmed execution.
   `?add=REFERENCE` adds once to the restored plate; `?run=UUID`, `?history=1` and
@@ -230,4 +235,4 @@ overall status and successful receipts while preserving processing problems. Hos
 links open separately. Package counts describe acquired installed-package input
 records, not findings or evidence that all packages were assessed.
 
-*Last modified: 2026-11-18 14:14:40*
+*Last modified: 2026-11-23 14:03:44*

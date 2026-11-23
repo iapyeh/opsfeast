@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mountVersions} from '../web/assets/updates.mjs';
 import {readFileSync, existsSync} from 'node:fs';
-import {renderData, mountWorkspace, workspaceUrl, renderDiagnosis, renderActivitySummary} from '../web/assets/workspace.mjs';
+import {renderData, mountWorkspace, workspaceUrl, renderDiagnosis, renderActivitySummary, mountSidebarToggle} from '../web/assets/workspace.mjs';
 const e=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const options={e,profile:'fixture&profile'};
 class Element {
@@ -15,6 +15,34 @@ class Element {
   addEventListener(name,handler){this.events[name]=handler;}
   insertAdjacentHTML(_,html){this.innerHTML+=html;}
 }
+test('sidebar toggle updates its accessible state and persists across mounts',()=>{
+  const labels={expandSidebar:'Expand sidebar',collapseSidebar:'Collapse sidebar'};
+  const preference=new Map();
+  const storage={getItem:key=>preference.get(key),setItem:(key,value)=>preference.set(key,value)};
+  const sidebar={toggleAttribute:(name,enabled)=>{sidebar[name]=enabled;}};
+  const control=()=>Object.assign(new Element(),{setAttribute(name,value){this[name]=value;}});
+  const first=control();
+  mountSidebarToggle(sidebar,first,{storage,labels});
+  assert.equal(first['aria-expanded'],'true');
+  assert.equal(first['aria-label'],labels.collapseSidebar);
+  first.events.click();
+  assert.equal(sidebar['data-collapsed'],true);
+  assert.equal(first['aria-label'],labels.expandSidebar);
+  const next=control();
+  mountSidebarToggle(sidebar,next,{storage,labels});
+  assert.equal(next['aria-expanded'],'false');
+  next.events.click();
+  assert.equal(sidebar['data-collapsed'],false);
+  assert.equal(preference.get('opsfeast.sidebar.collapsed'),'false');
+});
+test('sidebar toggle works when browser storage throws',()=>{
+  const denied=()=>{throw new Error('storage denied');};
+  const sidebar={toggleAttribute:(name,enabled)=>{sidebar[name]=enabled;}};
+  const toggle=Object.assign(new Element(),{setAttribute(){}});
+  mountSidebarToggle(sidebar,toggle,{storage:{getItem:denied,setItem:denied},labels:{expandSidebar:'Expand',collapseSidebar:'Collapse'}});
+  toggle.events.click();
+  assert.equal(sidebar['data-collapsed'],true);
+});
 test('all live lists preserve saved states, escape untrusted content and identify empty data',()=>{
   const recipe={reference:':<fixture>',title:'<script>title</script>',description:'<img src=x>',version:'1',source:'profile',status:'failed'};
   const html=renderData('/recipes',{status:'failed',items:[recipe],sources:[]},options);
