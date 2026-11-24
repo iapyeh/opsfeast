@@ -22,9 +22,11 @@ def source_files():
                  'requirements.txt', 'requirements-init.txt', 'requirements-tui.txt'):
         yield Path(name)
     allowed = {'.py', '.md', '.yaml', '.json', '.txt', '.sh', '.html', '.css', '.js', '.mjs', '.svg', '.yang'}
+    web_assets = ROOT / 'web/assets'
     for directory in ('opsfeast', 'tools', 'recipes', 'consumers', 'skills', 'docs', 'schemas', 'templates', 'tests', 'web'):
         for path in sorted((ROOT / directory).rglob('*')):
-            if path.is_file() and not path.is_symlink() and (path.suffix in allowed or path.name == 'LICENSE') and not {'__pycache__', '.obsidian'}.intersection(path.parts):
+            web_image = path.suffix == '.png' and path.is_relative_to(web_assets)
+            if path.is_file() and not path.is_symlink() and (path.suffix in allowed or web_image or path.name == 'LICENSE') and not {'__pycache__', '.obsidian'}.intersection(path.parts):
                 yield path.relative_to(ROOT)
 
 

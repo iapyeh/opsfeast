@@ -1,0 +1,95 @@
+@import url("./vendor/w2ui/w2ui-2.0.min.css");
+
+.profiling-browser[hidden],
+.profiling-value[hidden] {
+  display: none;
+}
+
+.profiling-filter {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+  max-width: 34rem;
+  margin: 0.75rem 0;
+}
+
+.profiling-filter label {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.profiling-browser {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.375rem;
+}
+
+.profiling-browser > .w2ui-lock-msg {
+  top: 3rem;
+}
+
+.profiling-browser > .w2ui-lock-msg .w2ui-spinner {
+  background: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: recipe-task-spin 1s linear infinite;
+}
+
+.profiling-tree[hidden] {
+  display: none;
+}
+
+.profiling-tree-pane,
+.profiling-record {
+  min-width: 0;
+}
+
+.profiling-tree {
+  height: 300px;
+}
+
+.profiling-tree .w2ui-node-data > :is(.w2ui-expanded, .w2ui-collapsed) {
+  display: none;
+}
+
+.profiling-tree .w2ui-icon.icon-folder {
+  background-image: url("./vendor/w2ui/icon-folder.png");
+}
+
+.profiling-tree .w2ui-icon.icon-page {
+  background-image: url("./vendor/w2ui/icon-page.png");
+}
+
+.profiling-tree .w2ui-icon.icon-page::before {
+  display: none;
+}
+
+.profiling-tree .w2ui-selected .w2ui-icon.icon-page {
+  background-image: none;
+}
+
+.profiling-tree .w2ui-selected .w2ui-icon.icon-page::before {
+  display: block;
+}
+
+.profiling-tree-pane .button {
+  margin-top: 0.75rem;
+}
+
+.profiling-observation {
+  margin: 0.5rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.profiling-grid .w2ui-grid-data {
+  font-family: var(--ui-mono);
+}
+
+.profiling-value {
+  max-height: 16rem;
+  overflow: auto;
+}

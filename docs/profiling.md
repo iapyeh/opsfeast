@@ -21,13 +21,22 @@ actual applicability/permissions come from collection evidence, not discovery.
 
 ## Human workflow
 
-In Web, select the intended Profile, open **Hosts -> host -> 系統全貌**. Expand a
-domain/capability to inspect saved values, source timestamps, reasons and record
-IDs. Categories without integration stay visible. Opening this page does not
-connect, refresh collection, enable jobs or send notifications. A disabled host
-still has readable history. If there is no retained evidence, inspect the host's
-relevant recipe result: collection or retention may have failed before any
-property observation was saved. A raw-only failure is not a new retained value.
+In Web, select the intended Profile and open **Hosts → host → 系統全貌**.
+The tab groups the host's retained observations by the directory portion of their
+saved recipe reference. Select a recipe in the scrollable path tree at the top.
+Press Enter or select Search to match fields by key or value across the host’s
+latest saved observations for all recipes. The search reads any remaining recipe
+pages and groups results in the grid by full recipe reference. Each nested match
+retains its complete direct parent and the path from the recipe to that parent.
+For a top-level match, the recipe reference supplies the parent. Click a recipe
+in the path tree to jump to its group in the grid. Each search group shows its
+own timestamp and record ID. Submit an empty search to restore the recipe view,
+which shows the selected observation and its metadata beneath the grid. Expand
+object and array rows individually or use the grid toolbar to expand or collapse
+all nested rows. Scroll the page to read the full grid. A missing definition falls back to the saved reference.
+New recipes with saved observations and changes to their stored fields appear
+without changes to the profiling catalog. Use retention query/show for history.
+Opening the tab does not connect, acquire data, or change storage.
 
 Example human requests:
 
@@ -89,11 +98,13 @@ this read model. Use `profile.retention.query/show` for full/general datasets.
 - `GET /api/v1/profiling/host?profile=main&host_id=HOST&domain=storage&offset=0&limit=100`:
   selected Profile's registered host and retained evidence.
 
-Both require administrator authentication or the existing owner agent capability.
-They perform no writes. Invalid selection is 422, missing authentication 401;
-storage I/O/SQLite failures are 503 without private paths. Do not create a new
-anonymous operational view. The existing Web server must load the updated Python
-routes; refreshing browser assets alone cannot update an old server process.
+- `GET /api/v1/hosts/retained-observations?profile=main&host_id=HOST&offset=0&limit=8`
+  powers the host tab. Follow `next_offset` for more recipe references. Each item
+  contains `title`, `recipe_reference`, `observed_at`, `record_id` and `data`.
+
+These reads require administrator authentication or the owner agent capability.
+Invalid selection returns 422 and missing authentication returns 401. The host
+data endpoints return 503 on storage I/O or SQLite failures.
 
 ## Data contract and interpretation
 
@@ -285,4 +296,4 @@ current capabilities are complete.
 
 The system-inventory provider now points to the product-owned shared property catalog and Overview meal. Its current records use inventory-routine-observations 0.1.0 under child references; historical job records remain separately readable. No new fields or broad coverage claims are inferred from the split. Property evidence includes matching routine actors/permissions and connection warnings; complete data does not imply restored identity or current host health.
 
-*Last modified: 2026-11-10 15:57:34*
+*Last modified: 2026-11-24 09:31:52*

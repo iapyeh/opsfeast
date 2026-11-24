@@ -68,8 +68,54 @@ class ProfilingWebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row['evidence'][0]['observed_at'], acquired['groups'][0]['coverage'][0]['observed_at'])
         self.assertTrue(row['evidence'][0]['record_id'])
         self.assertTrue(all(row['domain'] == 'storage' for row in data['items']))
-        for asset in ('profiling.mjs', 'locales/profiling-zh-TW.mjs'):
+        path = '/api/v1/hosts/retained-observations?profile=main&host_id=node'
+        self.assertEqual((await self.get(app, path, authorized=False))[0], 401)
+        with patch('opsfeast.profiling.catalog', side_effect=AssertionError('host tab must read retention directly')):
+            status, saved = await self.get(app, path)
+        self.assertEqual(status, 200)
+        self.assertEqual(saved['total'], 1)
+        record = profile.retention.show(row['evidence'][0]['record_id'])
+        self.assertEqual(saved['items'][0]['data'], record['data'])
+        self.assertEqual(saved['items'][0]['recipe_reference'], record['recipe_reference'])
+        for asset in ('profiling.mjs', 'profiling.css', 'locales/profiling-zh-TW.mjs',
+                      'vendor/w2ui/w2ui-2.0.es6.min.mjs', 'vendor/w2ui/w2ui-2.0.min.css',
+                      'vendor/w2ui/icon-folder.png', 'vendor/w2ui/icon-page.png'):
             self.assertEqual((await self.request('/assets/' + asset, app=app))[0], 200)
+
+    async def test_host_retention_pagination_and_scoped_widget_policy(self):
+        _, app = self.initialize()
+        from opsfeast.core import Profile
+
+        def query(**filters):
+            self.assertEqual(filters, {'hosts': ['node'], 'kind': 'observation'})
+            return {'records': [
+                {'observed_at': '2026-11-22T00:00:00Z', 'record_id': 'older',
+                 'recipe_reference': 'example/alpha', 'data': {'obsolete': 1}},
+                {'observed_at': '2026-11-23T00:00:00Z', 'record_id': 'newest',
+                 'recipe_reference': 'example/alpha', 'data': {'latest': True}},
+                {'observed_at': '2026-11-23T00:00:00Z', 'record_id': 'other',
+                 'recipe_reference': 'example/beta', 'data': {'value': 0}},
+            ]}
+
+        path = '/api/v1/hosts/retained-observations?profile=main&host_id=node&limit=1'
+        with patch.object(Profile, 'retention', property(lambda _: SimpleNamespace(query=query))):
+            status, first = await self.get(app, path)
+            self.assertEqual(status, 200)
+            self.assertEqual((first['total'], first['next_offset']), (2, 1))
+            self.assertEqual(first['items'][0]['title'], 'example/alpha')
+            self.assertEqual(first['items'][0]['data'], {'latest': True})
+            status, second = await self.get(app, path + '&offset=1')
+            self.assertEqual(status, 200)
+            self.assertIsNone(second['next_offset'])
+            self.assertEqual(second['items'][0]['recipe_reference'], 'example/beta')
+        self.assertEqual((await self.get(app, path + '&offset=-1'))[0], 422)
+
+        for url, uses_widget in (('/hosts?view=profiling', True), ('/hosts?view=settings', False)):
+            status, headers, _ = await self.request(url, app=app)
+            self.assertEqual(status, 200)
+            policy = headers[b'content-security-policy']
+            self.assertIn(b"script-src 'self';", policy)
+            self.assertEqual(b"style-src-attr 'unsafe-inline'" in policy, uses_widget)
 
     async def test_new_linux_collectors_reach_same_web_projection_without_refresh(self):
         profile, app = self.initialize()

@@ -307,15 +307,15 @@ properties and use retention show for full values: previews cap 20 samples and
 2,000 characters per value. Original namespace/reference/definition boundaries
 and newer failed attempts stay explicit. Complete enumeration is not freshness or
 health. The supported inventory and specialized contract versions are listed below;
-diagnose raw-only failures and unregistered contracts through results/retention. Web host
-系統全貌 is the same read model; opening it never collects or retries.
-
+diagnose raw-only failures through saved results. The Web host 系統全貌 tab
+groups latest retained observations by saved recipe path and displays saved
+data directly. Both reads operate locally.
 
 ## Specialized profiling evidence
 
 Profiling now integrates disks-raid 0.4.0, mysql-replication 0.1.0,
 linux-local-accounts 0.1.0 and linux-process-snapshot 0.1.0, alongside inventory jobs.
-Use the same profiling show/Python/Web view. Latest specialized attempts are scoped
+Use the profiling CLI or Python coverage view. Latest specialized attempts are scoped
 to namespace/Host ID/exact reference/definition digest; MySQL preserves instance
 labels. Unknown/not-applicable empty storage arrays are not complete enumeration;
 query completeness is independent of health. Current read projections are labeled
@@ -329,7 +329,7 @@ code is imported during these reads. See [provider semantics](../../docs/profili
 
 The [policy profiling guide](../../docs/linux-policy-profiling.md) adds five
 portable 0.1.0 contracts: linux-ssh-policy, linux-sudo-policy, linux-firewall-policy,
-linux-time-sync, linux-logging-config. Same profiling show/Python/Web interfaces;
+linux-time-sync, linux-logging-config. Same profiling CLI/Python interfaces;
 opening views never collects. Samples can have configured/effective/runtime/context
 basis; evidence includes source scope and safe argv/timing/exit/termination metadata,
 never raw streams. Preserve this basis rather than interpreting all values as
@@ -445,4 +445,4 @@ finalization must preserve provenance and replay identity. Existing top-level
 workflow evidence still contributes to its original digest; do not remove it,
 rewrite history or rerun a host operation to obtain a receipt.
 
-*Last modified: 2026-11-18 16:03:00*
+*Last modified: 2026-11-23 14:59:11*

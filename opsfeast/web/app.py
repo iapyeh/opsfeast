@@ -47,8 +47,13 @@ def create_app(installation=None, *, data_root=None, agent_token=None, edit_toke
     @app.middleware('http')
     async def preview_headers(request, call_next):
         response = await call_next(request)
+        widget_styles = ''
+        if request.url.path == '/hosts' and request.query_params.get('view') == 'profiling' and response.status_code == 200:
+            # W2UI sizes its panes with style attributes and ships embedded icons.
+            widget_styles = "style-src-attr 'unsafe-inline'; font-src 'self' data:; "
         response.headers.setdefault('Content-Security-Policy', (
             "default-src 'self'; script-src 'self'; style-src 'self'; "
+            + widget_styles +
             "img-src 'self' blob:; connect-src 'self'; object-src 'none'; "
             "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
         ))

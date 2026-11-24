@@ -46,6 +46,35 @@ def install(app, *, product, require_admin):
         except (OSError, sqlite3.Error):
             raise HTTPException(503, 'profiling_storage_unavailable') from None
 
+    @app.get('/api/v1/hosts/retained-observations')
+    def host_retained_observations(request: Request, host_id: str, profile: str | None = None,
+                                   offset: int = Query(0, ge=0), limit: int = Query(8, ge=1, le=20)):
+        require_admin(request)
+        selected = Instance.open(product).profile(profile)
+        selected.hosts.get(host_id)
+        try:
+            records = selected.retention.query(hosts=[host_id], kind='observation')['records']
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, 'profiling_storage_unavailable') from None
+
+        # Keep each observation intact, including absences in its own schema.
+        newest = {}
+        for record in sorted(records, key=lambda row: (row['observed_at'], row['record_id']), reverse=True):
+            newest.setdefault(record['recipe_reference'], record)
+
+        from recipe_catalog import catalog
+        try:
+            titles = {item['reference']: item['title'] for item in catalog(selected.root)['recipes']}
+        except (ConfigError, OSError):
+            titles = {}
+        response = page(sorted(newest), offset, limit)
+        response['items'] = [
+            {'title': titles.get(reference) or reference,
+             **{key: newest[reference][key] for key in ('recipe_reference', 'observed_at', 'record_id', 'data')}}
+            for reference in response['items']
+        ]
+        return response
+
     @app.get('/api/v1/results/latest')
     def latest_result(request: Request, host_id: str, profile: str | None = None):
         require_admin(request)

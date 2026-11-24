@@ -3,8 +3,9 @@ For login-to-river handoff, use [browser readiness 0.1.0](browser-events.md): op
 For system profiling, first use `opsfeast.profiling.catalog()` or
 `opsfeast.py profiling describe --json` to discover partial integrations and gaps.
 Use `inspect_host(profile, host_id)` / `profiling show --profile NAME --host HOST
---json` for retained values, failures and original times; Web exposes the same read
-model under each host's 系統全貌 tab. These data-only reads do not acquire, install,
+--json` for retained values, failures and original times. The Web host
+系統全貌 tab groups the latest saved observation per recipe path through
+`GET /api/v1/hosts/retained-observations`. These data-only reads do not acquire, install,
 schedule or establish readiness. Recipe authors may reuse `recipe.profile`;
 full datasets still use retention query/show. See [profiling 0.1.0](profiling.md)
 for schemas, pagination, provider extension, prerequisites and verification.
@@ -987,4 +988,4 @@ grouped routine workers. Reuse existing recipe-runs reads for that selection; it
 not an installable Recipe or a CLI resume reference. Report Agent/multiple stages
 remain unsupported. Preserve user/external Recipes and historical data.
 
-*Last modified: 2026-11-23 14:03:44*
+*Last modified: 2026-11-23 14:58:26*

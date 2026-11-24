@@ -258,9 +258,9 @@ Read [profiling 0.1.0](../docs/profiling.md), routed through the recipes and
 result-data skills, before inventing a system collector/read model. The shared
 catalog maps inventory's 72 properties to eight domains and exposes integration
 gaps; `profiling describe/show --json` and `opsfeast.profiling` read locally.
-Web host 系統全貌 shows saved values/times. This does not authorize new collection,
-and not-integrated does not mean no specialized bundled tool exists.
-
+Web host 系統全貌 shows the latest retained observation per recipe, grouped by
+saved recipe path. Use the profiling catalog to inspect collection coverage and
+retention query/show to read full history.
 
 ## Profiling acquisition batch
 
@@ -406,4 +406,4 @@ for ordered Agent/Python stages, including a threaded System configuration
 Inventory stage. Agent stages explicitly record their progress and hand off
 through the original execution ID.
 
-*Last modified: 2026-11-18 10:35:29*
+*Last modified: 2026-11-23 14:58:26*

@@ -4,7 +4,7 @@
 
 Five independent bundled recipes use the shared scoped Linux profile service and
 portable retention. They never create a parallel connection/store or automatically
-run as root. Web, CLI and agents read the same retained projections. Recipe paths:
+run as root. Web, CLI and agents read from the same retained observations. Recipe paths:
 
 | Recipe | Contract / version | Profiling capability |
 | --- | --- | --- |
@@ -176,12 +176,13 @@ consumers can read the declared data; the bundled consumer updates owned content
 separately. Shared profiling uses retained-fields adapters and source/definition
 boundaries; newer partial/unavailable datasets replace old values for that scope.
 
-Web host 系統全貌 labels item basis and shows expandable source scope plus safe
-query evidence. Raw exitcode 0 or complete enumeration does not mean secure policy,
-synchronized time, healthy logging or fresh evidence. Source file directives are
-not automatically merged. Samples and values remain bounded previews; use
-retention show RECORD_ID --profile NAME --json for full retained evidence. Opening
-Web/CLI views never connects, schedules or invokes any policy command.
+Web host 系統全貌 shows the latest saved observation fields under the recipe
+title, including collected basis and scope where present. The profiling CLI and
+Python views show bounded property previews. Use
+`retention show RECORD_ID --profile NAME --json` for the full record and
+provenance. Raw exit code zero or complete enumeration does not establish secure
+policy, synchronized time, healthy logging or freshness. Opening the Web or CLI
+view does not connect, schedule or invoke a policy command.
 
 ## Reproducible verification
 
@@ -235,4 +236,4 @@ These explain source interfaces; they are not execution or native-platform evide
   policy applicability remain unverified. No managed hosts, real policies,
   credentials, installed dependencies or schedules were changed by this delivery.
 
-*Last modified: 2026-11-09 13:14:43*
+*Last modified: 2026-11-23 14:59:11*

@@ -230,23 +230,21 @@ remain separate. Read [the agent skill](../skills/opsfeast-console-records/SKILL
 
 ## System profiling viewer
 
-Host details now include **系統全貌**, backed by authenticated GET
-`/api/v1/profiling/catalog` and `/api/v1/profiling/host`. The shared
-[profiling service](../docs/profiling.md) supplies capability gaps and latest
-retained property attempts/values with original sample times. Browser modules only
-render/escape/paginate; they do not collect, infer freshness/health or own domain
-rules. See `tests/test_profiling_web.py` and `tests/test_profiling.mjs` for synthetic
-HTTP and rendering coverage. New routes need a server reload; preserve its original
-installation data/port/options and active Console work during maintenance.
-
-
-## Policy source basis
-
-The profiling viewer now labels configured/effective/runtime/context evidence and
-shows expandable source scope plus safe native query metadata. It still uses the
-same authenticated read-only shared API; it cannot run a policy query or turn a
-configuration projection into effective host security. The [policy guide](../docs/linux-policy-profiling.md)
-records supported recipes, source semantics, limits and tests.
+**系統全貌** groups saved host observations by recipe path and displays each
+recipe's latest saved data under its catalog title. The viewer uses a W2UI
+sidebar in a 300 px top panel and an expandable grid below it. Recipe folders
+stay open. The selected recipe uses a check icon. The folder and page PNGs
+are the original embedded W2UI icons, served as separate same-origin assets.
+The grid grows
+with the displayed rows and its toolbar expands or collapses all nested rows.
+The JavaScript and CSS are vendored from the
+[W2UI 2.0.0 npm release](https://www.npmjs.com/package/w2ui/v/2.0.0) with its
+MIT license and are served locally. The host profiling page allows W2UI inline
+style attributes and embedded icon fonts. Scripts still require the same origin.
+The viewer uses authenticated GET
+`/api/v1/hosts/retained-observations` and follows its recipe pagination.
+The [profiling APIs](../docs/profiling.md) continue to provide the separate
+field-oriented coverage and evidence view for programmatic reads.
 
 ## Recipe menu and human-confirmed execution
 
@@ -289,4 +287,4 @@ Recipe links now open separate tabs. Category scopes are directly visible; Bundl
 
 The Recipes plate now offers per-recipe field scopes and explicit review/confirmation. Compatible routine recipes are grouped per host, with conditional login/root permissions visible before start. Progress/stop and independent child result links use the existing owned-worker APIs. User meals additionally save validated nonsecret selectors. Recipe-specific retained pages keep source times and actor/cleanup evidence. See [routines](../docs/recipe-routines.md) and [menu](../docs/web-recipe-menu.md).
 
-*Last modified: 2026-11-17 15:20:50*
+*Last modified: 2026-11-23 16:03:43*
