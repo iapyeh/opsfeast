@@ -1,5 +1,5 @@
 import {uiIcon} from './ui-icons.mjs';
-import c from './locales/workspace-zh-TW.mjs';
+import c, {emptyNetworkScope} from './locales/workspace-zh-TW.mjs';
 import {formatDateTime} from './i18n.mjs';
 import {mountRecipeMenu} from './recipe-menu.mjs';
 import {mountRecipeCatalog} from './recipe-catalog.mjs';
@@ -60,6 +60,12 @@ function activityResultLinks(rows,link,e) {
   if (!rows?.length) return '<p>尚無已保存的主機結果。</p>';
   return `<ul>${rows.map(row=>`<li>${link('/logs',row.host_id+' · '+state(row.status)+' · '+c.diagnosis,{result:row.result_id},true)}${row.recipe_reference?` <code>${e(row.recipe_reference)}</code>`:''}${row.river_url?' · '+link(row.river_url,'河道',{},true):''}</li>`).join('')}</ul>`;
 }
+function activityTimeLink(item,profile,e) {
+  const river=item.river_url||(item.source==='console'?item.url:null);
+  const href=item.web_run_id?workspaceUrl('/recipe-plate',profile,{run:item.web_run_id})
+    :river?workspaceUrl(river,profile):workspaceUrl('/logs',profile,{entry:item.id});
+  return `<a class="record-time" href="${e(href)}">${e(time(item.time))}</a>`;
+}
 export function renderData(path,data,{e,profile,recipeScope='all'}) {
   const link=workspaceLinks(profile,e);
   let html=data.status!=='success'?`<p class="detail-note" role="status">${e(c.partial)}</p>`:'';
@@ -77,14 +83,14 @@ export function renderData(path,data,{e,profile,recipeScope='all'}) {
   }
   if(path==='/work')return html+`<p class="field-hint">${e(c.serviceNote)}</p>`+table(c.workColumns,data.items.map(item=>[e(state(item.kind)),`<details><summary>${e(item.title)}</summary><p>${e(item.body||'')}</p><pre class="log-content">${e(json(item))}</pre></details>`,statusBadge(item.status,e),e(item.source?.host_id||c.unknown),e(time(item.updated_at))]),e);
   if(path==='/logs')return html+`<p class="field-hint">${e(c.logsNote)}</p>`+table(c.logColumns,data.items.map(item=>[
-    item.web_run_id?link('/recipe-plate',time(item.time),{run:item.web_run_id}):e(time(item.time)),e(state(item.source)),
-    item.river_url
+    activityTimeLink(item,profile,e),e(state(item.source)),
+    item.river_url&&!item.web_run_id
       ? `${link(item.river_url,item.title)} ${statusBadge(item.status,e)}
          ${item.stage?.awaiting_human?'<p>等待人工確認</p>':item.stage?`<p>${e(item.stage.id)}</p>`:''}
          ${item.result_links?.length?`<ul>${item.result_links.map(row=>`<li>${link('/logs',row.host_id+' · '+state(row.status)+' · '+c.diagnosis,{result:row.result_id})}</li>`).join('')}</ul>`:''}
          ${item.results_loaded?'':link('/logs','查看保存結果',{entry:item.id})}`
       : item.web_run_id
-      ? `${item.recipe_reference?link('/recipes',item.title,{recipe:item.recipe_reference},true):e(item.title)}${item.recipe_reference?`<p class="field-hint"><code>${e(item.recipe_reference)}</code></p>`:''}${activityStatus(item,e)}<details data-activity-results="${e(item.id)}"><summary>主機結果${item.summary?`（完成 ${e(item.summary.completed_hosts)}／未完成 ${e(item.summary.incomplete_hosts)}／共 ${e(item.summary.total_hosts)} 台）`:''}</summary><div data-activity-results-content>${item.results_loaded===false?'<p>展開後讀取主機結果。</p>':activityResultLinks(item.result_links,link,e)}</div></details>`
+      ? `${item.recipe_reference?link('/recipes',item.title,{recipe:item.recipe_reference},true):e(item.title)}${item.recipe_reference?`<p class="field-hint"><code>${e(item.recipe_reference)}</code></p>`:''}${activityStatus(item,e)}<details data-activity-results="${e(item.id)}"><summary>主機結果${item.summary?.total_hosts?`（完成 ${e(item.summary.completed_hosts)}／未完成 ${e(item.summary.incomplete_hosts)}／共 ${e(item.summary.total_hosts)} 台）`:''}</summary><div data-activity-results-content>${item.results_loaded===false?'<p>展開後讀取主機結果。</p>':activityResultLinks(item.result_links,link,e)}</div></details>`
       : `${item.source==='console'?link(item.url,c.history):link('/logs',item.title,{entry:item.id})}${item.recipe_reference?`<p class="field-hint"><code>${e(item.recipe_reference)}</code></p>`:''}<details ${item.expanded?'open':''}><summary>${e(item.source==='console'?item.title:item.summary?.incomplete_hosts?'查看未完成項目':'查看摘要')}</summary>${activityStatus(item,e)}${renderActivitySummary(item,{e,profile})}${(item.result_links||[]).length?`<details><summary>${e(c.resultCauses)}</summary><ul>${item.result_links.map(row=>`<li>${link('/logs',row.host_id+' · '+state(row.status)+' · '+c.diagnosis,{result:row.result_id})}</li>`).join('')}</ul></details>`:''}<details><summary>原始資料（進階）</summary><pre class="log-content">${e(json(item.details))}</pre></details></details>`
   ]),e);
 
@@ -132,7 +138,7 @@ export async function mountWorkspace(root,{path,e,siteName,search='',profiles=nu
     }
     if(recipeScope!=='bundle'&&!profiles){const response=await read('/api/v1/profiles');profiles=response;profile=recipeScope==='user'?(query.get('profile')||profiles.default_profile):profiles.default_profile;}
     if(recipeScope!=='bundle'&&!profile){content.innerHTML=`<p>${e(c.noProfile)}</p><a href="/settings/profiles">${e(c.profiles)}</a>`;return;}
-    if(recipeScope!=='bundle')content.insertAdjacentHTML('beforebegin',`<p class="field-hint">${e(c.profile)}：${e(profile)} · <a href="/settings/profiles">${e(c.profiles)}</a></p>`);
+    if(path!=='/logs'&&recipeScope!=='bundle')content.insertAdjacentHTML('beforebegin',`<p class="field-hint">${e(c.profile)}：${e(profile)} · <a href="/settings/profiles">${e(c.profiles)}</a></p>`);
     if(path==='/logs'&&query.get('result')) {
       let limit=5, sampleOffset=0;
       const loadDiagnosis=async()=>{
@@ -161,7 +167,7 @@ export async function mountWorkspace(root,{path,e,siteName,search='',profiles=nu
       if(item)args.item_id=item;
       const data=await read('/api/v1/workspace/'+section+'?'+new URLSearchParams(args));
       if(path==='/logs')accumulated=data.items||[];else accumulated.push(...(data.items||[]));next=data.next_offset;
-      content.innerHTML=renderData(path,{...data,items:accumulated},{e,profile:recipeScope==='bundle'?null:profile,recipeScope})+`<p class="field-hint">${data.profile?e(c.profile)+': '+e(data.profile)+' · ':''}${e(c.readAt)}: ${e(time(data.read_at))} · ${e(c.timezone)}</p>`+(path==='/logs'?`<nav aria-label="活動紀錄分頁"><p>第 ${e(Math.floor(offset/25)+1)} 頁 · 共 ${e(data.total)} 筆</p>${offset>0?`<a class="button" href="${e(workspaceUrl(path,profile,{...Object.fromEntries(query),offset:String(Math.max(0,offset-25))}))}">上一頁</a>`:''} ${next!=null?`<a class="button" href="${e(workspaceUrl(path,profile,{...Object.fromEntries(query),offset:String(next)}))}">下一頁</a>`:''}</nav>`:(next!=null?`<button type="button" id="workspace-more" class="button">${e(c.more)}</button>`:''));
+      content.innerHTML=renderData(path,{...data,items:accumulated},{e,profile:recipeScope==='bundle'?null:profile,recipeScope})+`<p class="field-hint">${path!=='/logs'&&data.profile?e(c.profile)+': '+e(data.profile)+' · ':''}${e(c.readAt)}: ${e(time(data.read_at))} · ${e(c.timezone)}</p>`+(path==='/logs'?`<nav aria-label="活動紀錄分頁"><p>第 ${e(Math.floor(offset/25)+1)} 頁 · 共 ${e(data.total)} 筆</p>${offset>0?`<a class="button" href="${e(workspaceUrl(path,profile,{...Object.fromEntries(query),offset:String(Math.max(0,offset-25))}))}">上一頁</a>`:''} ${next!=null?`<a class="button" href="${e(workspaceUrl(path,profile,{...Object.fromEntries(query),offset:String(next)}))}">下一頁</a>`:''}</nav>`:(next!=null?`<button type="button" id="workspace-more" class="button">${e(c.more)}</button>`:''));
       content.querySelectorAll('details[data-activity-results]').forEach(node=>{
         let loaded=false;
         node.addEventListener('toggle',async()=>{
@@ -184,22 +190,31 @@ export async function mountWorkspace(root,{path,e,siteName,search='',profiles=nu
 
 export function renderDiagnosis(data,{e,profile,sampleOffset=0}) {
   const reason=value=>c.reasons[value]||value||c.unknown;
-  const gaps=data.coverage_gaps||[], issues=data.issues||[];
+  const rows=data.coverage_gaps||[], issues=data.issues||[];
+  const isIgnored=row=>['esxi_virtualization_bare_metal','esxi_processor_capacity_not_applicable','esxi_linux_load_not_applicable','esxi_load_normalized','esxi_memory_semantics_differ','esxi_swap_pool_not_collected'].includes(row.reason_code);
+  const ignored=rows.filter(isIgnored);
+  const gaps=rows.filter(row=>!isIgnored(row));
+  const diagnosisRow=row=>[
+    e(row.job),e(row.properties.join(', ')),
+    e(reason(row.reason_code))+(row.devices?.length?`<br>裝置 <code>${e(row.devices.join('、'))}</code>`:''),
+    e(time(row.observed_at)),
+  ];
   const hasMore=data.omitted_count||data.omitted_coverage_groups;
   const noIssues=data.status==='success'&&data.coverage_gap_count===0&&data.issue_count===0;
   const samples=data.collected_samples;
   const values=samples?.total?`<section><h3>${e(c.collectedValues)}（${e(samples.total)}）</h3>
     ${table(c.collectedColumns,samples.items.map(row=>[
       `<code>${e(row.property)}</code>${Object.keys(row.keys).length?` <small>${e(JSON.stringify(row.keys))}</small>`:''}`,
-      `<code class="result-sample-value">${e(row.value_text)}${row.value_truncated?'…':''}</code>`,
+      `<code class="result-sample-value">${e(row.value_text)}${row.value_truncated?'…':''}</code>${row.unit==='ratio'?' 比值':''}`,
       e(time(row.observed_at)),
     ]),e)}
     ${sampleOffset>0?`<button type="button" class="button" id="result-samples-prev">${e(c.previousResults)}</button>`:''}
     ${samples.next_offset!=null?`<button type="button" class="button" id="result-samples-next">${e(c.nextResults)}</button>`:''}</section>`:'';
-  return `<a href="${e(workspaceUrl('/logs',profile))}">← ${e(c.back)}</a><h2>${e(c.diagnosis)} · ${e(data.host_id)}</h2><p>${e(c.status)}: ${e(state(data.status))} · ${e(data.reason_code||'')}</p>${values}<p>${e(c.missingFields)}: ${e(data.coverage_gap_count||0)} · ${e(c.commandIssues)}: ${e(data.issue_count)}</p>`+
-    (gaps.length?table(c.gapColumns,gaps.map(gap=>[e(gap.job),e(gap.properties.join(', ')),e(reason(gap.reason_code)),e(time(gap.observed_at))]),e):'')+
+  return `<a href="${e(workspaceUrl('/logs',profile))}">← ${e(c.back)}</a><h2>${e(c.diagnosis)} · ${e(data.host_id)}</h2><p>${e(c.status)}: ${e(state(data.status))} · ${e(data.reason_code||'')}</p>${values}${(data.network_empty||[]).map(scope=>`<p>${e(emptyNetworkScope(scope))}</p>`).join('')}${data.ipv6_empty?`<p>${e(c.ipv6Empty)}</p>`:''}<p>${e(c.missingFields)}: ${e(data.coverage_gap_count||0)} · ${e(c.commandIssues)}: ${e(data.issue_count)}</p>`+
+    (gaps.length?table(c.gapColumns,gaps.map(diagnosisRow),e):'')+
+    (ignored.length?table([c.gapColumns[0],'忽略欄位',...c.gapColumns.slice(2)],ignored.map(diagnosisRow),e):'')+
     issues.map(issue=>`<section class="panel roadmap-section"><h3>${e(reason(issue.reason_code))}</h3><p>${e(issue.stage)} · ${e(issue.error_type||'')}</p>${issue.command?`<pre class="log-content">${e(issue.command)}</pre>`:''}${['stderr','stdout'].map(name=>issue[name]?`<pre class="log-content">${e(issue[name].text)}</pre>`:'').join('')}</section>`).join('')+
     (hasMore?`<p>${e(c.boundedDiagnosis)}</p><button class="button" type="button" id="diagnosis-more">${e(c.more)}</button>`:'')+
-    (!gaps.length&&!issues.length&&!hasMore?`<p>${e(noIssues?c.diagnosisClear:c.diagnosisNoDetails)}</p>`:'')+
+    (!rows.length&&!issues.length&&!hasMore?`<p>${e(noIssues?c.diagnosisClear:c.diagnosisNoDetails)}</p>`:'')+
     (data.notes||[]).map(note=>`<p class="field-hint">${e(note)}</p>`).join('');
 }

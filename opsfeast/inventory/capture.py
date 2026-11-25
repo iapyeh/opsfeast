@@ -3,6 +3,7 @@ import re
 import copy
 from datetime import datetime,timezone
 from uuid import uuid4
+from opsfeast.recipe_command_trace import inventory_command
 
 MAX_OUTPUT = 262144
 
@@ -20,7 +21,10 @@ def capture(actor, command, timeout, evidence):
     """
     shared=getattr(actor,'inventory_probe_cache',None)
     key=(command,getattr(actor,'inventory_cache_scope',''))
-    cacheable=shared is not None and command in ('cat /proc/meminfo','LC_ALL=C df -Pk','LC_ALL=C df -Pi')
+    cacheable = shared is not None and command in (
+        'cat /proc/meminfo', 'LC_ALL=C df -Pk', 'LC_ALL=C df -Pi',
+        'LC_ALL=C esxcli storage filesystem list',
+    )
     if cacheable and key in shared:
         evidence.update(copy.deepcopy(shared[key]));evidence['_captured_time']=True
         return evidence['stdout'].replace('\r\n','\n'),None
@@ -50,13 +54,14 @@ def capture(actor, command, timeout, evidence):
         if getattr(result,'stdout_truncated',False):
             evidence['stdout_truncated']=True
         return bool(frame and tail and tail.start()>=frame.end())
-    try:
-        result=actor.exec_command(['/bin/sh','-c',script],check=False,command_timeout=timeout)
-    except Exception as exc:
-        if getattr(exc,'result',None) is not None:
-            decode(exc.result)
-        raise
-    framed=decode(result)
+    with inventory_command(command, evidence):
+        try:
+            result=actor.exec_command(['/bin/sh','-c',script],check=False,command_timeout=timeout)
+        except Exception as exc:
+            if getattr(exc,'result',None) is not None:
+                decode(exc.result)
+            raise
+        framed=decode(result)
     if evidence['stdout_truncated'] or evidence['stderr_truncated']:
         return None,'output_limit'
     if result.exitcode!=0:

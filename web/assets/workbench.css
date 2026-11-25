@@ -1587,11 +1587,16 @@ footer { color:var(--ui-muted); border-color:var(--ui-border); gap:16px; flex-wr
 .recipe-shared-river .recipe-progress { height:min(28vh,18rem); overflow:auto; white-space:pre-wrap; }
 .recipe-shared-river h3 small { font-size:.8rem; color:var(--ui-muted); }
 .recipe-task { margin:.75rem 0; }
-.recipe-task>summary { display:flex; justify-content:space-between; align-items:center; gap:1rem; cursor:pointer; }
+.recipe-task>summary,.recipe-task-skipped { display:flex; justify-content:space-between; align-items:center; gap:1rem; }
+.recipe-task>summary { cursor:pointer; }
 .recipe-task-status { white-space:nowrap; font-size:.85rem; }
+.recipe-task-status-symbol { display:inline-block; width:1em; text-align:center; color:var(--ui-warning); font-weight:700; }
+.recipe-task-status[data-state="failed"] .recipe-task-status-symbol { color:var(--ui-danger); }
+.recipe-task-status:is([data-state="running"],[data-state="queued"]) .recipe-task-status-symbol { color:var(--ui-muted); }
 .recipe-task-spinner { display:inline-block; width:.8rem; height:.8rem; border:2px solid var(--ui-border); border-top-color:var(--ui-accent); border-radius:50%; animation:recipe-task-spin 1s linear infinite; vertical-align:middle; }
 .recipe-task-gaps { overflow-x:auto; }
 .recipe-task-gaps td,.recipe-task-gaps th { padding:.5rem; border-bottom:1px solid var(--ui-border); text-align:left; }
+.recipe-source-toggle { padding:0; border:0; background:none; color:var(--ui-accent); font:inherit; text-decoration:underline; cursor:pointer; }
 .recipe-run-history li { padding:.7rem; border-bottom:1px solid var(--ui-border); }
 @keyframes recipe-task-spin { to { transform:rotate(360deg); } }
 @media(prefers-reduced-motion:reduce) { .recipe-task-spinner { animation:none; } }
@@ -1619,3 +1624,69 @@ footer { color:var(--ui-muted); border-color:var(--ui-border); gap:16px; flex-wr
 .recipe-agent-prompt textarea { display:block; width:100%; max-width:100%; height:clamp(12rem,24vw,20rem); min-height:12rem; padding:12px 14px; line-height:1.6; resize:vertical; }
 .recipe-agent-prompt [data-agent-prompt-status] { margin:8px 0 0; }
 .recipe-agent-prompt [data-agent-prompt-status]:empty { display:none; }
+
+.recipe-command-river select { margin-block:0 12px; }
+.recipe-command-river [data-trace-status]:empty { display:none; }
+.recipe-transcript {
+  height:clamp(18rem,64vh,36rem);
+  overflow:auto;
+  overscroll-behavior:contain;
+  overflow-anchor:none;
+  overflow-wrap:anywhere;
+  background:var(--ui-terminal);
+  color:var(--ui-terminal-text);
+  border:1px solid #364b3f;
+  border-radius:var(--ui-radius);
+  padding:16px 20px;
+}
+.recipe-transcript-loading { display:flex; align-items:center; justify-content:center; gap:10px; min-height:100%; margin:0; }
+.recipe-transcript.recipe-source-command { height:auto; max-height:24rem; }
+.recipe-transcript-loading .recipe-task-spinner { border-color:#557066; border-top-color:#8adce8; flex:none; }
+.recipe-transcript-recipe {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:4px 10px;
+  margin:18px 0 8px;
+  color:var(--ui-terminal-text);
+  font-size:.875rem;
+}
+.recipe-transcript-recipe:first-child { margin-block-start:0; }
+.recipe-transcript-recipe code { color:var(--ui-terminal-muted); font:inherit; font-family:var(--ui-mono); }
+.recipe-transcript-account { color:var(--ui-terminal-muted); font-weight:500; }
+.recipe-transcript-account code { color:var(--ui-terminal-text); }
+.recipe-transcript-entry {
+  background:#263631;
+  border:1px solid #394e45;
+  border-radius:6px;
+  padding:8px 12px 10px;
+}
+.recipe-transcript-entry + .recipe-transcript-entry { margin-block-start:8px; }
+.recipe-transcript-header { display:flex; align-items:center; gap:8px; }
+.recipe-transcript-header .recipe-transcript-meta { align-items:center; gap:4px 8px; }
+.recipe-transcript-header [data-copy-command] { margin-inline-start:auto; }
+.recipe-transcript-exit-time { color:#ff9494; }
+.recipe-transcript-header button {
+  flex:none;
+  min-width:28px;
+  min-height:28px;
+  padding:0 5px;
+  border:1px solid transparent;
+  border-radius:4px;
+  background:transparent;
+  color:var(--ui-terminal-text);
+  font:inherit;
+  font-size:.8125rem;
+  cursor:pointer;
+}
+.recipe-transcript-header button:hover,
+.recipe-transcript-header button:focus-visible { background:#354a40; border-color:#688576; }
+.recipe-transcript-header button:focus-visible { outline-color:#8adce8; }
+.recipe-transcript-header [data-fold-command] { color:inherit; text-decoration:underline; text-underline-offset:3px; }
+.recipe-transcript-host { color:var(--ui-terminal-text); font-weight:650; overflow-wrap:anywhere; }
+.recipe-transcript pre { margin:2px 0; white-space:pre-wrap; font: .925rem/1.65 var(--ui-mono); }
+.recipe-transcript-command pre { color:#8adce8; font-weight:650; }
+.recipe-transcript-stdout pre { color:var(--ui-terminal-text); }
+.recipe-transcript-stderr { color:#ffc3ae; }
+.recipe-transcript-meta { display:flex; flex-wrap:wrap; gap:4px 12px; color:var(--ui-terminal-muted); font-size:.8125rem; }
+.recipe-transcript a { color:#c1e4ac; }

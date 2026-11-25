@@ -2,11 +2,11 @@
 
 Terminal execution summaries now list the exact incomplete properties under
 each job/reason count. A count of four means four distinct requested property
-paths, not necessarily four devices or four failed commands. For example,
-`network.interfaces.kind` and three `storage.block_devices.*` properties may
-share successful source commands whose output omitted some values.
-`value_not_reported` means the selected output did not supply the value; it does
-not prove a permission problem. Use the printed `observation result ID` command
+paths. Several `storage.block_devices.*` properties can share one successful
+source command. Older Linux records can also show a `network.interfaces.kind`
+gap even when the saved address output includes the family. Inspect the
+recorded probe for evidence that distinguishes an omitted value from a
+parser limitation. Use the printed `observation result ID` command
 for saved source commands, exit codes and bounded stderr; add `--limit 50` for
 more diagnosis groups. These inspections do not connect or rerun collection.
 
@@ -41,6 +41,12 @@ The default diagnosis shows at most five issue groups and five coverage groups;
 use `--limit` (1–50) or the Web **載入更多** button for more. Omitted counts remain
 explicit. Complete original evidence is available via `observation result ID --raw`.
 Diagnosis never connects, recollects, retries or repairs a host.
+For Inventory results with complete field provenance, diagnosis shows the
+remaining field gaps and failed probes they depend on. Earlier attempts that
+did not contribute to a remaining gap are available in the raw result and
+command river. For older results without complete field provenance, diagnosis
+still recognizes the recorded `ip` and `lsblk` fallback sequences. Persistence
+and cleanup failures remain visible independently of field coverage.
 
 ## Reusable interfaces
 
@@ -84,4 +90,4 @@ inventory complete. Public tests use synthetic platform output and saved evidenc
 Offline diagnosis/recovery of real saved observations is not a new SSH execution
 or verification of current host condition.
 
-*Last modified: 2026-11-18 14:14:40*
+*Last modified: 2026-11-25 12:11:03*

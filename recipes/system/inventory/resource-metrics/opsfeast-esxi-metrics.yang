@@ -1,0 +1,34 @@
+module opsfeast-esxi-metrics {
+  yang-version 1.1;
+  namespace "urn:opsfeast:yang:esxi-metrics";
+  prefix ofesxi;
+
+  revision 2026-11-25 {
+    description "Initial ESXi CPU load ratio observations.";
+  }
+
+  typedef cpu-load-ratio {
+    type decimal64 {
+      fraction-digits 6;
+      range "0..max";
+    }
+    units "ratio";
+    description "Physical CPU load normalized to ESXi host CPU capacity.";
+  }
+
+  container esxi-metrics {
+    config false;
+    leaf cpu-load-ratio-1m {
+      type cpu-load-ratio;
+      description "esxtop load ratio averaged over 1 minute.";
+    }
+    leaf cpu-load-ratio-5m {
+      type cpu-load-ratio;
+      description "esxtop load ratio averaged over 5 minutes.";
+    }
+    leaf cpu-load-ratio-15m {
+      type cpu-load-ratio;
+      description "esxtop load ratio averaged over 15 minutes.";
+    }
+  }
+}

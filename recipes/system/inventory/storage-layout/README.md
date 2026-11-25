@@ -1,6 +1,6 @@
 # Storage layout
 
-Recipe `system/inventory/storage-layout` **0.1.0**, Python-routines **0.1.0**. This is an independently
+Recipe `system/inventory/storage-layout` **0.1.4**, Python-routines **0.1.0**. This is an independently
 runnable collection recipe and a member of the [Overview meal](../overview/README.md).
 It calls the shared reviewed `opsfeast.inventory.service` collector; it never
 owns a connection, escalates privilege itself or dispatches consumers in its body.
@@ -59,6 +59,25 @@ See [routine contract and execution](../../../../docs/recipe-routines.md),
 [inventory jobs/schedules](../../../../docs/inventory-jobs.md),
 [retention](../../../../docs/retention.md) and [Web selection](../../../../docs/web-recipe-menu.md).
 
+## ESXi device and datastore scope
+
+`esxcli storage core device list` supplies device identifiers, models, and the
+reported SCSI device type. `esxcli storage core device capacity list` supplies
+exact bytes as logical block count times logical block size. A device without
+a usable logical block size or count retains its ID with unavailable capacity.
+Other rows from the same response retain their values. A matching
+`Processor` device type makes capacity N/A for that device and satisfies
+coverage without assigning a value. A reported zero block count with a valid
+block size (for example, a CD-ROM with no media) remains zero bytes.
+`esxcli storage vmfs extent list` links mounted VMFS-5/6 UUIDs to backing
+partitions. Filesystem type and mount point are keyed by device and partition
+(e.g. `naa.example:3`), including each extent of a multi-extent datastore.
+Other filesystem types can still appear in the separate filesystem inventory.
+Both storage Recipes retain the original list error when `--ignore-errors`
+recovers readable mounts. The fallback and joins are covered by synthetic tests.
+See the [ESXCLI storage reference](https://developer.broadcom.com/xapis/esxcli-command-reference/latest/namespace/esxcli_storage.html)
+and [device capacity example](https://knowledge.broadcom.com/external/article/403976).
+
 ## Staged execution
 
 Version 0.1.1 declares one Python `collect` stage under
@@ -68,4 +87,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-25 16:45:52*

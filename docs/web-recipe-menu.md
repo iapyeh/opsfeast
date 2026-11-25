@@ -230,6 +230,8 @@ Meals reference current definitions, not snapshots: Bundle updates change the ef
 
 Execution preview resolves nested references on the server and executes each exact recipe reference once per selected host (reports once locally). Explicit property scopes, job scopes and recipe default scopes resolve to property sets whose union is collected. A default scope contributes its actual default fields, not every optional field. Different references remain distinct even if they collect related data. Conflicting variables/report inputs for the same reference are rejected rather than arbitrarily selected. Empty resolved selections and unavailable recipes fail. The 32-distinct-recipe limit applies after expansion; there is no separate host or invocation count cap. Review displays the effective fields and target/permission plan before confirmation. Meal definitions are fingerprinted; changed definitions require a new review before starting. Once started, the confirmed expanded work remains fixed.
 
+A host task whose descriptor declares Linux as its only implemented platform is marked skipped on known ESXi and FreeBSD targets. Preview and confirmation use saved host-init facts for the current connection, or the latest saved platform sample in the local Inventory projection when those facts are unavailable. The plate records `state: skipped` and `reason_code: linux_required` without starting a worker or producing a collection result for that task. Hosts without usable platform evidence remain eligible for execution. Historical results retain their original outcome.
+
 ### Profile-local menu preferences 0.2.0
 
 `recipe-menu.json` is a versioned Profile-local document, separate from recipe code, retention and installation-level execution history:
@@ -399,7 +401,49 @@ installed. The implementation requires Python 3.11+, existing Web requirements,
 and matching SSHScript 7.0.1 for operation recipes. Native Linux recipe/tool scope
 and verification remain in each recipe's guide.
 
-Each worker has a ten-minute wall deadline. The selection's timeout (1–120 seconds,
+### Background result publication
+
+A Web host worker archives its results and writes its execution receipt without
+waiting for profile consumers. Its raw `content_update` receipt can report
+`publication_deferred_to_web_plate` and the parent `web_run_id`. The ordinary
+CLI keeps synchronous delivery. Once a Web plate finishes, a background
+publisher serially dispatches the Profile's existing outbox if the plate
+recorded an observation batch. The outbox keeps the existing consumer delivery
+and retry semantics. Report-only plates and executions with no saved batches
+skip delivery. A known Retention rebuild failure leaves the events queued for
+recovery.
+
+The Web plate river polls its separate `publication` receipt after execution
+ends. It displays queued, publishing, successful, failed, skipped or unknown
+delivery independently of execution; the Console river has separate publication
+blocks. A publication failure never changes executed task states. A terminal
+plate that was still queued can be dispatched after restart. A dispatch that
+was in progress at restart is marked unknown; the plate publisher does not
+directly replay it. Inspect consumer delivery receipts before retrying any
+external effect. Opening a plate makes a read-only request.
+
+### Worker timing and progress
+
+Every Web worker has a 600-second wall deadline. Grouped workers also have a
+300-second stage deadline. The controller starts a new stage timer on a private,
+ordered worker transition for preparation, collection, each member save,
+Retention rebuild, batch close and recording the execution receipt. Timer changes never extend the
+wall deadline. Heartbeats and other runner output do not renew either timer.
+The shared river labels each grouped worker's phase, including collection,
+saving, and Retention rebuild. The command river receives new commands during
+collection. During saving and rebuild, follow the shared river for that host's
+progress and member save receipts.
+
+A grouped host batch reads the authoritative Retention archives once under the
+Profile write lock. Member commits share that snapshot, including earlier
+successful writes from the same batch. The final projection rebuild uses the
+updated snapshot. Batch close reads only the target host's records for Attention
+baselines. Each committed member keeps its own receipt.
+A timeout records `worker_stage_deadline` for the stage limit or `worker_deadline`
+for the wall limit, and includes the last stage for grouped workers. As before,
+termination evidence applies to the local worker and remote cleanup is separate.
+The preview exposes `worker_deadline_seconds` and `worker_stage_deadline_seconds`.
+The selection's timeout (1–120 seconds,
 default 30) remains the existing per-command/connection-stage budget, not a whole
 recipe deadline. Progress retains the last 64 KiB per task, with truncation marked.
 The wheel/sdist include the Web HTML, CSS, SVG and JavaScript modules; the Web
@@ -738,30 +782,94 @@ Web must be reloaded after reconciling active work to use the new coordinator.
 
 ## Execution page and return navigation
 
-Activity log timestamps for Web plates link to this exact saved execution page;
-summary titles open the exact Recipe page in a new tab instead. The activity list omits its
-separate Status column. Execution-page navigation offers **Activity and logs**
-(`/logs?profile=NAME`) and **Execution plate** (`/recipe-plate?profile=NAME`), rather
-than sending the reader to the separate `history=1` list.
-Its shared river and individual host tasks remain available. Expanded incomplete tasks
+**Host river** displays observed Inventory probes and workflows that
+declare `launch.river: true` in the plate's existing Console session. The page
+starts with **All hosts** and shows recent commands in one fixed-height
+transcript. Each block includes the host ID and timestamp. Use the host selector
+or the host link on a task card to filter the transcript. Scroll upward to load
+earlier commands.
+Switching hosts shows a loading indicator until the selected host's command
+list arrives. Longer saved output fills in after the list becomes visible.
+The heading shows the Recipe name, path and recorded username when the
+transcript switches Recipes or accounts. Routine receipts identify the
+effective username within their recorded time range. An authenticated SSH
+username is labeled separately when no effective username is recorded.
+Each command block starts with its output collapsed. Select its timestamp to
+toggle output or use **Copy** to copy the command and output. The timestamp
+marks a nonzero exit code in red. Command text and host output use distinct colors.
+Finished Console blocks are read inline up to 262144
+UTF-8 bytes per stream. Streaming or unavailable full content can still appear
+as a labeled preview. The transcript shows nonzero exit codes, missing capture
+and truncated output. Empty captured stderr is hidden. SSE
+notifications update opted-in Workflow output while it streams. Synchronous
+Inventory probes display their command before submission and captured streams
+after return. Inventory shows the probe payload without the framing wrapper;
+shared cached probes do not create duplicate execution events. The capture
+does not intercept login, privilege negotiation, interactive input, or
+unrelated command APIs.
+
+The authenticated `GET /api/v1/recipe-runs/ID/commands?profile=NAME` route has
+optional `host`, `reference`, `offset` and `limit` (default 60, maximum 100).
+It returns `seq`, filter choices, paged rows and `recording_incomplete`.
+Each row includes host, reference, source, timestamp, exit evidence and
+command/stdout/stderr previews. The shared Console limits still apply, and
+each stream is bounded to 262144 UTF-8 bytes. Recorded text is private
+operational evidence under the existing administrator access. Credentials
+and authentication input are outside this capture. A recording failure is
+reported separately from the command outcome.
+
+For older plates this route reads only already-saved Inventory results and
+verified workflow Console blocks. Historical evidence is labelled, cannot
+restore unrecorded output, and is never recreated by executing a command.
+
+A coverage gap with a saved command offers **View source command**. It expands the exact saved invocation directly below the field row. The authenticated `GET /api/v1/recipe-runs/ID/source-command` route accepts `profile`, `host`, `result_id` and `source_id`. It checks that the result belongs to the selected host and plate, then returns the command and recorded streams for that source ID. Gaps without a recorded command have no link.
+
+In Activity and logs, click a timestamp to open the record. Web plates open
+the saved plate river. Standalone staged Recipes and Console entries open their
+river or history. Observation batches without a river open their saved details.
+For Web plates, summary titles open the exact Recipe page in a new tab. The activity list omits its
+separate Status column. The top of the execution page links back to
+**Activity and logs** (`/logs?profile=NAME`). Open **Execution plate** from the
+sidebar to build another selection.
+Its shared river and incomplete host tasks remain available. Expanded incomplete tasks
 also load their bounded, host-filtered saved activity summaries (collection/advisory/report
 stages and retention/content receipts) through the workspace selected-entry API.
+Probe diagnostics show the recorded command, exit code and bounded stderr when available.
 Summaries appear inside the corresponding task; closed tasks issue no summary
 or diagnosis requests. A failed summary read remains visible without hiding task outcomes; viewing the
 page never reruns operations. The activity list keeps only host completion totals
 and a closed host-result count disclosure for these Web plates.
 
 
-The saved execution page `/recipe-plate?profile=NAME&run=UUID` now shows one shared progress area that scrolls with the page above independently expandable task cards. Cards start closed; their summaries retain live indicators and completion/partial/failure labels. Host names link to their exact host page in a new tab (`target=_blank`, `rel=noopener`); the three repeated host/log/retention footer links are removed. Report artifacts also open separately. The common progress area is a continuous receive-order log across all hosts, without host/task blocks. Every displayed line includes the controller receive time (Asia/Taipei), host and recipe references. Shared-worker output is appended once for all its child recipes. New saved run records expose `progress_events` (sequence, received_at, host_id, references, text), `progress_sequence` and `progress_truncated` through the existing recipe-runs GET API. Sequence is assigned under the shared receive lock; timestamps describe controller receipt, not remote execution time. Reads may split partial lines; each received fragment keeps its own position/time. The record retains the newest 128 Ki characters of output and at most 2,048 chunks, with explicit truncation. Existing task progress remains available separately. Old records without events explicitly report that receive-order progress was not saved; no chronology is reconstructed or historical data rewritten. Reload the Web service before new executions to load this recording change; refreshing the browser alone only loads the renderer. Polling preserves expanded cards and the river's scroll position when the reader has scrolled up.
+The saved execution page `/recipe-plate?profile=NAME&run=UUID` now shows one shared progress area that scrolls with the page above independently expandable task cards. Cards start closed; their summaries retain live indicators and completion/partial/failure labels. Select a task card’s host name to switch the host river on the same page. Finished cards appear before waiting and running cards. Newly finished cards join after those already displayed in the finished section. After the run ends, cards are sorted by host ID, Recipe path and start time. The execution summary shows start, end, elapsed time, scope and task counts by outcome. Stopped runs have a terminal stopped label. Report artifacts also open separately. The common progress area is a continuous receive-order log across all hosts, without host/task blocks. Every displayed line includes the controller receive time (Asia/Taipei), host and recipe references. Shared-worker output is appended once for all its child recipes. New saved run records expose `progress_events` (sequence, received_at, host_id, references, text), `progress_sequence` and `progress_truncated` through the existing recipe-runs GET API. Sequence is assigned under the shared receive lock; timestamps describe controller receipt, not remote execution time. Reads may split partial lines; each received fragment keeps its own position/time. The record retains the newest 128 Ki characters of output and at most 2,048 chunks, with explicit truncation. Existing task progress remains available separately. Old records without events explicitly report that receive-order progress was not saved; no chronology is reconstructed or historical data rewritten. Reload the Web service before new executions to load this recording change; refreshing the browser alone only loads the renderer. Polling preserves expanded cards and the river's scroll position when the reader has scrolled up.
 
-The former unfinished-task jump list is removed. Each host card directly exposes
-a single outcome label: **執行完成**, **有未完成項目**, or **結果處理有問題**
-when execution succeeded but result processing did not. Expand a card for concrete
+Task cards show work in progress and completed tasks with unresolved items.
+Clean successes disappear from the task list as each task completes. Report
+links from those tasks appear under **Report outputs**. Expand a remaining card for concrete
 causes. The body omits the duplicate operation-result line and successful receipts;
-failed, partial or unknown retention/content receipts remain explicit. Host links
-open a new tab and do not toggle the card. Incomplete fields and reasons reuse saved `collection_gaps` or lazily GET `/api/v1/results/diagnosis?profile=NAME&result_id=ID&limit=50` when the task opens. These reads do not connect or collect. Missing/failed diagnosis stays explicit; absent evidence is not invented, and omitted groups remain labelled. Existing status and historical data are not rewritten.
+failed, partial or unknown retention/content receipts remain explicit. Device IDs
+appear with the reason for a field that is missing or N/A on specific devices.
+Incomplete fields and reasons reuse saved `collection_gaps` or lazily GET `/api/v1/results/diagnosis?profile=NAME&result_id=ID&limit=50` when the task opens. These reads do not connect or collect. Missing/failed diagnosis stays explicit; absent evidence is not invented, and omitted groups remain labelled. Existing status and historical data are not rewritten.
 
-On the execution plate, **Execution history** opens `/recipe-plate?profile=NAME&history=1`, backed by GET `/api/v1/recipe-runs?profile=NAME`. It lists up to the 100 newest saved selections, including running selections, with exact links back to their execution pages. The normal browser address can be bookmarked for older records. Closing the browser does not stop workers while Web remains running; reopening the history/page only reads and reattaches polling. Restarting Web instead preserves the existing interrupted/no-automatic-retry semantics. No execution is started by opening history, a task or a diagnosis.
+A shared routine worker can reach its deadline after a member saved a result.
+These task cards show the worker timeout or stop separately from collection
+evidence. Expanding a card reads
+`GET /api/v1/recipe-runs/ID/tasks/INDEX/saved-result?profile=NAME` (zero-based
+task index) and links a single verified saved result to diagnosis. Current batches
+carry the parent plate ID. For older grouped runs, the host, time window,
+exact meal members and immutable child result ID must match. Ambiguous or
+missing evidence yields no link. The stored worker outcome and saved results are
+preserved.
+
+Opening the execution plate checks the default Profile for an active Web run. **Open the running plate river** links directly to that run. The button also appears with a stopping label while a stop is in progress.
+
+Open **Activity and logs** in the sidebar and select a plate entry’s timestamp
+to return to its execution page. The bookmarked list at
+`/recipe-plate?profile=NAME&history=1` remains available through the same
+read-only GET `/api/v1/recipe-runs?profile=NAME` endpoint and lists up to 100
+saved selections. Closing the browser does not stop workers while Web
+remains running. Opening the execution page reads the saved run and resumes
+polling. Restarting Web preserves the interrupted/no-automatic-retry semantics.
 
 Task details update only the selected card body when saved summaries/diagnosis
 arrive; its summary DOM node stays in place, avoiding scroll jumps caused by
@@ -794,4 +902,4 @@ Meals retain static readiness but suppress Web launch when a nested recipe needs
 an agent. See [launch guidance 0.1.0](python-workflows.md#agent-conversation-as-the-launch-surface)
 for fields, API readiness semantics, errors and authorization limits.
 
-*Last modified: 2026-11-23 10:36:38*
+*Last modified: 2026-11-25 22:19:18*

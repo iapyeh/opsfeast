@@ -14,7 +14,7 @@ def install(app, *, product, root, require_admin, json_body):
         runs = getattr(app.state,'recipe_runs',None)
         # Serialize against this Web controller's start/stop changes; never stop work.
         with runs.lock if runs else nullcontext():
-            if runs and runs.active:
+            if runs and (runs.active or runs.publisher):
                 raise HTTPException(409,'profile_management_requires_idle_recipes')
             try:return function(**kwargs)
             except (OSError,sqlite3.Error,zipfile.BadZipFile) as error:

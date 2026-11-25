@@ -18,14 +18,21 @@ import test_inventory_jobs as fixtures
 Actor = fixtures.Actor
 
 ESXI_TABLE = 'Name  IPv4 Address  IPv4 Netmask  IPv4 Broadcast  Address Type  Gateway  DHCP DNS\n----  ------------  ------------  --------------  ------------  -------  --------\nvmk0  192.0.2.42  255.255.255.0  192.0.2.255  STATIC  192.0.2.1  false\n'
+ESXI_IPV6_HEADER = 'Interface  Address  Netmask  Type  Status\n---------  -------  -------  ----  ------\n'
+ESXI_IPV6_COMMAND = 'esxcli network ip interface ipv6 address list'
 
 class EsxiActor(Actor):
+    ipv6_output = ESXI_IPV6_HEADER + 'vmk0  fe80::1234  64  STATIC  PREFERRED\n'
+    ipv6_exitcode = 0
+
     def exec_command(self, argv, **kwargs):
         from inventory_output_fixture import framed
         result = super().exec_command(argv, **kwargs)
         if 'uname -s' in argv[-1]: result.stdout = result.stdout.replace('Linux', 'VMkernel')
         if 'esxcli network ip interface ipv4 get' in argv[-1]:
             result.stdout = framed(argv[-1], ESXI_TABLE + '\n__OPSFEAST_EXIT_0\n')
+        if ESXI_IPV6_COMMAND in argv[-1]:
+            result.stdout = framed(argv[-1], self.ipv6_output + f'\n__OPSFEAST_EXIT_{self.ipv6_exitcode}\n')
         return result
 
 
@@ -37,7 +44,7 @@ class HostReferenceTests(unittest.TestCase):
     def files(self):
         return {str(p.relative_to(self.root)): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
 
-    def test_esxi_ipv4_updates_reference_and_does_not_claim_ipv6_collection(self):
+    def test_esxi_ipv6_collection_is_independent_from_ipv4_reference_ips(self):
         self.enable()
         raw = self.acquire(EsxiActor(), properties=['network.ipv4.address','network.ipv6.address'], save=True)
         self.assertEqual(raw['platform'],'esxi')
@@ -46,7 +53,47 @@ class HostReferenceTests(unittest.TestCase):
         self.assertEqual(read(self.root,'node')['collected_families'],[4])
         samples=[sample for group in raw['groups'] for sample in group['samples']]
         self.assertTrue(any(s['property']=='network.ipv4.address' and s['value']=='192.0.2.42' for s in samples))
-        self.assertTrue(any(s['property']=='network.ipv6.address' and s['reason_code']=='ipv6_not_collected' for s in samples))
+        self.assertTrue(any(s['property']=='network.ipv6.address' and s['value']=='fe80::1234' for s in samples))
+
+    def test_esxi_ipv6_probe_provenance_for_values_empty_and_failed_queries(self):
+        from opsfeast.inventory.jobs import collect
+        from result_diagnostics import coverage_gaps
+        fields = ['network.ipv6.address', 'network.ipv6.prefix_length']
+        actor = EsxiActor()
+        for output, code, reason in [
+                (actor.ipv6_output, 0, None),
+                (ESXI_IPV6_HEADER, 0, 'ipv6_no_addresses'),
+                ('', 0, 'ipv6_no_addresses'),
+                ('', 1, 'command_failed'),
+                (ESXI_IPV6_HEADER + 'vmk0  fe80::1234  129  STATIC  PREFERRED\n', 0, 'probe_or_parse_failed')]:
+            with self.subTest(reason=reason, output=output):
+                actor.ipv6_output, actor.ipv6_exitcode = output, code
+                raw = collect(actor, 'node', ['network-configuration'], fields)
+                group, = raw['groups']
+                self.assertEqual([p['command'] for p in raw['probes']], ['uname -s', ESXI_IPV6_COMMAND])
+                source = raw['probes'][1]
+                self.assertEqual(source['reason_code'], reason)
+                self.assertEqual({c['source_id'] for c in group['coverage']}, {source['id']})
+                if reason is None:
+                    self.assertEqual([s['value'] for s in group['samples']], ['fe80::1234', 64])
+                elif reason == 'ipv6_no_addresses':
+                    self.assertEqual(group['samples'], [])
+                    self.assertEqual(raw['status'], 'success')
+                    self.assertEqual(coverage_gaps(raw), [])
+                else:
+                    gap, = coverage_gaps(raw)
+                    self.assertTrue(gap['has_source_command'])
+                    self.assertEqual(gap['reason_code'], reason)
+
+    def test_empty_esxi_ipv6_enumeration_is_retained_as_complete(self):
+        self.enable()
+        actor = EsxiActor()
+        actor.ipv6_output = ESXI_IPV6_HEADER
+        raw = self.acquire(actor, properties=['network.ipv6.address', 'network.ipv6.prefix_length'], save=True)
+        self.assertEqual(raw['status'], 'success')
+        self.assertEqual(raw['retention']['status'], 'stored')
+        self.assertEqual(raw['groups'][0]['samples'], [])
+        self.assertTrue(all(field['complete'] for field in raw['groups'][0]['coverage']))
 
     def test_esxi_saved_recovery_verifies_provenance_and_never_rewrites_history(self):
         self.enable()

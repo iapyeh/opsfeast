@@ -80,7 +80,7 @@ def validate_invocation(root, item, inv, *, variables=None):
             raise ConfigError('invalid all/target/exclusion combination')
 
 
-def execute(root, spec, *, json_output=False, variables=None, inventory_selection=None, execution_id=None):
+def execute(root, spec, *, json_output=False, variables=None, inventory_selection=None, execution_id=None, web_run_id=None):
     prepare_console(json_output)
     item = choose(root, spec['recipe'])
     if not item['runnable']:
@@ -97,7 +97,8 @@ def execute(root, spec, *, json_output=False, variables=None, inventory_selectio
             raise ConfigError('Offline reports do not accept an execution ID')
         values = json_object(Path(inv['vars_file'])) if inv['vars_file'] else variables
         report, path = run_report(root, item, [Path(p) for p in inv['inputs']], values,
-                                  inv['assignments'], inv['timeout'])
+                                  inv['assignments'], inv['timeout'],
+                                  **({'web_run_id': web_run_id} if web_run_id else {}))
         print_report({'status': report['status'], 'reason_code': report['reason_code'], 'message': report['message'],
                 'result_id': path.relative_to(root).as_posix(), 'result_path': str(path),
                 'data': report['data'], 'artifacts': report['artifacts'],
@@ -107,6 +108,7 @@ def execute(root, spec, *, json_output=False, variables=None, inventory_selectio
         raise ConfigError('--input is for offline report recipes only')
     from recipe_runner import execute_hosts
     return execute_hosts(root, item['reference'], inv, json_output=json_output, cli_vars=variables, item=item, execution_id=execution_id,
+                         **({'web_run_id': web_run_id} if web_run_id else {}),
                          **({'inventory_selection': inventory_selection} if inventory_selection is not None else {}))
 
 

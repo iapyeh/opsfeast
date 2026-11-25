@@ -61,8 +61,9 @@ never substitute old successful values or treat a note as fresh measurement.
 
 Incomplete-field terminal counts now include exact property paths grouped by
 job/reason. `value_not_reported` can mean optional attributes absent from otherwise
-successful output. Inventory 0.4.2 supports old iproute2 through text probes;
-preserve the original failed JSON attempt and the successful text source/time.
+successful output. Linux Inventory retries a missing `ip` with standard system
+directories added to PATH and can use text output on old iproute2. Preserve
+the original failed probe and the successful probe's source and time.
 See [capability handling and limits](../../recipes/system/inventory/overview/README.md#linux-iproute2-capabilities-042).
 No historical rewrite or automatic recollection occurs.
 
@@ -445,4 +446,4 @@ finalization must preserve provenance and replay identity. Existing top-level
 workflow evidence still contributes to its original digest; do not remove it,
 rewrite history or rerun a host operation to obtain a receipt.
 
-*Last modified: 2026-11-23 14:59:11*
+*Last modified: 2026-11-24 17:36:47*

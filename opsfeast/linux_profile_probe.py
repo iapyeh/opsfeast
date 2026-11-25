@@ -4,6 +4,7 @@ No password/shadow, command-line, environment or process memory is emitted.
 Test helpers accept a synthetic filesystem root; the command-line entrypoint
 always uses / and supports only the two reviewed acquisition kinds.
 """
+from base64 import b64encode
 from datetime import datetime, timezone
 import json
 import os
@@ -11,9 +12,11 @@ from pathlib import Path
 import sys
 import time
 from uuid import UUID
+import zlib
 
 MAX_FILE = 1024 * 1024
 MAX_OUTPUT = 131072
+MAX_PROCESS_FRAME = 131072
 
 
 def now():
@@ -184,12 +187,49 @@ def snapshot(kind, limit, budget, *, root=Path('/')):
             'datasets': {name: accounts(root, name, limit, deadline) if kind == 'accounts'
                          else processes(root, limit, deadline) for name in names}}
     data['observed_at'] = now()
-    while len(json.dumps(data, ensure_ascii=True).encode()) > MAX_OUTPUT:
+    while kind == 'accounts' and len(json.dumps(data, ensure_ascii=True).encode()) > MAX_OUTPUT:
         selected = max(data['datasets'].values(), key=lambda d: len(d['items']))
         if not selected['items']:
             raise ValueError('metadata_size_limit')
         selected['items'].pop(); gap(selected, 'output_size_limit')
     return data
+
+
+def process_frames(data):
+    """Write one manifest followed by ordered, bounded batches of process records."""
+    def encode(value):
+        return json.dumps(value, ensure_ascii=True, allow_nan=False, separators=(',', ':'))
+
+    def batch(offset, records):
+        raw = ('{"offset":' + str(offset) + ',"items":[' + ','.join(records) + ']}').encode('ascii')
+        return b64encode(zlib.compress(raw)).decode('ascii')
+
+    if data.get('platform') != 'linux':
+        yield encode(data)
+        return
+    dataset = data['datasets']['processes']
+    items = dataset['items']
+    manifest = {**data, 'datasets': {'processes': {**dataset, 'items': []}}}
+    yield encode({'snapshot': manifest, 'item_count': len(items)})
+
+    offset = 0
+    records = []
+    size = 0
+    # Reserve space for the offset, brackets and keys.
+    budget = MAX_PROCESS_FRAME - 64
+    for item in items:
+        record = encode(item)
+        if len(record) > budget:
+            raise ValueError('process_record_exceeds_frame_size')
+        if records and size + 1 + len(record) > budget:
+            yield batch(offset, records)
+            offset += len(records)
+            records = []
+            size = 0
+        size += len(record) + bool(records)
+        records.append(record)
+    if records:
+        yield batch(offset, records)
 
 
 def main():
@@ -198,7 +238,12 @@ def main():
     kind, limit, budget = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
     if kind not in ('accounts', 'processes') or not 1 <= limit <= 5000 or not 0 < budget <= 120:
         raise ValueError('invalid_probe_arguments')
-    print(json.dumps(snapshot(kind, limit, budget), ensure_ascii=True, allow_nan=False))
+    data = snapshot(kind, limit, budget)
+    if kind == 'processes':
+        for frame in process_frames(data):
+            print(frame, flush=True)
+    else:
+        print(json.dumps(data, ensure_ascii=True, allow_nan=False))
 
 
 if __name__ == '__main__':

@@ -1,6 +1,6 @@
 # Storage capacity
 
-Recipe `system/inventory/storage-capacity` **0.1.0**, Python-routines **0.1.0**. This is an independently
+Recipe `system/inventory/storage-capacity` **0.1.3**, Python-routines **0.1.0**. This is an independently
 runnable collection recipe and a member of the [Overview meal](../overview/README.md).
 It calls the shared reviewed `opsfeast.inventory.service` collector; it never
 owns a connection, escalates privilege itself or dispatches consumers in its body.
@@ -64,6 +64,28 @@ See [routine contract and execution](../../../../docs/recipe-routines.md),
 [inventory jobs/schedules](../../../../docs/inventory-jobs.md),
 [retention](../../../../docs/retention.md) and [Web selection](../../../../docs/web-recipe-menu.md).
 
+## ESXi sources
+
+- Mounted VMFS-5 and VMFS-6 datastores use `vmkfstools -P -v 10` against their
+  discovered mount paths. `Files (max/free)` gives file-object capacity and
+  availability. Used is the difference. [Broadcom VMFS example](https://knowledge.broadcom.com/external/article/334859/creating-or-expanding-a-file-in-vmfs5-fa.html)
+- VisorFS RAM disks use `esxcli system visorfs ramdisk list`. Available is
+  Maximum Inodes minus Used Inodes. Allocated Inodes is the currently
+  allocated portion and is kept in the original command output.
+  [Broadcom VisorFS example](https://knowledge.broadcom.com/external/article/457137/esxi-host-unexpectedly-exits-maintenance.html)
+- Counts are per mount and retain the command that supplied them. Successful
+  mounts remain usable if another probe fails. Other filesystem types are
+  outside inode collection scope.
+- ESXi swap byte fields remain uncollected. Its system swap configuration
+  and per-VM swap counters do not establish an equivalent host-wide
+  total, used and available swap pool.
+
+When the filesystem list reports a volume that cannot be opened, the routine
+retries with `esxcli storage filesystem list --ignore-errors`. Recovered rows
+retain that command as their source. The original error remains a scope gap
+for both capacity and VMFS inode discovery. See the
+[ESXCLI storage reference](https://developer.broadcom.com/xapis/esxcli-command-reference/latest/namespace/esxcli_storage.html).
+
 ## Staged execution
 
 Version 0.1.1 declares one Python `collect` stage under
@@ -73,4 +95,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-25 16:14:46*

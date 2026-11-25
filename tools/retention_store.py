@@ -1,7 +1,8 @@
 """Retention storage: authoritative journals and rebuildable data projections."""
 import argparse
 import calendar
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -17,6 +18,7 @@ from opsfeast import ConfigError, REPOSITORY_ROOT, Validator, definition_path, r
 
 VERSION = '0.1.0'
 HOST_VALUES_VERSION = '0.2.0'
+_web_publication = ContextVar('web_publication', default=None)
 
 
 def canonical(value):
@@ -278,7 +280,29 @@ def insert(connection, record):
 def archive_path(root, record):
     return retention_checked(root, 'hosts', component(record['host_id']), record['observed_at'][:4], 'observations.sqlite3')
 
-def save(root, record, dry_run=False, *, refresh=True):
+
+class _ArchiveBatch:
+    def __init__(self, root):
+        self.root = root
+        self.index = {record['record_id']: record for record in records(root)}
+
+    def rebuild(self):
+        items = sorted(self.index.values(), key=lambda record: (record['observed_at'], record['record_id']))
+        return rebuild_unlocked(self.root, items=items)
+
+
+@contextmanager
+def archive_batch(root):
+    """Share one archive scan while the Profile's Retention write lock is held."""
+    with locked(root):
+        batch = _ArchiveBatch(root)
+        try:
+            yield batch
+        finally:
+            batch.root = None
+
+
+def save(root, record, dry_run=False, *, refresh=True, defer_projection=False, batch=None):
     """Authoritative commit first. View failures never roll it back; replay repairs views."""
     validate_record(record)
     reject_old_layout(root)
@@ -298,11 +322,16 @@ def save(root, record, dry_run=False, *, refresh=True):
                 raise ConfigError('vault record ID/content conflict')
         return {'status': 'validated', 'record_id': record['record_id'],
                 'source_observation_id': observation_source(record), 'execution_access_mode': observation_mode(record)}
-    with locked(root):
-        for old in records(root):
-            if old['record_id'] == record['record_id'] and archive_path(root, old) != archive_path(root, record):
-                raise ConfigError('record ID already belongs to another host/year')
-        with database(archive_path(root, record), True) as connection:
+    path = archive_path(root, record)
+    if batch is not None and (batch.root != root or not defer_projection):
+        raise ConfigError('archive batch requires the same root and deferred projection')
+    with locked(root) if batch is None else nullcontext():
+        identifier = record['record_id']
+        old = (next((item for item in records(root) if item['record_id'] == identifier), None)
+               if batch is None else batch.index.get(identifier))
+        if old is not None and archive_path(root, old) != path:
+            raise ConfigError('record ID already belongs to another host/year')
+        with database(path, True) as connection:
             previous = connection.execute('SELECT payload FROM records WHERE record_id=?', (record['record_id'],)).fetchone()
             if previous:
                 existing = json.loads(previous[0])
@@ -318,19 +347,28 @@ def save(root, record, dry_run=False, *, refresh=True):
             if added:
                 from retention_consumers import enqueue
                 enqueue(connection, record, 'created')
-        rebuild_unlocked(root)
-    content = refresh_content(root) if refresh else {'status': 'skipped', 'reason_code': 'deferred'}
+            if batch is not None:
+                # Use the persisted payload, including any provenance upgrade on replay.
+                (payload,) = connection.execute('SELECT payload FROM records WHERE record_id=?', (identifier,)).fetchone()
+                record = json.loads(payload)
+        if batch is not None:
+            batch.index[identifier] = record
+        if not defer_projection:
+            rebuild_unlocked(root)
+    content = refresh_content(root) if refresh and not defer_projection else {'status': 'skipped', 'reason_code': 'deferred'}
     return {'content_update': content, 'status': 'stored' if added else 'already_stored', 'record_id': record['record_id'],
             'source_observation_id': observation_source(record), 'execution_access_mode': observation_mode(record),
-            'database_path': str(archive_path(root, record))}
+            'database_path': str(path)}
 
-def archives(root):
+def archives(root, *, hosts=None):
     reject_old_layout(root)
     directory = retention_checked(root, 'hosts')
     if not directory.exists():
         return []
     paths = []
-    for host in sorted(directory.iterdir()):
+    selected = sorted({component(host) for host in hosts}) if hosts else None
+    directories = sorted(directory.iterdir()) if selected is None else [directory / host for host in selected]
+    for host in directories:
         if host.is_symlink():
             raise ConfigError('vault host directory is a symlink')
         if not host.is_dir():
@@ -342,15 +380,18 @@ def archives(root):
                     paths.append(path)
     return paths
 
-def records(root):
+def records(root, *, hosts=None):
     found = {}
-    for path in archives(root):
+    namespace = None
+    for path in archives(root, hosts=hosts):
         with database(path) as connection:
             for (payload,) in connection.execute('SELECT payload FROM records ORDER BY observed_at, record_id'):
                 record = validate_record(json.loads(payload))
                 if archive_path(root, record) != path:
                     raise ConfigError('record archive location disagrees with identity/time')
-                if record['namespace'] != settings(root)['namespace']:
+                if namespace is None:
+                    namespace = settings(root)['namespace']
+                if record['namespace'] != namespace:
                     raise ConfigError('namespace differs from archive; explicit migration is required')
                 if record['record_id'] in found and found[record['record_id']] != record:
                     raise ConfigError('conflicting archived record')
@@ -370,7 +411,7 @@ def replace_copy(path, items):
         for record in items:
             insert(connection, record)
 
-def retain(root, raw, dry_run=False, *, saved_snapshot=None):
+def retain(root, raw, dry_run=False, *, saved_snapshot=None, defer_projection=False, batch=None):
     from retention_contracts import normalize
     from retention_replay import select_snapshot, validate_snapshot
     selected = select_snapshot(raw) if saved_snapshot is None else validate_snapshot(saved_snapshot)
@@ -380,7 +421,8 @@ def retain(root, raw, dry_run=False, *, saved_snapshot=None):
     if declaration is None:
         return {'status': 'skipped', 'reason_code': 'no_retention_adapter'}
     if declaration['contract'] == 'host-values' or declaration.get('mode') == 'portable':
-        return retain_general(root, raw, None, None, saved_snapshot=selected, dry_run=dry_run)
+        return retain_general(root, raw, None, None, saved_snapshot=selected, dry_run=dry_run,
+                              defer_projection=defer_projection, batch=batch)
     from retention_replay import provenance, raw_digest, producer_identity
     reject_old_layout(root)
     # Existing validated adapter remains the authority for inventory field semantics.
@@ -388,7 +430,9 @@ def retain(root, raw, dry_run=False, *, saved_snapshot=None):
     if dry_run:
         source = json.loads(source_path.read_text())['source_id'] if source_path.exists() else '00000000-0000-0000-0000-000000000001'
     else:
-        with locked(root):
+        if batch is not None and (batch.root != root or not defer_projection):
+            raise ConfigError('archive batch requires the same root and deferred projection')
+        with locked(root) if batch is None else nullcontext():
             if not source_path.exists():
                 atomic(source_path, canonical({'source_id': str(uuid4())}) + '\n')
             source = json.loads(source_path.read_text())['source_id']
@@ -411,7 +455,7 @@ def retain(root, raw, dry_run=False, *, saved_snapshot=None):
         envelope_record['assessment'] = __import__('opsfeast.recipe_assessment', fromlist=['validate']).validate(raw['assessment'])
     envelope_record['retention_provenance'] = provenance(raw, raw_digest(raw), selected)
     envelope_record['origin']['instance_id'] = producer_identity(raw)
-    result = save(root, envelope_record, dry_run=dry_run)
+    result = save(root, envelope_record, dry_run=dry_run, defer_projection=defer_projection, batch=batch)
     return dict(result, observation_id=record['observation_id'], host_key=configured_key(root, raw['host_id']),
                 identity_quality='namespace-host-id')
 
@@ -504,7 +548,7 @@ def validate_values(data):
     return data
 
 
-def retain_general(root, report, metadata, directory, *, saved_snapshot=None, dry_run=False):
+def retain_general(root, report, metadata, directory, *, saved_snapshot=None, dry_run=False, defer_projection=False, batch=None):
     from retention_replay import snapshot, validate_snapshot, source_identity, raw_digest, provenance, producer_identity
     selected = validate_snapshot(saved_snapshot) if saved_snapshot is not None else snapshot(metadata, directory)
     if selected['recipe_id'] != report.get('recipe', {}).get('id', selected['recipe_id']):
@@ -528,9 +572,9 @@ def retain_general(root, report, metadata, directory, *, saved_snapshot=None, dr
             record['assessment'] = __import__('opsfeast.recipe_assessment', fromlist=['validate']).validate(report['assessment'])
         record['retention_provenance'] = provenance(report, identifier, selected)
         record['origin']['instance_id'] = producer_identity(report)
-        return save(root, record, dry_run=dry_run)
+        return save(root, record, dry_run=dry_run, defer_projection=defer_projection, batch=batch)
     if declaration['contract'] != 'host-values':
-        return retain(root, report, saved_snapshot=selected, dry_run=dry_run)
+        return retain(root, report, saved_snapshot=selected, dry_run=dry_run, defer_projection=defer_projection, batch=batch)
     fields = {}
     for name, spec in declaration['fields'].items():
         value = report['data'].get(name)
@@ -552,7 +596,7 @@ def retain_general(root, report, metadata, directory, *, saved_snapshot=None, dr
         record['assessment'] = __import__('opsfeast.recipe_assessment', fromlist=['validate']).validate(report['assessment'])
     record['retention_provenance'] = provenance(report, identifier, selected)
     record['origin']['instance_id'] = producer_identity(report)
-    return save(root, record, dry_run=dry_run)
+    return save(root, record, dry_run=dry_run, defer_projection=defer_projection, batch=batch)
 
 def observation_source(record):
     if record['kind'] == 'operation':
@@ -627,11 +671,12 @@ def reject_old_layout(root):
         raise ConfigError('old vault SQLite layout is incompatible; preserve the old profile and notes, initialize a separate profile with the same namespace, and replay selected raw with retention ingest; no files were moved or deleted')
 
 
-def rebuild_unlocked(root, extra_hosts=()):
+def rebuild_unlocked(root, extra_hosts=(), *, items=None):
     config = settings(root)
     if config is None:
         raise ConfigError('retention requires a namespace; initialize the profile first')
-    items = records(root)
+    if items is None:
+        items = records(root)
     manifest = retention_checked(root, '.projections.json')
     previous = json.loads(manifest.read_text()) if manifest.exists() else []
     if not isinstance(previous, list) or any(not isinstance(host, str) for host in previous):
@@ -652,8 +697,28 @@ def rebuild(root):
         return rebuild_unlocked(root)
 
 
+@contextmanager
+def defer_web_publication(root, web_run_id):
+    """Keep foreground writes and delegate consumer delivery to the saved Web plate."""
+    token = _web_publication.set((Path(root).resolve(), web_run_id))
+    try:
+        yield
+    finally:
+        _web_publication.reset(token)
+
+
+def deferred_web_publication(root):
+    deferred = _web_publication.get()
+    if deferred is not None and deferred[0] == Path(root).resolve():
+        return {'status': 'skipped', 'reason_code': 'publication_deferred_to_web_plate',
+                'web_run_id': deferred[1]}
+
+
 def refresh_content(root):
     """Dispatch registered consumers after committed data writes."""
+    deferred = deferred_web_publication(root)
+    if deferred is not None:
+        return deferred
     try:
         from retention_consumers import dispatch
         return dispatch(root)
@@ -676,8 +741,11 @@ def query(root, *, hosts=None, recipe=None, since=None, until=None, status=None,
         raise ConfigError('invalid retention kind')
     if isinstance(hosts, str):
         raise ConfigError('hosts must be a sequence of IDs, not a string')
+    if hosts is not None:
+        hosts = tuple(hosts)
     from opsfeast.transfer import retained_views
-    selected = [r for r in [*records(root), *retained_views(root)] if (not hosts or r['host_id'] in hosts)
+    archived = records(root, hosts=hosts) if hosts else records(root)
+    selected = [r for r in [*archived, *retained_views(root)] if (not hosts or r['host_id'] in hosts)
                 and (recipe is None or r['recipe_reference'] == recipe)
                 and (since is None or r['observed_at'] >= since)
                 and (until is None or r['observed_at'] <= until)

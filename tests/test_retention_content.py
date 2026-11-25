@@ -43,6 +43,27 @@ class RetentionContentTests(unittest.TestCase):
     def snapshot(self):
         return {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
 
+    def test_archive_batch_checks_existing_and_new_ids_across_archives(self):
+        self.enable()
+        intent = {'phase': 'intent', 'status': 'unknown', 'access_mode': 'write'}
+        existing = store.envelope(self.root, 'operation', 'node', 'fixture', '2026-01-01T00:00:00Z', intent)
+        store.save(self.root, existing, defer_projection=True)
+        entry = store.envelope(self.root, 'operation', 'node', 'fixture', '2026-01-02T00:00:00Z', intent)
+        with store.archive_batch(self.root) as batch:
+            def save(record):
+                return store.save(self.root, record, defer_projection=True, batch=batch)
+
+            for record in (existing, entry):
+                if record is entry:
+                    self.assertEqual(save(entry)['status'], 'stored')
+                conflict = copy.deepcopy(record)
+                conflict['observed_at'] = record['observed_at'].replace('2026-', '2025-', 1)
+                with self.assertRaisesRegex(ConfigError, 'another host/year'):
+                    save(conflict)
+                self.assertEqual(save(record)['status'], 'already_stored')
+            self.assertEqual(batch.rebuild()['records'], 2)
+        self.assertEqual(len(store.query(self.root, kind='operation')['records']), 2)
+
     def test_new_layout_and_query_are_independent_of_vault(self):
         self.enable()
         self.retain()

@@ -3,6 +3,8 @@
 Samples reference schema nodes; they are not complete RFC 7951 datastore documents.
 No claim of full module conformance or NETCONF service is made.
 """
+from opsfeast.inventory.esxi_metrics import LOAD_RATIO_PROPERTIES
+
 VERSION = '0.1.0'
 MODULES = {
     'ietf-system': {'namespace': 'urn:ietf:params:xml:ns:yang:ietf-system', 'revision': '2014-08-06', 'source': 'https://www.rfc-editor.org/rfc/rfc7317.html'},
@@ -12,6 +14,8 @@ MODULES = {
     'openconfig-system': {'namespace': 'http://openconfig.net/yang/system', 'revision': '2026-07-20',
         'source': 'https://github.com/openconfig/public/blob/60011899be5486cafc68b8d53f0cf4060d34a79d/release/models/system/openconfig-system.yang'},
     'opsfeast-inventory': {'namespace': 'urn:opsfeast:yang:inventory', 'revision': '2026-10-20', 'source': 'opsfeast-inventory.yang'},
+    'opsfeast-esxi-metrics': {'namespace': 'urn:opsfeast:yang:esxi-metrics', 'revision': '2026-11-25',
+        'source': 'recipes/system/inventory/resource-metrics/opsfeast-esxi-metrics.yang'},
 }
 JOBS = {
     'hardware-baseline': {'title': 'Hardware baseline', 'interval': 604800, 'enabled': True},
@@ -31,7 +35,7 @@ PROPERTIES = {}
 
 def add(name, job, kind='string', unit='', path=None, module=None, column=None, keys=(), note=''):
     module = module or ('ietf-system' if path and path.startswith('/ietf-system:') else 'opsfeast-inventory')
-    extension = module == 'opsfeast-inventory'
+    extension = module.startswith('opsfeast-')
     PROPERTIES[name] = {'id': name, 'job': job, 'type': kind, 'unit': unit,
         'fraction_digits': 6 if kind == 'number' else None,
         'yang_path': path or '/opsfeast-inventory:inventory/' + name.replace('_', '-').replace('.', '/'),
@@ -94,6 +98,10 @@ for field in ('total_bytes', 'used_bytes', 'available_bytes'):
     add('storage.swap.' + field, 'storage-capacity', 'integer', 'bytes')
 for field in ('load_1m', 'load_5m', 'load_15m'):
     add('metrics.' + field, 'resource-metrics', 'number', 'tasks')
+for name, window in LOAD_RATIO_PROPERTIES.items():
+    add(name, 'resource-metrics', 'number', 'ratio',
+        module='opsfeast-esxi-metrics', path=f'/opsfeast-esxi-metrics:esxi-metrics/cpu-load-ratio-{window}m',
+        note=f'ESXi esxtop physical CPU load averaged over {window} minutes, normalized to host CPU capacity.')
 add('metrics.cpu_utilization_percent', 'resource-metrics', 'number', 'percent', note='Aggregate visible CPU busy-time delta; iowait treated as idle, guest columns are not added twice. Rounded to six decimal places; window recorded per probe.')
 add('metrics.memory_available_bytes','resource-metrics','integer','bytes',
     path='/openconfig-system:system/memory/state/available',module='openconfig-system')

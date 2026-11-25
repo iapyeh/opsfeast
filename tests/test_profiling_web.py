@@ -119,12 +119,19 @@ class ProfilingWebTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_new_linux_collectors_reach_same_web_projection_without_refresh(self):
         profile, app = self.initialize()
-        from test_linux_profile import files, REFERENCES
+        from test_linux_profile import files, framed_job, REFERENCES
         from test_core_api import Actor, Result
         from opsfeast import linux_profile_probe as probe
         import recipe_runner
         target = self.root / 'synthetic-linux'; target.mkdir(); files(target)
         class ProfileActor(Actor):
+            def start(actor, argv, **kwargs):
+                if argv[:4] == ['python3', '-B', '-', 'processes']:
+                    data = probe.snapshot('processes', 1000, 5, root=target)
+                    output = '\n'.join(probe.process_frames(data)) + '\n'
+                    return framed_job(output, Result(output, '', 0))
+                return super().start(argv, **kwargs)
+
             def exec_command(actor, argv, **kwargs):
                 if argv[:3] == ['python3', '-B', '-']:
                     return Result(json.dumps(probe.snapshot(argv[3], 1000, 5, root=target)), '', 0)

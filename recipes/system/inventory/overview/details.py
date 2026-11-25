@@ -120,6 +120,44 @@ def filesystems(text):
     return result
 
 
+def esxi_uptime_seconds(text):
+    micros = text.strip()
+    if not re.fullmatch(r'[0-9]{1,20}', micros) or int(micros) >= 2**64:
+        raise ValueError('invalid ESXi uptime')
+    return int(micros) / 1_000_000
+
+
+def esxi_filesystems(text, *, include_type=False):
+    rows = lines(text)
+    header = r'Mount Point\s+Volume Name\s+UUID\s+Mounted\s+Type\s+Size\s+Free'
+    if not rows or not re.fullmatch(header, rows[0]):
+        raise ValueError('unexpected ESXi filesystem table')
+    if len(rows) < 2 or not re.fullmatch(r'[-\s]+', rows[1]):
+        raise ValueError('missing ESXi filesystem table separator')
+    result = []
+    for line in rows[2:]:
+        columns = line.rsplit(None, 5)
+        source, mounted, filesystem_type, size, free = columns[-5:]
+        if mounted.lower() == 'false':
+            continue
+        if mounted.lower() != 'true':
+            raise ValueError('invalid ESXi mount status')
+        if len(columns) != 6 or not columns[0].startswith('/'):
+            raise ValueError('missing ESXi mount point')
+        mountpoint = columns[0].split(None, 1)[0]
+        total = integer(size)
+        available = integer(free)
+        if available > total:
+            raise ValueError('ESXi free space exceeds capacity')
+        used = total - available
+        result.append({'source': source, 'mountpoint': mountpoint, 'total_bytes': total,
+                       'available_bytes': available, 'used_bytes': used,
+                       'used_percent': (used * 100 + total - 1) // total if total else None})
+        if include_type:
+            result[-1]['filesystem_type'] = filesystem_type
+    return result
+
+
 def packages(text):
     return table(text, ('name', 'version'))
 
@@ -130,6 +168,7 @@ def linux_interfaces(text):
         for address in item.get('addr_info', []) or [None]:
             rows.append({'name': item['ifname'], 'mac': item.get('address'), 'mtu': item.get('mtu'),
                          'state': item.get('operstate'), 'address': address.get('local') if address else None,
+                         'kind': address.get('family') if address else item.get('link_type'),
                          'prefix_length': address.get('prefixlen') if address else None})
     return rows
 
@@ -153,13 +192,16 @@ def linux_text_interfaces(text):
         elif line.strip():
             if current is None: raise ValueError('interface data without header')
             parts = line.split()
-            if parts[0].startswith('link/') and len(parts) > 1:
-                current['mac'] = parts[1]
+            if parts[0].startswith('link/'):
+                current['kind'] = parts[0].removeprefix('link/')
+                if len(parts) > 1 and parts[1] != 'brd':
+                    current['mac'] = parts[1]
             elif parts[0] in ('inet', 'inet6'):
                 address = ipaddress.ip_interface(parts[1])
                 if address.version != (4 if parts[0] == 'inet' else 6):
                     raise ValueError('address family mismatch')
-                addresses.append({'address': str(address.ip), 'prefix_length': address.network.prefixlen})
+                addresses.append({'address': str(address.ip), 'prefix_length': address.network.prefixlen,
+                                  'kind': parts[0]})
     finish()
     if not rows: raise ValueError('no interface headers')
     return rows
@@ -195,6 +237,27 @@ def linux_pair_devices(text):
                      for key,value in values.items()})
     if not rows: raise ValueError('no block device rows')
     return rows
+
+
+def esxi_ipv6_interfaces(text):
+    """Parse ESXCLI VMkernel IPv6 addresses and numeric netmasks."""
+    rows = lines(text)
+    if not rows:
+        return []
+    if rows[0].lower().split() != ['interface', 'address', 'netmask', 'type', 'status']:
+        raise ValueError('unrecognized ESXi IPv6 header')
+    entries = []
+    for line in rows[1:]:
+        if set(line) <= {'-', ' ', '\t'}:
+            continue
+        fields = line.split()
+        if len(fields) != 5 or not re.fullmatch(r'vmk[0-9]+', fields[0]):
+            raise ValueError('invalid ESXi IPv6 row')
+        address = ipaddress.IPv6Address(fields[1])
+        if not re.fullmatch(r'[0-9]{1,3}', fields[2]) or int(fields[2]) > 128:
+            raise ValueError('invalid ESXi IPv6 prefix length')
+        entries.append({'name': fields[0], 'address': str(address), 'prefix_length': int(fields[2])})
+    return entries
 
 
 def bsd_interfaces(text):
@@ -254,13 +317,28 @@ def collect(session, report, platform, timeout, *, budget=90, fields=None):
                         reason_code='parse_failed' if isinstance(exc, (ValueError, KeyError, TypeError)) else 'probe_execution_failed')
         finally:
             item['observed_at'] = datetime.now(timezone.utc).isoformat()
-    probe('storage', 'filesystems', 'LC_ALL=C df -Pk', filesystems)
+    if platform == 'esxi':
+        probe('storage', 'filesystems', 'LC_ALL=C esxcli storage filesystem list', esxi_filesystems)
+    else:
+        probe('storage', 'filesystems', 'LC_ALL=C df -Pk', filesystems)
     probe('system', 'timezone', 'date +%Z')
+    def last_probe(section, field):
+        return next((p for p in reversed(process['probes']) if p['section']==section and p['field']==field), {})
+
     def option_unavailable(section, field, option):
-        source = next((p for p in reversed(process['probes']) if p['section']==section and p['field']==field), {})
+        source = last_probe(section, field)
         return source.get('reason_code')=='command_failed' and bool(re.search(
             r'(?:option\s+[\"\x27]?'+re.escape(option)+r'[\"\x27]?\s+is\s+unknown|(?:invalid|unrecognized) option.*[\"\x27]'+re.escape(option.lstrip('-'))+r'[\"\x27])',
             source.get('stderr',''), re.I))
+    def linux_ip(field, args, json_parser, text_parser):
+        prefix = ''
+        probe('network', field, 'ip -j ' + args, json_parser)
+        if last_probe('network', field).get('reason_code') == 'command_not_found':
+            prefix = 'PATH="$PATH:/usr/sbin:/sbin" '
+            probe('network', field, prefix + 'ip -j ' + args, json_parser)
+        if option_unavailable('network', field, '-j'):
+            probe('network', field, prefix + 'LC_ALL=C ip ' + args, text_parser)
+
     if platform == 'linux':
         probe('system', 'uptime_seconds', 'cat /proc/uptime', lambda t: float(t.split()[0]))
         probe('system', 'virtualization', 'systemd-detect-virt', text_value)
@@ -272,12 +350,10 @@ def collect(session, report, platform, timeout, *, budget=90, fields=None):
         probe('storage', 'block_devices', 'lsblk -b -J -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINT,MODEL', linux_devices)
         if option_unavailable('storage', 'block_devices', '-J'):
             probe('storage', 'block_devices', 'LC_ALL=C lsblk -b -P -o NAME,TYPE,SIZE,FSTYPE,MOUNTPOINT,MODEL', linux_pair_devices)
-        probe('network', 'interfaces', 'ip -j address show', linux_interfaces)
-        if option_unavailable('network', 'interfaces', '-j'):
-            probe('network', 'interfaces', 'LC_ALL=C ip address show', linux_text_interfaces)
-        probe('network', 'routes', 'ip -j route show table all', lambda t: [{k: v for k, v in row.items() if k in ('dst', 'gateway', 'dev', 'protocol', 'scope', 'prefsrc', 'metric', 'table')} for row in json.loads(t)])
-        if option_unavailable('network', 'routes', '-j'):
-            probe('network', 'routes', 'LC_ALL=C ip route show table all', lambda t: [{'entry': row} for row in lines(t)])
+        linux_ip('interfaces', 'address show', linux_interfaces, linux_text_interfaces)
+        linux_ip('routes', 'route show table all',
+                 lambda text: [{k: v for k, v in row.items() if k in ('dst', 'gateway', 'dev', 'protocol', 'scope', 'prefsrc', 'metric', 'table')} for row in json.loads(text)],
+                 lambda text: [{'entry': row} for row in lines(text)])
         probe('network', 'listening_endpoints', 'LC_ALL=C ss -H -lntu', lambda t: table(t, ('protocol', 'state', 'recv_queue', 'send_queue', 'local', 'peer')))
         probe('software', 'packages', "if command -v dpkg-query >/dev/null; then dpkg-query -W -f='${Package} ${Version}\\n'; elif command -v rpm >/dev/null; then rpm -qa --qf '%{NAME} %{VERSION}-%{RELEASE}\\n'; else exit 127; fi", packages)
         probe('services', 'services', 'LC_ALL=C systemctl list-units --type=service --all --no-legend --no-pager --plain', lambda t: table(t, ('name', 'load', 'active', 'sub', 'description')))
@@ -300,6 +376,7 @@ def collect(session, report, platform, timeout, *, budget=90, fields=None):
             probe('services', 'services', 'launchctl list', lambda t: table(t, ('pid', 'exit_status', 'name'), header=True))
     elif platform == 'esxi':
         from opsfeast.host_reference import esxi_ipv4_interfaces
+        probe('system', 'uptime_seconds', 'esxcli system stats uptime get', esxi_uptime_seconds)
         probe('hardware', 'logical_cpus', 'esxcli hardware cpu global get', lambda t: integer(pairs(t)['CPU Threads']))
         probe('software', 'packages', 'esxcli software vib list', lambda t: [{'entry': row} for row in lines(t)])
         probe('network', 'interfaces', 'esxcli network ip interface ipv4 get', esxi_ipv4_interfaces)

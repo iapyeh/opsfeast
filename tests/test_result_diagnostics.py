@@ -40,6 +40,44 @@ class DiagnosisTests(unittest.TestCase):
             code=observation_results.main([*arguments,'--root',str(self.root)])
         return code,out.getvalue(),err.getvalue()
 
+    def test_esxi_virtualization_saved_bare_metal_requires_corroborating_evidence(self):
+        name = 'system.virtualization'
+        platform = ('Platform Information\nVendor Name: Dell Inc.\nProduct Name: PowerEdge R440\n'
+                    'Serial Number: EXMPL01\nEnclosure Serial Number: EXMPL01\nIPMI Supported: true\n')
+        for stdout, truncated, cause, count in (
+                (platform, False, 'esxi_virtualization_bare_metal', 0),
+                (platform.split('Serial Number:')[0], False, 'esxi_virtualization_unconfirmed', 1),
+                (platform, True, 'esxi_virtualization_unconfirmed', 1)):
+            with self.subTest(cause=cause, truncated=truncated):
+                identifier = self.save(platform='esxi', status='partial',
+                    probes=[{'id': 'hw', 'command': 'esxcli hardware platform get', 'status': 'success',
+                             'stdout': stdout, 'stdout_truncated': truncated}],
+                    groups=[{'id': 'hardware-baseline', 'coverage': [
+                        {'property': name, 'complete': False, 'source_id': 'hw'},
+                    ], 'samples': [{'property': name, 'status': 'unavailable',
+                                    'reason_code': 'value_not_reported', 'source_id': 'hw'}]}])
+                diagnosis = diagnostics.diagnose(self.root, identifier)
+                self.assertEqual(diagnosis['coverage_gap_count'], count)
+                self.assertEqual(diagnosis['issue_count'], 0)
+                self.assertEqual(diagnosis['coverage_gaps'][0]['reason_code'], cause)
+
+    def test_old_esxi_storage_gaps_do_not_link_platform_detection(self):
+        properties = ('storage.inodes.used', 'storage.swap.total_bytes')
+        identifier = self.save(
+            platform='esxi', status='partial',
+            probes=[{'id': 'platform', 'command': 'uname -s', 'status': 'success', 'stdout': 'VMkernel'}],
+            groups=[{'id': 'storage-capacity', 'coverage': [
+                {'property': name, 'source_id': 'platform', 'complete': False} for name in properties
+            ], 'samples': [
+                {'property': name, 'source_id': 'platform', 'status': 'unavailable',
+                 'reason_code': 'unsupported_platform_or_probe'} for name in properties
+            ]}],
+        )
+        rows = diagnostics.diagnose(self.root, identifier)['coverage_gaps']
+        self.assertEqual([row['reason_code'] for row in rows],
+                         ['esxi_inodes_not_collected', 'esxi_swap_pool_not_collected'])
+        self.assertTrue(all(not row.get('has_source_command') for row in rows))
+
     def test_collected_samples_page_lists_only_saved_successful_values(self):
         samples=[{'property':'system.hostname','status':'success','value':str(i),'keys':{'index':i}}
                  for i in range(51)]
@@ -83,6 +121,53 @@ class DiagnosisTests(unittest.TestCase):
         self.assertNotIn('output 4',out)
         self.assertNotIn('\x1b',out)
 
+    def test_successful_inventory_fallback_excludes_resolved_attempts(self):
+        prefix = 'PATH="$PATH:/usr/sbin:/sbin" '
+        probes = [
+            {'id':'0-probe-1','command':'ip -j address show','status':'unavailable',
+             'reason_code':'command_not_found','exitcode':127},
+            {'id':'0-probe-2','command':prefix+'ip -j address show','status':'unavailable',
+             'reason_code':'command_failed','exitcode':255,'stderr':'Option "-j" is unknown'},
+            {'id':'0-probe-3','command':prefix+'LC_ALL=C ip address show','status':'success'},
+            {'id':'0-probe-4','command':'LC_ALL=C ss -H -lntu','status':'unavailable',
+             'reason_code':'command_not_found','exitcode':127},
+        ]
+        identifier = self.save(status='partial',probes=probes,groups=[{'samples':[
+            {'property':'network.interfaces.kind','source_id':'0-probe-3','status':'unavailable',
+             'reason_code':'value_not_reported'}]}])
+        data = diagnostics.diagnose(self.root,identifier)
+        self.assertEqual([issue['probe_id'] for issue in data['issues']],['0-probe-4','0-probe-3'])
+        self.assertEqual(data['coverage_gaps'][0]['properties'],['network.interfaces.kind'])
+        probes[2].update(status='failed',reason_code='parse_failed')
+        identifier = self.save(probes=probes)
+        self.assertEqual(diagnostics.diagnose(self.root,identifier)['issue_count'],4)
+
+    def test_inventory_diagnosis_uses_final_field_sources_across_fallbacks(self):
+        probes = [
+            {'id':'first', 'command':'original command', 'status':'failed'},
+            {'id':'dependency', 'command':'required input', 'status':'failed'},
+            {'id':'replacement', 'command':'alternate command', 'status':'success'},
+            {'id':'result', 'status':'success', 'input_source_ids':['dependency']},
+        ]
+        identifier = self.save(status='partial', probes=probes, groups=[{
+            'id':'inventory',
+            'coverage':[
+                {'property':'obtained', 'source_id':'replacement', 'complete':True},
+                {'property':'missing', 'source_id':'result', 'complete':False},
+            ],
+            'samples':[
+                {'property':'obtained', 'source_id':'replacement', 'status':'success', 'value':0},
+                {'property':'missing', 'source_id':'result', 'status':'unavailable',
+                 'reason_code':'value_not_reported'},
+            ],
+        }])
+        before = self.path.read_bytes()
+        data = diagnostics.diagnose(self.root, identifier, sample_offset=0)
+        self.assertEqual([i['probe_id'] for i in data['issues'] if i['stage']=='probe'], ['dependency'])
+        self.assertEqual(data['coverage_gaps'][0]['properties'], ['missing'])
+        self.assertEqual(data['collected_samples']['items'][0]['value_text'], '0')
+        self.assertEqual(self.path.read_bytes(), before)
+
     def test_limit_and_json_report_omissions_and_keep_stored_status(self):
         identifier=self.save(probes=[{'id':str(i),'command':'probe '+str(i),'status':'failed'} for i in range(8)])
         code,out,_=self.invoke(identifier,'--limit','2','--json')
@@ -119,14 +204,23 @@ class DiagnosisTests(unittest.TestCase):
         data=diagnostics.diagnose(self.root,identifier)
         self.assertEqual(data['coverage_gap_count'],2)
         self.assertEqual({gap['reason_code'] for gap in data['coverage_gaps']},{'ipv6_not_collected','unsupported_platform_or_probe'})
+        self.assertFalse(any(gap.get('has_source_command') for gap in data['coverage_gaps']))
         text=diagnostics.format_diagnosis(data)
         self.assertIn('network.ipv6.address',text)
         self.assertIn('network.dns_servers',text)
         self.assertNotIn('No specific failure evidence',text)
 
+    def test_empty_ipv6_is_visible_without_becoming_a_failure(self):
+        command = 'esxcli network ip interface ipv6 address list'
+        identifier = self.save(status='success', platform='esxi', probes=[
+            {'id':'ipv6', 'command':command, 'status':'success', 'reason_code':'ipv6_no_addresses'}])
+        data = diagnostics.diagnose(self.root, identifier)
+        self.assertEqual(data['ipv6_empty'], {'source_id':'ipv6', 'command':command})
+        self.assertEqual((data['coverage_gap_count'], data['issue_count']), (0, 0))
+
     def test_success_and_missing_evidence_are_distinct(self):
         identifier=self.save(status='success')
-        self.assertIn('No recorded failures.',diagnostics.format_diagnosis(diagnostics.diagnose(self.root,identifier)))
+        self.assertIn('No unresolved failures.',diagnostics.format_diagnosis(diagnostics.diagnose(self.root,identifier)))
         identifier=self.save()
         data=diagnostics.diagnose(self.root,identifier)
         self.assertEqual(data['issue_count'],0)

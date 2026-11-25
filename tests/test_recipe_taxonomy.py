@@ -30,18 +30,26 @@ BUNDLED = {
     'system/time/inventory/synchronization': ('linux-time-sync', '0.1.1'),
     'system/logging/inventory/configuration': ('linux-logging-config', '0.1.1'),
     'system/account/inventory/local-users': ('linux-local-accounts', '0.1.1'),
-    'system/process/inventory/snapshot': ('linux-process-snapshot', '0.1.1'),
+    'system/process/inventory/snapshot': ('linux-process-snapshot', '0.1.2'),
     'system/storage/inventory/disks-raid': ('disks-raid', '0.4.1'),
     'database/mysql/check/replication': ('mysql-replication', '0.1.1'),
     'system/network/check/port': ('check-port', '0.1.1'),
     'system/account/check/identity': ('check-identity', '0.1.1'),
     'system/inventory/overview': ('inventory-overview', '0.1.1'),
     'system/inventory/system': ('inventory-platform-system', '0.1.1'),
+    'system/inventory/hardware': ('inventory-hardware', '0.1.4'),
+    'system/inventory/network-configuration': ('inventory-network-configuration', '0.1.3'),
+    'system/inventory/network-state': ('inventory-network-state', '0.1.2'),
+    'system/inventory/resource-metrics': ('inventory-resource-metrics', '0.1.4'),
+    'system/inventory/services': ('inventory-services', '0.1.2'),
+    'system/inventory/storage-capacity': ('inventory-storage-capacity', '0.1.3'),
+    'system/inventory/storage-layout': ('inventory-storage-layout', '0.1.4'),
     'feast/report/execution-summary': ('report-summary', '0.1.4'),
     'feast/report/retention-summary': ('report-retention', '0.1.1'),
 }
 
-BUNDLED.update({'system/inventory/'+leaf:('inventory-'+leaf,'0.1.1') for leaf in ('hardware','network-configuration','software','storage-layout','storage-capacity','services','network-state','system-runtime','resource-metrics','hardware-sensors')})
+BUNDLED.update({'system/inventory/'+leaf:('inventory-'+leaf,'0.1.1')
+                for leaf in ('software','system-runtime','hardware-sensors')})
 
 class RecipeTaxonomyTests(unittest.TestCase):
     setUp = vault_fixtures.VaultTests.setUp

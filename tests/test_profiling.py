@@ -31,7 +31,7 @@ class ProfilingTests(unittest.TestCase):
             data = profiling.catalog()
             self.assertEqual(len(data['domains']), 8)
             names = [s['id'] for c in data['capabilities'] for s in c['properties'] if s['provider_id']=='system-inventory']
-            native = json.loads((inventory_jobs.BUNDLE / 'collection.json').read_text())
+            native = json.loads((fixtures.ROOT / 'opsfeast/inventory/collection.json').read_text())
             self.assertEqual(set(names), set(native['properties']))
             self.assertEqual(len(names), len(set(names)))
             self.assertEqual(inventory_jobs.catalog(), native)

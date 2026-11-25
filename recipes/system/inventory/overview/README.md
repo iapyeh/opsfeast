@@ -63,10 +63,16 @@ exact-reference consumer filters/settings when adopting independent child output
 ## Linux iproute2 capabilities 0.4.2
 
 The shared collector retains the existing bounded JSON-capability handling and
-text fallback for older Linux iproute2. Unsupported JSON options do not require an
-upgrade. Permission/parse errors remain gaps; route text remains raw entry rows,
+text fallback for older Linux iproute2. When the shell cannot find `ip`, the
+collector retries with `/usr/sbin` and `/sbin` appended to the probe's PATH.
+The original failed probe and stderr remain available. Unsupported JSON options
+use the text fallback with the same PATH. Permission/parse errors remain gaps; route text remains raw entry rows,
 not a fabricated structured route. The original parser tests remain in the public
 suite. This does not establish native target verification for the new composition.
+
+Both address formats preserve the source's address family as
+`network.interfaces.kind` for rows with IP addresses. A link-only row uses
+the reported link type. New samples can therefore include `kind` in their keys.
 
 ## Recipe-owned retention contract
 
@@ -94,4 +100,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-24 17:51:44*

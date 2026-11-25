@@ -90,7 +90,7 @@ field-tree prefixes, job boundaries and recipe paths need not be identical.
 | services | service-state | 2 | included |
 | network-state | network-state | 2 | included |
 | system-runtime | system-runtime | 2 | included |
-| resource-metrics | resource-metrics | 14 | included |
+| resource-metrics | resource-metrics | 17 | included |
 | hardware-sensors | hardware-sensors | 2 | explicit opt-in |
 
 Each recipe may contain more than one routine. Split a generally readable baseline
@@ -196,4 +196,4 @@ See [current inventory](inventory-jobs.md), [Core execution](core-api.md),
 [execution policy](recipe-results-and-accounts.md), [retention](retention.md) and
 [Web recipe menu](web-recipe-menu.md).
 
-*Last modified: 2026-11-10 16:14:10*
+*Last modified: 2026-11-25 22:10:33*

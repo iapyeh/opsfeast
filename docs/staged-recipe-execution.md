@@ -128,19 +128,34 @@ selection, not an installable Recipe reference or a new CLI resume target.
 
 The coordinator appends received worker progress to one common streaming log
 block with receive time, host and Recipe references, preserving the timestamped
-plate log as well. It does not create one Console block per output chunk or task.
+plate log as well. It does not create one Console block per progress chunk. Supported command
+evidence uses separate command, stdout, stderr and result blocks in the same
+session. Follow [command capture and read limits](web-recipe-menu.md#execution-page-and-return-navigation).
 The Console copy keeps its first 128 KiB (UTF-8) plus an explicit truncation
 notice, then continues work; the plate view independently retains its newest
 bounded progress. Full per-task receipts stay in the saved plate record. Grouped routine workers keep shared connections and
-independent child results; they no longer miss the parent execution lifecycle.
+independent child results. For each grouped Web worker, archive commits and
+outbox events remain per member. When a member is archived, Retention projections rebuild once after the
+last member save. At closure all child receipts and Attention calculations reuse
+one Retention read. Projection
+failure preserves already committed members, records
+`retention.projection.status: failed` and a failed content receipt, and leaves
+queued events available for recovery. A worker killed before rebuilding may
+leave derived views pending. Its committed archive records and events remain
+readable. A later successful Retention rebuild regenerates those views without
+recollecting data. See [the Web stage and wall timers](web-recipe-menu.md#worker-timing-and-progress).
 Standalone migrated Recipes invoked by a worker can additionally retain their
 own Recipe execution receipts. These are child work, not replacement parent
 rivers. Local reports within an operation likewise keep their report receipts.
 Stop preserves skipped/terminated task evidence; uncertain local/remote outcomes
 remain unknown. A recording failure is explicit and never triggers an automatic
 rerun. The existing plate UI remains one continuous receive-order log across hosts.
-Activity merges the staged parent with its worker batches into one row, retaining
-the parent river link and independent host result links.
+Activity uses one row per saved Web plate, including when no worker result exists
+yet. Its status and timestamp come from the saved plate. Web workers store the
+parent UUID as optional `web_run_id` on their observation batches and staged
+executions as they are created. Activity can associate older batches when exact
+observation IDs appear in saved task receipts. Records with no recorded association
+remain independent. The row retains the parent river and separate host result links.
 
 ### Post-collection execution receipts
 
@@ -196,4 +211,4 @@ exclusive claims, changed bindings, sequential Agent/Agent/Python/Agent
 handoff and live-to-history activity links. They do not run billing, contact
 managed hosts or send email.
 
-*Last modified: 2026-11-18 16:09:45*
+*Last modified: 2026-11-24 16:00:41*

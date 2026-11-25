@@ -3,7 +3,7 @@
 ## Function, purpose and scope
 
 Collect scoped Linux facts for administrators and agents without requiring a
-custom per-host parser. Recipe version 0.1.0, python-recipe 0.1.0 and descriptor
+custom per-host parser. Recipe version 0.1.2, python-recipe 0.1.0 and descriptor
 0.3.0; portable retention contract follows the recipe ID at version 0.1.0.
 
 Reads the collector-visible /proc PID namespace: PID, start ticks, parent,
@@ -19,8 +19,8 @@ This is not event history, CPU percentage, I/O rate or complete container discov
 
 ## Implementation choice
 
-The supplied Core Recipe session executes one fixed Python stdlib probe using
-SSHScript 7.0.1 argv plus stdin and a total command deadline. No SSH connections,
+The supplied Core Recipe session runs one fixed Python stdlib probe as an
+SSHScript 7.0.1 managed job with argv, stdin and a total command deadline. No SSH connections,
 password retries, privilege loops or target script files are created by the body.
 Target Python 3.8+ and controller Python 3.11+ are required. The shared
 [Linux profile service](../../../../../opsfeast/linux_profile.py) and
@@ -49,12 +49,15 @@ Variables:
 - max_items: 1–5000, default 1000, per dataset / attempted processes.
 - command_timeout_seconds: 1–120, default 20, capped by the recipe timeout.
 
-The probe reserves time inside the deadline and caps each account file at 1 MiB,
-process stat/status files at 32 KiB and serialized output at 128 KiB. Item/time,
-source-change, permission, parsing and output-limit gaps mark affected datasets
-incomplete. These bounds limit controller response/storage; they are not real-time
-scheduling guarantees. Large populations may need a larger reviewed selection or
-future incremental sources. Defaults neither enable schedules nor run other recipes.
+The probe caps each process stat/status file at 32 KiB and reserves time inside
+the command deadline to transfer the result. It scans procfs once and sends a
+manifest followed by ordered, compressed batches, each containing up to 128 KiB
+of JSON before compression. The controller checks batch offsets and counts before
+saving a single snapshot. Incomplete
+transfers fail acquisition. Item/time, process changes, permission and parsing
+gaps within a valid snapshot still mark its dataset incomplete. Large populations
+may need a higher max_items value. Defaults neither enable schedules nor run other
+recipes.
 
 ## Retention, interpretation and Web
 
@@ -79,7 +82,8 @@ Use retention show RECORD_ID for all fields/instances. No historical data is mig
 
 Public tests in tests/test_linux_profile.py cover synthetic files/procfs, redaction,
 permission/malformed/race/limit behavior, descriptor/schema agreement, runner raw
-and retention delivery, and shared profiling values. Python probe functions run
+and retention delivery, large and interrupted batch transfers, and shared
+profiling values. Python probe functions run
 locally against fixture directories; no native Linux or managed SSH execution is
 claimed. Query semantics follow [Linux procfs](https://www.kernel.org/doc/html/latest/filesystems/proc.html)
 and the [Linux passwd format](https://man7.org/linux/man-pages/man5/passwd.5.html).
@@ -107,4 +111,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-25 12:43:57*

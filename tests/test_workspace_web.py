@@ -242,6 +242,7 @@ class WorkspaceWebTests(unittest.IsolatedAsyncioTestCase):
             _, listing = await self.get(app, '/api/v1/workspace/logs')
             (row,) = listing['items']
             self.assertEqual(row['id'], web_id)
+            self.assertEqual(row['status'], 'completed')
             self.assertEqual(row['summary']['total_hosts'], 2)
             _, detail = await self.get(app, '/api/v1/workspace/logs?item_id=' + web_id)
             self.assertEqual({link['host_id']: link['river_url'] for link in detail['items'][0]['result_links']}, rivers)
@@ -255,9 +256,53 @@ class WorkspaceWebTests(unittest.IsolatedAsyncioTestCase):
         service=app.state.recipe_runs;identifier=str(uuid4())
         record={'id':identifier,'profile':'main','profile_binding':service._profile_binding('main'),'state':'completed','selected_meals':['bundle:package-security'],'tasks':[{'reference':'system/software/check/package-security','result':{'observation_run_id':'old'}}]}
         service._save(record);before=service._path(identifier).read_bytes()
-        _,labels=history_labels(profile,service)
+        _,labels,_=history_labels(profile,service)
         self.assertIn('OS 套件弱點分析套餐',labels['old']['title'])
         self.assertEqual(service._path(identifier).read_bytes(),before)
+
+    async def test_activity_shows_early_and_receipt_free_plates_with_parent_status(self):
+        from opsfeast.core import Profile
+        from opsfeast.staged_execution import Executions, PythonStage
+        from types import SimpleNamespace
+        from uuid import uuid4
+        profile, app = self.initialize()
+        service = app.state.recipe_runs
+        store = Executions(profile.root, installation=self.root)
+        live_id, past_id, empty_id = (str(uuid4()) for _ in range(3))
+        stamp = '2026-11-01T01:00:00Z'
+        reference = 'system/inventory/system'
+        for run_id, state in [(live_id, 'running'), (past_id, 'running'), (empty_id, 'completed')]:
+            service._save({'id': run_id, 'profile': 'main', 'profile_binding': service._profile_binding('main'),
+                           'state': state, 'created_at': stamp,
+                           'tasks': [{'reference': reference, 'result': None}]})
+        service.active = live_id
+        runs = []
+        for parent in (live_id, live_id, past_id):
+            observation_id = str(uuid4())
+            child = store.begin(reference=reference, title='System', version='1.0', fingerprint='a' * 64,
+                                stages=[{'id': 'collect', 'executor': 'python'}], hosts=['node'],
+                                trigger='cli', web_run_id=parent)
+            PythonStage(store, child['id'], {}).link_observation(observation_id)
+            runs.append({'run_id': observation_id, 'recipe_reference': reference, 'started_at': stamp,
+                         'web_run_id': parent, 'status': 'running', 'targets': [{'host_id': 'node', 'status': 'pending'}]})
+        store.begin(reference='feast/report/execution-summary', title='Report', version='1.0', fingerprint='a' * 64,
+                    stages=[{'id': 'report', 'executor': 'python'}], hosts=[], trigger='report',
+                    scope='controller', web_run_id=live_id)
+        standalone = {**runs[0], 'run_id': str(uuid4()), 'status': 'success'}
+        standalone.pop('web_run_id')
+        with patch.object(Profile, 'retention', new=property(lambda _: SimpleNamespace(runs=lambda: [*runs, standalone]))):
+            _, listing = await self.get(app, '/api/v1/workspace/logs')
+            rows = {row['id']: row for row in listing['items']}
+            self.assertEqual({key: row['status'] for key, row in rows.items()}, {
+                live_id: 'running', past_id: 'interrupted', empty_id: 'completed', standalone['run_id']: 'success',
+            })
+            self.assertEqual(rows[live_id]['web_run_id'], live_id)
+            self.assertEqual(rows[live_id]['summary']['total_hosts'], 1)
+            _, detail = await self.get(app, '/api/v1/workspace/logs?item_id=' + empty_id)
+            self.assertEqual(detail['items'][0]['web_run_id'], empty_id)
+            _, detail = await self.get(app, '/api/v1/workspace/logs?item_id=' + runs[0]['run_id'] + '&host_id=node')
+            self.assertEqual(detail['items'][0]['id'], runs[0]['run_id'])
+            self.assertEqual(detail['items'][0]['summary']['total_hosts'], 1)
 
     async def test_selected_activity_loads_bounded_result_summary_but_list_does_not(self):
         profile,app=self.initialize()

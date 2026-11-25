@@ -4,6 +4,7 @@ Private variables stay in memory/stdin, never in argv or execution records.
 Owned local worker termination is distinct from remote command cleanup.
 """
 import copy
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from datetime import datetime, timezone
 import hashlib
@@ -13,6 +14,7 @@ from pathlib import Path
 import secrets
 import selectors
 import signal
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -22,6 +24,7 @@ from uuid import UUID, uuid4
 from . import ConfigError
 from .core import Instance
 from .inspection_snapshot import InspectionSnapshot, cached
+from .recipe_worker_progress import WorkerProgress
 
 VERSION = '0.1.0'
 MAX_STDOUT = 4 * 1024 * 1024
@@ -29,6 +32,7 @@ MAX_PROGRESS = 65536
 MAX_RIVER_PROGRESS = 131072
 MAX_RIVER_EVENTS = 2048
 WORKER_DEADLINE = 600
+WORKER_STAGE_DEADLINE = 300
 MAX_RECIPES = 32
 
 
@@ -42,6 +46,43 @@ def now():
 
 def _digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str, allow_nan=False).encode()).hexdigest()
+
+
+@cached()
+def _saved_host_platform(root, host):
+    """Use local evidence only, with one lookup per host in each inspection."""
+    from host_runtime import cached_facts
+    from recipe_catalog import configuration
+    from retention_store import component, database, retention_checked, validate_record
+
+    facts = cached_facts(configuration(root), host)
+    if facts:
+        return facts['facts']['os_name']
+    # Host-local inventory projections avoid scanning the full Retention archive.
+    try:
+        path = retention_checked(root, 'hosts', component(host), 'records', 'observations.sqlite3')
+        if not path.exists():
+            return None
+        latest = None
+        with database(path) as db:
+            rows = db.execute(
+                "SELECT payload FROM records WHERE host_id=? AND kind='observation' "
+                "AND recipe_id IN ('inventory-platform-system', 'inventory-overview')", (host,))
+            for (payload,) in rows:
+                record = validate_record(json.loads(payload))
+                if (record['recipe_reference'] not in ('system/inventory/system', 'system/inventory/overview')
+                        or (record.get('retention_definition') or {}).get('contract') not in
+                        ('inventory-job-observations', 'inventory-routine-observations')):
+                    continue
+                for group in record['data'].get('groups', []):
+                    for sample in group['samples']:
+                        if sample['property'] == 'system.platform' and sample['status'] == 'success':
+                            candidate = (sample['observed_at'], record['record_id'], sample['value'])
+                            if latest is None or candidate[:2] > latest[:2]:
+                                latest = candidate
+        return latest[2] if latest else None
+    except (ConfigError, OSError, ValueError, sqlite3.Error):
+        return None
 
 
 @cached()
@@ -128,8 +169,15 @@ def prepare_pair(root, reference, host, variables, inputs, selection=None):
     if item['descriptor'].get('runner',{}).get('contract') in ('python-routines','recipe-meal'):
         from .routine_execution import describe
         composition=describe(root,host,[{'reference':reference,'vars':variables,'inventory_selection':selection}])
+    skip_reason = None
+    platform = None
+    if host is not None and item['descriptor'].get('platforms', {}).get('implemented') == ['linux']:
+        platform = _saved_host_platform(root, host)
+        if platform in ('esxi', 'freebsd'):
+            skip_reason = 'linux_required'
     fingerprint = _digest({'composition':composition,'root': str(root), 'files': files, 'recipe': digest, 'descriptor': item['descriptor'],
-                           'vars': values, 'identity': identity, 'inventory_selection': selected_inventory})
+                           'vars': values, 'identity': identity, 'inventory_selection': selected_inventory,
+                           'skip_reason': skip_reason})
     from .recipe_menu import display_title
     public = {'reference': reference, 'title': display_title(reference, item.get('title')), 'version': item['version'], 'host_id': host,
               'kind': item['kind'], 'identity': identity,
@@ -146,6 +194,8 @@ def prepare_pair(root, reference, host, variables, inputs, selection=None):
             for name in names:
                 public['invocation'].extend(['--job' if key == 'jobs' else '--property', name])
         public['invocation'].append('--json')
+    if skip_reason:
+        public.update(skip_reason=skip_reason, host_platform=platform, invocation=[])
     return public, safe_inputs
 
 
@@ -173,6 +223,9 @@ class RecipeRuns:
         self.execution_log_offset = 0
         self.stopping = threading.Event()
         self.thread = None
+        self.publication_queue = deque()
+        self.publisher = None
+        self.closing = False
 
     def _profile_binding(self, name):
         profile = Instance.open(self.product).profile(name)
@@ -228,12 +281,14 @@ class RecipeRuns:
                 raise RecipeRunError('select_hosts_for_operations')
             for host in targets:
                 pair, _ = prepare_pair(profile.root, choice['reference'], host, choice['vars'], choice['inputs'], choice.get('inventory_selection'))
-                pair['invocation'].extend(['--profile', profile.name, '--timeout', str(timeout)])
+                if not pair.get('skip_reason'):
+                    pair['invocation'].extend(['--profile', profile.name, '--timeout', str(timeout)])
                 pairs.append(pair)
                 private.append(copy.deepcopy(choice))
         connection_groups=[]
         for host in hosts:
-            group=[choice for pair,choice in zip(pairs,private) if pair['host_id']==host and pair.get('composition')]
+            group=[choice for pair,choice in zip(pairs,private) if pair['host_id']==host and pair.get('composition')
+                   and not pair.get('skip_reason')]
             if group:
                 from .routine_execution import describe
                 composition=describe(profile.root,host,group)
@@ -241,7 +296,8 @@ class RecipeRuns:
         public = {'schema_version': VERSION, 'profile': profile.name, 'pairs': pairs,
                   'profile_binding': self._profile_binding(profile.name),
                   'overrides': [{'reference': c['reference'], 'vars': c['vars']} for c in recipes],
-                  'timeout': timeout, 'worker_deadline_seconds': WORKER_DEADLINE,'connection_groups':connection_groups,
+                  'timeout': timeout, 'worker_deadline_seconds': WORKER_DEADLINE,
+                  'worker_stage_deadline_seconds': WORKER_STAGE_DEADLINE, 'connection_groups':connection_groups,
                   'explicit_host_override': True, 'expires_in': 600,
                   'stop_scope': 'withhold_remaining_and_terminate_owned_local_worker; remote_cleanup_unknown',
                   'visibility': 'runner progress; final structured receipts; not a per-command terminal transcript'}
@@ -294,6 +350,8 @@ class RecipeRuns:
                 raise RecipeRunError('recipe_run_not_found')
             if record['state'] in ('running', 'stopping') and self.active != identifier:
                 record.update(state='interrupted', remote_cleanup='unknown', recovery='not_retried')
+                if record.get('publication', {}).get('status') == 'queued':
+                    record['publication'] = {'status': 'unknown', 'reason_code': 'execution_interrupted'}
             return record
 
     def list(self, profile):
@@ -340,18 +398,24 @@ class RecipeRuns:
                     current, _ = prepare_pair(plan['root'], pair['reference'], pair['host_id'], choice['vars'], choice['inputs'], choice.get('inventory_selection'))
                     if current['fingerprint'] != pair['fingerprint']:
                         raise RecipeRunError('recipe_preview_changed_review_again')
+            stamp = now()
             record = {'schema_version': VERSION, 'id': str(uuid4()), 'profile': plan['public']['profile'],
                       'profile_binding': plan['public']['profile_binding'],
-                      'created_at': now(), 'completed_at': None, 'state': 'running', 'remote_cleanup': 'not_applicable',
+                      'created_at': stamp, 'completed_at': None, 'state': 'running', 'remote_cleanup': 'not_applicable',
                       'confirmation': 'explicit_selection_confirmed',
                       'selected_meals':plan.get('meals',[]),
                       'timeout': plan['public']['timeout'], 'threads':threads,
                       'progress_events': [], 'progress_truncated': False, 'progress_sequence': 0,
                       'tasks': [{**p, 'meal_titles':plan['activity_meals'].get(p['reference'], []), 'state': 'queued', 'progress': '', 'progress_truncated': False,
                                  'result': None, 'local_termination': None} for p in plan['public']['pairs']]}
+            for task in record['tasks']:
+                if task.get('skip_reason'):
+                    task.update(state='skipped', reason_code=task['skip_reason'], completed_at=stamp)
             from .staged_execution import Executions, PythonStage, binding
             store = Executions(plan['root'], installation=self.product)
             hosts = list(dict.fromkeys(task['host_id'] for task in record['tasks'] if task['host_id'] is not None))
+            record['publication'] = ({'status': 'queued'} if hosts else
+                                     {'status': 'skipped', 'reason_code': 'controller_only_plate'})
             identity = binding('feast/plate', {'version': '0.1.0'}, _digest(plan['public']), hosts)
             state = store.begin(**identity, title='Recipe plate', trigger='web',
                 stages=[{'id': 'execute', 'executor': 'python'}],
@@ -384,17 +448,109 @@ class RecipeRuns:
 
     def close(self):
         """Shutdown only our workers; never signal recovered PIDs or replay work."""
-        self.stopping.set()
+        with self.lock:
+            self.closing = True
+            self.stopping.set()
+            publisher = self.publisher
         if self.thread:
             self.thread.join(timeout=5)
+        if publisher:
+            publisher.join(timeout=2)
+
+    def _publication_river(self, record, status, message):
+        from .console_records import Records
+        try:
+            river = Records(self.data_root / 'console-records')
+            block = str(uuid4())
+            river.add_block(record['execution_id'], {'event_id': str(uuid4()), 'block_id': block,
+                'kind': 'status', 'title': 'Background publication', 'text': message, 'form': None})
+            river.finish(record['execution_id'], block, {'event_id': str(uuid4()), 'status': status})
+        except (OSError, ValueError, sqlite3.Error):
+            # The saved publication receipt is independent of the Console mirror.
+            pass
+
+    def resume_publication(self):
+        """Resume undispatched terminal plates; preserve uncertainty after a crash."""
+        with self.lock:
+            if self.directory.is_symlink():
+                return
+            queued = []
+            for path in self.directory.glob('*.json'):
+                try:
+                    path = self._path(path.stem)
+                    if path.stat().st_size > 8 * 1024 * 1024:
+                        continue
+                    record = json.loads(path.read_text())
+                    publication = record.get('publication', {})
+                    if publication.get('status') == 'publishing':
+                        publication.update(status='unknown', reason_code='publication_interrupted', completed_at=now())
+                        self._save(record)
+                        self._publication_river(record, 'interrupted', 'Publication interrupted. Delivery outcome is unknown.')
+                    elif publication.get('status') == 'queued' and record.get('completed_at'):
+                        queued.append((record['created_at'], record['id'], record['profile']))
+                except (OSError, ValueError, KeyError, TypeError):
+                    continue
+            for _, identifier, profile in sorted(queued):
+                self._queue_publication(identifier, profile)
+
+    def _queue_publication(self, identifier, profile):
+        """Called under the execution lock after saving a terminal plate."""
+        if self.closing:
+            return
+        self.publication_queue.append((identifier, profile))
+        if self.publisher is None:
+            self.publisher = threading.Thread(target=self._publish_queued, daemon=True)
+            self.publisher.start()
+
+    def _publish_queued(self):
+        from observation_runs import list_runs
+        from retention_store import refresh_content, settings
+        while True:
+            with self.lock:
+                if self.closing or not self.publication_queue:
+                    self.publisher = None
+                    return
+                identifier, profile = self.publication_queue.popleft()
+                try:
+                    record = self.show(identifier, profile)
+                    if record['publication']['status'] != 'queued':
+                        continue
+                    root = Instance.open(self.product).profile(profile).root
+                    record['publication'].update(status='publishing', started_at=now())
+                    self._save(record)
+                except (OSError, ValueError, KeyError):
+                    continue
+            self._publication_river(record, 'completed', 'Background publication started for this Profile.')
+            try:
+                if settings(root) is None:
+                    receipt = {'status': 'skipped', 'reason_code': 'retention_not_initialized'}
+                elif not any(run.get('web_run_id') == identifier for run in list_runs(root)):
+                    receipt = {'status': 'skipped', 'reason_code': 'no_saved_observation_batch'}
+                else:
+                    receipt = refresh_content(root)
+            except (Exception, SystemExit):
+                receipt = {'status': 'failed', 'reason_code': 'consumer_dispatch_failed'}
+            status = receipt['status']
+            message = {'success': 'Background publication completed.', 'failed': 'Background publication failed.',
+                       'skipped': 'Background publication skipped.'}
+            with self.lock:
+                record['publication'].update(status=status, completed_at=now())
+                if receipt.get('reason_code'):
+                    record['publication']['reason_code'] = receipt['reason_code']
+                try:
+                    self._save(record)
+                except (OSError, ValueError):
+                    continue
+            self._publication_river(record, 'failed' if status == 'failed' else 'completed', message[status])
 
     def _work(self, record, plan):
         lanes={}
         for index,task in enumerate(record['tasks']):
-            lanes.setdefault(task['host_id'],[]).append(index)
+            if task['state'] == 'queued':
+                lanes.setdefault(task['host_id'],[]).append(index)
         try:
             remaining=iter(lanes.values())
-            with ThreadPoolExecutor(max_workers=min(record['threads'],len(lanes))) as pool:
+            with ThreadPoolExecutor(max_workers=max(1,min(record['threads'],len(lanes)))) as pool:
                 pending=set()
                 def fill():
                     while not self.stopping.is_set() and len(pending)<record['threads']:
@@ -410,7 +566,9 @@ class RecipeRuns:
                             self.stopping.set()
                             raise
                     fill()
-            record['state']='stopped' if self.stopping.is_set() else ('completed' if all(t['state']=='success' for t in record['tasks']) else 'completed_with_gaps')
+            record['state']='stopped' if self.stopping.is_set() else ('completed' if all(
+                t['state']=='success' or (t['state']=='skipped' and t.get('skip_reason'))
+                for t in record['tasks']) else 'completed_with_gaps')
         except Exception as exc:
             record.update(state='failed',error_type=type(exc).__name__)
         finally:
@@ -419,10 +577,21 @@ class RecipeRuns:
                     if task['state']=='queued':task['state']='skipped'
                     elif task['state']=='running':task.update(state='failed',local_termination='unknown')
                 record['completed_at']=now()
+                if any(((t.get('result') or {}).get('content_update') or {}).get('reason_code') ==
+                       'retention_projection_failed' for t in record['tasks']):
+                    record['publication'] = {'status': 'failed', 'completed_at': now(),
+                                             'reason_code': 'retention_projection_failed'}
+                elif record['publication']['status'] == 'queued' and not any(
+                        t['host_id'] is not None and t.get('started_at') for t in record['tasks']):
+                    record['publication'] = {'status': 'skipped', 'reason_code': 'no_host_worker_started'}
                 if any(t['local_termination'] for t in record['tasks']):record['remote_cleanup']='unknown'
                 with self.lock:
                     try:
                         if self.execution is not None:
+                            try:
+                                self.execution.store.records.interrupt_recipe_trace(self.execution.id)
+                            except (OSError, ValueError, sqlite3.Error):
+                                record['command_trace_incomplete'] = True
                             reports = [{'status': t['state'],
                                         'reason_code': 'outcome_unknown' if t['local_termination'] else t.get('reason_code')}
                                        for t in record['tasks']]
@@ -431,12 +600,16 @@ class RecipeRuns:
                             state = self.execution.finish(reports, 0 if record['state'] == 'completed' else 1)
                             record['execution_status'] = state['status']
                         self._save(record)
+                        if record['publication']['status'] == 'failed':
+                            self._publication_river(record, 'failed', 'Publication skipped because Retention projections could not be rebuilt.')
                     except Exception as exc:
                         record.update(state='failed', execution_status='unknown',
                                       execution_recording_error=type(exc).__name__)
                         self._save(record)
                     finally:
                         self.active=None
+                        if record['publication']['status'] == 'queued':
+                            self._queue_publication(record['id'], record['profile'])
                         self.execution=None
                         self.execution_log=None
                         self.processes.clear()
@@ -455,11 +628,17 @@ class RecipeRuns:
                 task['state'] = 'running'; task['started_at'] = now()
                 self._save(record)
             spec = {'root': str(plan['root']), 'reference': task['reference'], 'host': task['host_id'],
+                    'web_run_id': record['id'],
+                    'defer_publication': True,
+                    'command_trace': {'root': str(self.data_root / 'console-records'), 'profile': record['profile'],
+                                      'origin': record['river']['reader_url'].rsplit('/console/', 1)[0]},
                     'vars': choice['vars'], 'inputs': choice['inputs'], 'fingerprint': task['fingerprint'],
                     'timeout': record['timeout'], 'inventory_selection': choice.get('inventory_selection')}
-            group=[i for i,(other,pair) in enumerate(zip(record['tasks'],plan['public']['pairs'])) if i not in consumed and other['host_id']==task['host_id'] and pair.get('composition')] if task.get('composition') else []
+            group=[i for i in indices if i not in consumed and record['tasks'][i].get('composition')] if task.get('composition') else []
             if len(group)>1:
                 spec['batch']=[{'reference':record['tasks'][i]['reference'],'vars':plan['private'][i]['vars'],'inputs':plan['private'][i]['inputs'],'inventory_selection':plan['private'][i].get('inventory_selection'),'fingerprint':record['tasks'][i]['fingerprint']} for i in group]
+                spec['progress_references'] = [member['reference'] for i in group
+                                               for member in record['tasks'][i]['composition']['members']]
                 with self.lock:
                     for i in group:record['tasks'][i].update(state='running',started_at=task['started_at'])
             self._invoke(task, spec, record)
@@ -474,13 +653,18 @@ class RecipeRuns:
                         if child:
                             other['result']={**child,'content_update':task['result'].get('content_update'),'meal_run_id':task['result'].get('meal_run_id')}
                             other['state']='success' if child['status']=='success' and task['result'].get('content_update',{}).get('status')!='failed' and child.get('retention',{}).get('status') in ('stored','already_stored') else child['status'] if child['status'] in ('partial','unsupported','skipped') else 'failed'
-                        else:other.update(state=task['state'],local_termination=task.get('local_termination','unknown'),reason_code=task.get('reason_code','shared_worker_did_not_complete'))
+                        else:
+                            other.update(state=task['state'],local_termination=task.get('local_termination','unknown'),
+                                         reason_code=task.get('reason_code','shared_worker_did_not_complete'))
+                            if 'worker_stage' in task:
+                                other.update(worker_stage=task['worker_stage'],
+                                             worker_stage_label=task['worker_stage_label'])
                         other['completed_at']=now()
                 task['completed_at'] = now()
                 with self.lock:
                     self._save(record)
 
-    def _append_progress(self, record, task, spec, text):
+    def _append_progress(self, record, task, spec, text, *, stage=None):
         """Append once per worker read, under the shared receive-order lock."""
         events = record['progress_events']
         record['progress_sequence'] += 1
@@ -488,6 +672,8 @@ class RecipeRuns:
                        'host_id': task['host_id'],
                        'references': [p['reference'] for p in spec.get('batch', [spec])],
                        'text': text})
+        if stage is not None:
+            events[-1]['stage'] = stage
         if self.execution is not None and self.execution.id == record.get('id') and not record.get('river_progress_truncated'):
             entry = events[-1]
             prefix = f"[{entry['received_at']}] {entry['host_id'] or '[controller]'} · {'、'.join(entry['references'])} · "
@@ -519,47 +705,96 @@ class RecipeRuns:
         argv = [sys.executable, '-B', '-u', '-m', 'opsfeast.recipe_run_worker']
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTHONUNBUFFERED='1')
         env.pop('OPSFEAST_TUI_EVENTS', None)
+        references = spec.get('progress_references')
+        control_fd = None
         with self.lock:
             if self.stopping.is_set():
                 task['state']='skipped'
                 return
-            process = subprocess.Popen(argv, cwd=Path(__file__).resolve().parents[1], env=env, stdin=subprocess.PIPE,
-                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+            options = {}
+            if references:
+                control_fd, writer = os.pipe()
+                options['pass_fds'] = (writer,)
+                spec = {key: value for key, value in spec.items() if key != 'progress_references'}
+                spec['progress_fd'] = writer
+            try:
+                process = subprocess.Popen(argv, cwd=Path(__file__).resolve().parents[1], env=env, stdin=subprocess.PIPE,
+                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True, **options)
+            except BaseException:
+                if control_fd is not None:
+                    os.close(control_fd)
+                raise
+            finally:
+                if references:
+                    os.close(writer)
             self.processes[process.pid] = process
-        output = bytearray(); overflow = False; forced = False; deadline = time.monotonic() + WORKER_DEADLINE
+        started = time.monotonic()
+        deadline = started + WORKER_DEADLINE
+        progress = WorkerProgress(references, started, WORKER_STAGE_DEADLINE) if references else None
+        output = bytearray()
+        overflow = False
+        forced = None
+
+        def timeout_reason():
+            if self.stopping.is_set():
+                return 'stop_requested'
+            current = time.monotonic()
+            if current >= deadline:
+                return 'worker_deadline'
+            if progress and current >= progress.deadline:
+                return 'worker_stage_deadline'
+            return None
+
+        def append(text):
+            combined = task['progress'] + text
+            task['progress_truncated'] |= len(combined) > MAX_PROGRESS
+            task['progress'] = combined[-MAX_PROGRESS:]
+            self._append_progress(record, task, spec, text,
+                                  stage=progress.stage.key if progress else None)
+
         try:
-            process.stdin.write(json.dumps(spec).encode()); process.stdin.close()
             with selectors.DefaultSelector() as poll:
+                if progress:
+                    poll.register(control_fd, selectors.EVENT_READ, 'control')
+                    with self.lock:
+                        append(progress.stage.label + '\n')
+                        self._save(record)
+                process.stdin.write(json.dumps(spec).encode()); process.stdin.close()
                 poll.register(process.stdout, selectors.EVENT_READ, 'out')
                 poll.register(process.stderr, selectors.EVENT_READ, 'err')
                 while poll.get_map():
-                    if self.stopping.is_set() or time.monotonic() >= deadline:
-                        forced = True
+                    if (forced := timeout_reason()) is not None:
                         break
                     changed = False
                     for key, _ in poll.select(.15):
-                        block = os.read(key.fileobj.fileno(), 8192)
+                        block = os.read(key.fd, 8192)
                         if not block:
                             poll.unregister(key.fileobj); continue
                         if key.data == 'out':
                             space = MAX_STDOUT - len(output)
                             output.extend(block[:space]); overflow |= len(block) > space
+                        elif key.data == 'control':
+                            with self.lock:
+                                for stage in progress.receive(block, time.monotonic()):
+                                    append(stage.label + '\n')
+                                    changed = True
                         else:
                             text = block.decode('utf-8', errors='replace')
                             with self.lock:
-                                combined = task['progress'] + text
-                                task['progress_truncated'] |= len(combined) > MAX_PROGRESS
-                                task['progress'] = combined[-MAX_PROGRESS:]; changed = True
-                                self._append_progress(record, task, spec, text)
+                                append(text)
+                                changed = True
                     if changed:
                         with self.lock:
                             if self.stopping.is_set(): record['state'] = 'stopping'
                             self._save(record)
                 if not forced:
                     while process.poll() is None:
-                        if self.stopping.wait(.1) or time.monotonic() >= deadline:
-                            forced = True; break
+                        if (forced := timeout_reason()) is not None:
+                            break
+                        self.stopping.wait(.1)
         finally:
+            if control_fd is not None:
+                os.close(control_fd)
             if process.poll() is None or forced:
                 try: os.killpg(process.pid, signal.SIGTERM)
                 except ProcessLookupError: pass
@@ -573,8 +808,10 @@ class RecipeRuns:
         with self.lock:
             task['exitcode'] = process.returncode
             if forced:
-                task.update(state='stopped' if self.stopping.is_set() else 'failed', local_termination='confirmed',
-                            reason_code='stop_requested' if self.stopping.is_set() else 'worker_deadline')
+                task.update(state='stopped' if forced=='stop_requested' else 'failed',
+                            local_termination='confirmed', reason_code=forced)
+                if progress:
+                    task.update(worker_stage=progress.stage.key, worker_stage_label=progress.stage.label)
                 return
             task['state'] = 'success' if process.returncode == 0 else 'failed'
             try:

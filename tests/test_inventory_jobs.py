@@ -2,11 +2,16 @@
 from inventory_output_fixture import framed
 from contextlib import contextmanager, redirect_stdout
 import copy
+import csv
+from datetime import datetime, timedelta
 import io
 import json
+import os
 from pathlib import Path
 import runpy
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -52,6 +57,329 @@ class Actor:
 class InventoryJobTests(unittest.TestCase):
     setUp = vault_fixtures.VaultTests.setUp
     enable = vault_fixtures.VaultTests.enable
+
+    def test_esxi_storage_inodes_keep_per_mount_sources_and_leave_swap_uncollected(self):
+        from opsfeast.inventory.jobs import collect
+        from result_diagnostics import coverage_gaps
+
+        mount = '/vmfs/volumes/01234567-89abcdef-0123-456789abcdef'
+        other = '/vmfs/volumes/11234567-89abcdef-0123-456789abcdef'
+
+        class EsxiActor(Actor):
+            def exec_command(self, argv, **kwargs):
+                script = argv[-1]
+                self.commands.append(script)
+                code = 0
+                if 'uname -s' in script:
+                    output = 'VMkernel'
+                elif 'esxcli storage filesystem list' in script:
+                    output = (
+                        'Mount Point  Volume Name  UUID  Mounted  Type  Size  Free\n'
+                        '-----------  -----------  ----  -------  ----  ----  ----\n'
+                        f'{mount}  Example volume  {mount.rsplit("/", 1)[-1]}  true  VMFS-6  100  50\n'
+                        f'{other}  Other volume  {other.rsplit("/", 1)[-1]}  true  VMFS-5  100  50\n'
+                    )
+                elif 'system visorfs ramdisk list' in script:
+                    output = (
+                        'Ramdisk Name  Maximum Inodes  Allocated Inodes  Used Inodes  Mount Point\n'
+                        '------------  --------------  ----------------  -----------  -----------\n'
+                        'tmp           8192            256               12           /tmp\n'
+                    )
+                elif f'vmkfstools -P -v 10 {mount}' in script:
+                    output = 'VMFS-6.82 file system\nFiles (max/free) : 16384/16248\n'
+                elif f'vmkfstools -P -v 10 {other}' in script:
+                    output, code = '', 1
+                else:
+                    raise AssertionError(f'unexpected command: {script}')
+                return SimpleNamespace(stdout=framed(script, output + f'\n__OPSFEAST_EXIT_{code}\n'),
+                                       stderr='', exitcode=0)
+
+        properties = ['storage.filesystems.total_bytes', 'storage.inodes.total',
+                      'storage.inodes.used', 'storage.inodes.available', 'storage.swap.total_bytes']
+        legacy = runpy.run_path(str(ROOT / 'recipes/system/inventory/overview/jobs.py'))['collect']
+        for collector in (collect, legacy):
+            with self.subTest(collector=collector.__module__):
+                actor = EsxiActor()
+                result = collector(actor, 'fixture', ['storage-capacity'], properties)
+                self.assertEqual(result['status'], 'partial')
+                self.assertEqual(sum('esxcli storage filesystem list' in c for c in actor.commands), 1)
+                self.assertEqual(sum('vmkfstools' in c for c in actor.commands), 2)
+                probes = {p['id']: p for p in result['probes']}
+                samples = {(s['property'], s['keys'].get('name', s['keys'].get('mountpoint'))): s
+                           for s in result['groups'][0]['samples']}
+                self.assertEqual(samples['storage.filesystems.total_bytes', mount]['value'], 100)
+                for key, counts in ((mount, (16384, 136, 16248)), ('/tmp', (8192, 12, 8180))):
+                    for field, count in zip(('total', 'used', 'available'), counts):
+                        sample = samples[f'storage.inodes.{field}', key]
+                        self.assertEqual(sample['value'], count)
+                        expected = 'vmkfstools' if key == mount else 'visorfs ramdisk list'
+                        self.assertIn(expected, probes[sample['source_id']]['command'])
+                gaps = {row['reason_code']: row for row in coverage_gaps(result)}
+                self.assertTrue(gaps['command_failed']['has_source_command'])
+                self.assertIn(other, probes[gaps['command_failed']['source_id']]['command'])
+                self.assertFalse(gaps['esxi_swap_pool_not_collected'].get('has_source_command', False))
+
+    def test_esxi_resource_counters_keep_native_units_and_per_nic_sources(self):
+        class EsxiActor(Actor):
+            def exec_command(self, argv, **kwargs):
+                script = argv[-1]
+                self.commands.append(script)
+                code = 0
+                if 'uname -s' in script:
+                    output = 'VMkernel\n'
+                elif 'network nic list' in script:
+                    output = 'Name    Driver\n------  ------\nvmnic0  example\nvmnic1  example\n'
+                elif 'stats get -n vmnic0' in script:
+                    output = 'Bytes received: 10\nBytes sent: 20\nTotal receive errors: 1\nTotal transmit errors: 0\nReceive packets dropped: 2\nTransmit packets dropped: 3\n'
+                elif 'stats get -n vmnic1' in script:
+                    output, code = '', 1
+                elif 'esxtop -b' in script:
+                    output = (
+                        r'"(PDH-CSV 4.0) (UTC)(0)","\\fixture\Physical Cpu(_Total)\% Processor Time",'
+                        r'"\\fixture\Physical Cpu Load\Cpu Load (1 Minute Avg)"' '\n'
+                        '"first","0","0.1"\n"second","31.5","1.25"\n'
+                    )
+                elif 'storage core device stats get' in script:
+                    output = 'synthetic-device\n   Device: synthetic-device\n   Blocks Read: 9\n   Blocks Written: 12\n   Read Operations: 3\n   Write Operations: 4\n'
+                else:
+                    self.fail(f'unexpected command: {script}')
+                return SimpleNamespace(stdout=framed(script, output + f'\n__OPSFEAST_EXIT_{code}\n'), stderr='', exitcode=0)
+
+        from opsfeast.inventory.jobs import collect
+        from opsfeast.inventory.esxi_metrics import LOAD_RATIO_PROPERTIES, TASK_LOAD_NA
+        from result_diagnostics import coverage_gaps, diagnose
+        legacy = runpy.run_path(str(ROOT / 'recipes/system/inventory/overview/jobs.py'))['collect']
+        properties = ['metrics.disk_counters', 'metrics.interface_counters',
+                      'metrics.interfaces.in_octets', 'metrics.cpu_utilization_percent', 'metrics.load_1m',
+                      'metrics.memory_pressure']
+        for collector in (collect, legacy):
+            with self.subTest(collector=collector):
+                actor = EsxiActor()
+                report = collector(actor, 'node', ['resource-metrics'], properties)
+                self.assertEqual(report['status'], 'partial')
+                samples = report['groups'][0]['samples']
+                probes = {item['id']: item for item in report['probes']}
+                disk, aggregate, first, second, cpu, load, pressure = samples
+                self.assertEqual(disk['value'][0]['units']['blocks_read'], 'scsi_blocks')
+                self.assertEqual(disk['value'][0]['units']['read_operations'], 'operations')
+                self.assertNotIn('sector_size_bytes', disk['value'][0])
+                self.assertEqual(aggregate['value'][0]['units']['in_octets'], 'bytes')
+                self.assertEqual(aggregate['value'][0]['units']['in_discards'], 'packets')
+                self.assertEqual(first['keys'], {'name': 'vmnic0'})
+                self.assertEqual(first['value'], 10)
+                self.assertEqual(probes[first['source_id']]['command'], 'esxcli network nic stats get -n vmnic0')
+                self.assertEqual(second['keys'], {'name': 'vmnic1'})
+                self.assertEqual(second['reason_code'], 'command_failed')
+                self.assertEqual(cpu['value'], 31.5)
+                self.assertEqual(load['reason_code'], TASK_LOAD_NA if collector is collect else 'esxi_load_normalized')
+                self.assertIsNone(load['value'])
+                self.assertEqual(probes[load['source_id']]['command'], 'uname -s' if collector is collect else probes[cpu['source_id']]['command'])
+                self.assertEqual(pressure['reason_code'], 'esxi_memory_semantics_differ')
+                self.assertEqual(sum('esxtop -b' in c for c in actor.commands), 1)
+                self.assertFalse(report['groups'][0]['coverage'][1]['complete'])
+                self.assertIn(first['source_id'], probes[aggregate['source_id']]['input_source_ids'])
+
+        self.enable()
+        receipt = self.acquire(EsxiActor(), properties=[*properties, *LOAD_RATIO_PROPERTIES], save=True)
+        self.assertEqual(receipt['retention']['status'], 'stored')
+        stored = store.query(self.root)['records'][0]['data']
+        disk = next(s for s in stored['groups'][0]['samples'] if s['property'] == 'metrics.disk_counters')
+        self.assertEqual(disk['value'][0]['units']['blocks_read'], 'scsi_blocks')
+        one, five, fifteen = LOAD_RATIO_PROPERTIES
+        samples = {s['property']: s for s in stored['groups'][0]['samples']}
+        self.assertEqual(samples[one]['value'], 1.25)
+        self.assertEqual(stored['property_definitions'][one]['unit'], 'ratio')
+        self.assertEqual(samples[one]['source_id'], samples['metrics.cpu_utilization_percent']['source_id'])
+        self.assertEqual(samples[one]['observed_at'], samples['metrics.cpu_utilization_percent']['observed_at'])
+        gaps = coverage_gaps(dict(stored, platform='esxi'))
+        self.assertEqual({p for g in gaps if g['reason_code'] == 'value_not_reported'
+                          for p in g['properties'] if p in LOAD_RATIO_PROPERTIES}, {five, fifteen})
+        result = diagnose(self.root, 'observations/recipe-run-' + receipt['source_observation_id'] + '.json', sample_offset=0)
+        native, = result['esxi_load_samples']
+        self.assertEqual((native['property'], native['value_text'], native['unit']), (one, '1.25', 'ratio'))
+        self.assertTrue(native['has_source_command'])
+
+    def test_linux_load_retains_tasks_and_esxi_ratios_are_not_applicable(self):
+        from opsfeast.inventory.esxi_metrics import LOAD_RATIO_PROPERTIES
+        from result_diagnostics import coverage_gaps
+
+        self.enable()
+        actor = Actor()
+        name = 'metrics.load_1m'
+        receipt = self.acquire(actor, properties=[name, *LOAD_RATIO_PROPERTIES], save=True)
+        self.assertEqual(receipt['retention']['status'], 'stored')
+        stored = store.query(self.root)['records'][0]['data']
+        samples = {s['property']: s for s in stored['groups'][0]['samples']}
+        self.assertEqual(samples[name]['value'], 0.1)
+        self.assertEqual(stored['property_definitions'][name]['unit'], 'tasks')
+        self.assertTrue(all(samples[prop]['value'] is None for prop in LOAD_RATIO_PROPERTIES))
+        self.assertFalse(coverage_gaps(stored))
+        self.assertFalse(any('esxtop' in cmd for cmd in actor.commands))
+
+    def test_esxtop_projects_wide_csv_and_preserves_exit_status(self):
+        from opsfeast.inventory.esxi_metrics import CPU_LOAD, CPU_SAMPLE, CPU_TIME, cpu_sample
+
+        host_prefix = r'\\fixture' + chr(92)
+        counters = [host_prefix + counter for counter in (CPU_TIME, *CPU_LOAD.values())]
+        ignored = [f'VM {i}, "synthetic" ' + 'x' * 85 for i in range(3000)]
+        header = ['(PDH-CSV 4.0) (UTC)(0)', *ignored[:2], *counters, *ignored[2:]]
+        rows = io.StringIO()
+        writer = csv.writer(rows, quoting=csv.QUOTE_ALL)
+        writer.writerow(header)
+        writer.writerow(['first', 'comma, "quoted"', '', 12, 1.2, 2.2, 3.2, *ignored[2:]])
+        writer.writerow(['second', 'comma, "quoted"', '', 37.25, 0.1, 0.2, 0.3, *ignored[2:]])
+        self.assertGreater(len(rows.getvalue().encode()), 262144)
+
+        with TemporaryDirectory() as directory:
+            esxtop = Path(directory) / 'esxtop'
+            esxtop.write_text('#!/bin/sh\ncat\n')
+            esxtop.chmod(0o700)
+            env = {**os.environ, 'PATH': directory + os.pathsep + os.environ['PATH']}
+            result = subprocess.run(['/bin/sh', '-c', CPU_SAMPLE], input=rows.getvalue(),
+                                    env=env, capture_output=True, text=True, check=True)
+            self.assertLess(len(result.stdout.encode()), 1024)
+            self.assertEqual(cpu_sample(result.stdout), {'busy': 37.25, 1: 0.1, 5: 0.2, 15: 0.3})
+            self.assertNotIn('synthetic', result.stdout)
+
+            esxtop.write_text('#!/bin/sh\ncat\nexit 42\n')
+            result = subprocess.run(['/bin/sh', '-c', CPU_SAMPLE], input=rows.getvalue(),
+                                    env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 42)
+
+    def test_esxi_runtime_uses_uptime_microseconds_for_both_fields(self):
+        class EsxiActor(Actor):
+            def __init__(self, uptime):
+                super().__init__()
+                self.uptime = uptime
+
+            def exec_command(self, argv, **kwargs):
+                script = argv[-1]
+                self.commands.append(script)
+                data = 'VMkernel' if 'uname -s' in script else self.uptime
+                return SimpleNamespace(stdout=framed(script,data+'\n__OPSFEAST_EXIT_0\n'),
+                                       stderr='',exitcode=0)
+
+        for directory in (ROOT/'opsfeast/inventory', service.BUNDLE):
+            collect = runpy.run_path(str(directory/'jobs.py'))['collect']
+            for properties in (['system.uptime_seconds','system.boot_time'], ['system.boot_time']):
+                with self.subTest(directory=directory,properties=properties):
+                    actor = EsxiActor('1234567')
+                    report = collect(actor, 'synthetic', ['system-runtime'], properties=properties)
+                    samples = {sample['property']:sample for sample in report['groups'][0]['samples']}
+                    source = next(p for p in report['probes'] if p['command']=='esxcli system stats uptime get')
+                    expected_boot = datetime.fromisoformat(source['observed_at']) - timedelta(seconds=1.234567)
+                    self.assertEqual(samples['system.boot_time']['value'], expected_boot.isoformat())
+                    self.assertTrue(all(sample['source_id']==source['id'] for sample in samples.values()))
+                    if 'system.uptime_seconds' in properties:
+                        self.assertEqual(samples['system.uptime_seconds']['value'], 1.234567)
+                    self.assertEqual(len(actor.commands), 2)
+            failed = collect(EsxiActor('invalid'), 'synthetic', ['system-runtime'])
+            self.assertTrue(all(sample['status']=='unavailable' for sample in failed['groups'][0]['samples']))
+
+    def test_esxi_filesystems_use_vmware_volume_inventory(self):
+        header = 'Mount Point  Volume Name  UUID  Mounted  Type  Size  Free\n'
+        separator = '-----------  -----------  ----  -------  ----  ----  ----\n'
+        output = (header + separator
+                  + '/vmfs/volumes/uuid-a  Main datastore  uuid-a  true  VMFS-6  1000  333\n'
+                  + 'Offline datastore  uuid-b  false  VMFS-6  0  0\n'
+                  + 'uuid-c  false  VMFS-6  0  0\n')
+
+        class EsxiActor(Actor):
+            def exec_command(self, argv, **kwargs):
+                script = argv[-1]
+                if 'uname -s' in script or 'esxcli storage filesystem list' in script:
+                    self.commands.append(script)
+                    data = 'VMkernel\n' if 'uname -s' in script else output
+                    return SimpleNamespace(stdout=framed(script, data+'\n__OPSFEAST_EXIT_0\n'),
+                                           stderr='', exitcode=0)
+                if 'storage core device list' in script:
+                    data = 'naa.fixture\n   Device Type: Direct-Access\n   Model: Example\n'
+                    return SimpleNamespace(stdout=framed(script, data+'\n__OPSFEAST_EXIT_0\n'),
+                                           stderr='',exitcode=0)
+                return super().exec_command(argv, **kwargs)
+
+        expected = {'source':'uuid-a','mountpoint':'/vmfs/volumes/uuid-a',
+                    'total_bytes':1000,'used_bytes':667,'available_bytes':333,'used_percent':67}
+        properties = ['storage.filesystems.'+key for key in expected]
+        for directory in (ROOT/'opsfeast/inventory', service.BUNDLE):
+            with self.subTest(directory=directory):
+                collect = runpy.run_path(str(directory/'jobs.py'))['collect']
+                actor = EsxiActor()
+                report = collect(actor, 'synthetic', ['storage-layout','storage-capacity'],
+                                 properties=properties+['storage.block_devices.name'])
+                samples = {sample['property']:sample for group in report['groups'] for sample in group['samples']}
+                self.assertEqual({key:samples['storage.filesystems.'+key]['value'] for key in expected}, expected)
+                self.assertEqual(samples['storage.block_devices.name']['value'], 'naa.fixture')
+                self.assertEqual(sum('esxcli storage filesystem list' in command for command in actor.commands), 1)
+                self.assertFalse(any('df -P' in command for command in actor.commands))
+                parse = runpy.run_path(str(directory/'details.py'))['esxi_filesystems']
+                self.assertEqual(parse(header+separator), [])
+                with self.assertRaises(ValueError):
+                    parse(output+'/vmfs/volumes/bad bad true VMFS-6 100 101\n')
+
+    def test_esxi_native_hardware_and_storage_fallback_preserve_source_scope(self):
+        from opsfeast.inventory import jobs, esxi_hardware as hw, esxi_storage as st
+        from result_diagnostics import coverage_gaps
+
+        uuid = '01234567-89abcdef-0123-456789abcdef'
+        mount = '/vmfs/volumes/' + uuid
+        output = {
+            'uname -s': 'VMkernel',
+            hw.PLATFORM: ('Platform Information\n   UUID: ' + uuid +
+                          '\n   Vendor Name: VMware, Inc.\n   Product Name: VMware Virtual Platform\n'
+                          '   Serial Number: Default String'),
+            hw.CPU: 'CPU: 0\n   Brand: Model A\nCPU: 1\n   Brand: Model A',
+            hw.MEMORY: '   Physical Memory: 17179869184 Bytes',
+            st.DEVICES: 'naa.fixture\n   Device Type: Direct-Access\n   Model: Example SSD',
+            st.CAPACITIES: ('Device  Physical Blocksize  Logical Blocksize  Logical Block Count  Size  Format Type\n'
+                            '------  ------------------  -----------------  -------------------  ----  -----------\n'
+                            'naa.fixture  4096  512  10  0 MiB  512e\n'
+                            'eui.fixture  0  0  0  0 MiB  Unknown'),
+            st.EXTENTS: ('Volume Name  VMFS UUID  Extent Number  Device Name  Partition\n'
+                         '-----------  ---------  -------------  -----------  ---------\n'
+                         f'Volume with spaces  {uuid}  0  naa.fixture  3'),
+            st.FILESYSTEMS_RETRY: ('Mount Point  Volume Name  UUID  Mounted  Type  Size  Free\n'
+                                   '-----------  -----------  ----  -------  ----  ----  ----\n'
+                                   f'{mount}  Store  {uuid}  true  VMFS-6  100  35'),
+            st.FILESYSTEMS: 'Cannot open volume: fixture',
+        }
+
+        class EsxiActor(Actor):
+            def exec_command(self, argv, **kwargs):
+                script = argv[-1]
+                self.commands.append(script)
+                command = next(c for c in sorted(output, key=len, reverse=True) if c in script)
+                code = int(command == st.FILESYSTEMS)
+                return SimpleNamespace(stdout=framed(script, f'{output[command]}\n__OPSFEAST_EXIT_{code}\n'),
+                                       stderr='', exitcode=0)
+
+        properties = ['hardware.vendor', 'hardware.model', 'hardware.uuid', 'hardware.serial',
+                      'hardware.cpu_model', 'hardware.memory_total_bytes', 'system.virtualization',
+                      'storage.filesystems.total_bytes', 'storage.block_devices.name',
+                      'storage.block_devices.type', 'storage.block_devices.model', 'storage.block_devices.size',
+                      'storage.block_devices.fstype', 'storage.block_devices.mountpoint']
+        result = jobs.collect(EsxiActor(), 'synthetic', ['hardware-baseline', 'storage-capacity', 'storage-layout'],
+                              properties)
+        samples = {s['property']: s for g in result['groups'] for s in g['samples']
+                   if s['keys'].get('name') != 'eui.fixture'}
+        probes = {p['id']: p for p in result['probes']}
+        self.assertEqual(samples['hardware.uuid']['value'], '01234567-89ab-cdef-0123-456789abcdef')
+        self.assertIsNone(samples['hardware.serial']['value'])
+        self.assertEqual(samples['system.virtualization']['value'], 'vmware')
+        self.assertEqual(samples['hardware.cpu_model']['value'], 'Model A')
+        self.assertEqual(samples['hardware.memory_total_bytes']['value'], 17179869184)
+        self.assertEqual(samples['storage.block_devices.size']['value'], 5120)
+        unknown = next(s for g in result['groups'] for s in g['samples'] if s['keys'].get('name') == 'eui.fixture')
+        self.assertEqual((unknown['value'], unknown['status'], unknown['reason_code']),
+                         (None, 'unavailable', 'value_not_reported'))
+        self.assertEqual(samples['storage.block_devices.type']['value'], 'Direct-Access')
+        self.assertEqual(samples['storage.block_devices.mountpoint']['keys'], {'name': 'naa.fixture:3'})
+        self.assertEqual(samples['storage.block_devices.fstype']['value'], 'VMFS-6')
+        filesystem = samples['storage.filesystems.total_bytes']
+        self.assertEqual(filesystem['value'], 100)
+        self.assertEqual(probes[filesystem['source_id']]['command'], st.FILESYSTEMS_RETRY)
+        self.assertTrue(any(probes[gap['source_id']]['command'] == st.FILESYSTEMS and gap['has_source_command']
+                            for gap in coverage_gaps(result) if gap['reason_code'] == 'command_failed'))
 
     def acquire(self,actor,**kwargs):
         from routine_transport_fixture import connection,root
@@ -135,6 +463,35 @@ class InventoryJobTests(unittest.TestCase):
         state=self.acquire(Actor(),properties=['network.interfaces.state'])
         self.assertEqual(state['groups'][0]['samples'][0]['value'],'up')
         self.assertEqual(len(state['groups'][0]['samples']),1)
+
+    def test_interface_prefix_applies_only_to_address_rows(self):
+        class AddressActor(Actor):
+            def __init__(self, addresses):
+                super().__init__()
+                self.addresses = addresses
+
+            def exec_command(self, argv, **kwargs):
+                script = argv[-1]
+                if 'ip -j address' not in script:
+                    return super().exec_command(argv, **kwargs)
+                rows = [{'ifname':'tap0', 'link_type':'ether', 'addr_info':[]},
+                        {'ifname':'bridge0', 'link_type':'ether', 'addr_info':self.addresses}]
+                return SimpleNamespace(stdout=framed(script, json.dumps(rows)+'\n__OPSFEAST_EXIT_0\n'),
+                                       stderr='', exitcode=0)
+
+        from opsfeast.inventory.jobs import collect
+        legacy = runpy.run_path(str(ROOT/'recipes/system/inventory/overview/jobs.py'))['collect']
+        address = {'family':'inet', 'local':'192.0.2.1'}
+        for collector in (collect, legacy):
+            for addresses, values, complete in (([], [], True),
+                    ([dict(address, prefixlen=24)], [24], True), ([address], [None], False)):
+                with self.subTest(collector=collector, addresses=addresses):
+                    report = collector(AddressActor(addresses), 'node', ['network-configuration'],
+                                       ['network.interfaces.prefix_length'])
+                    group = report['groups'][0]
+                    self.assertEqual([s['value'] for s in group['samples']], values)
+                    self.assertTrue(all(s['keys']['name']=='bridge0' for s in group['samples']))
+                    self.assertEqual(group['coverage'][0]['complete'], complete)
 
     def test_kernel_os_name_not_distribution_name(self):
         result=self.acquire(Actor(),properties=['system.kernel_name','system.system_name'])
@@ -226,8 +583,9 @@ class InventoryJobTests(unittest.TestCase):
                 self.assertEqual(result.exception.code,0)
 
     def test_public_catalog_matches_executable_definition(self):
+        from opsfeast.inventory.properties import catalog
         generated=runpy.run_path(str(service.BUNDLE/'properties.py'))['catalog']()
-        self.assertEqual(generated,service.catalog())
+        self.assertEqual(catalog(),service.catalog())
         self.assertEqual(len(generated['jobs']),11)
         self.assertEqual(json.loads((service.BUNDLE/'job-retention.schema.json').read_text())['property_catalog'],generated)
 

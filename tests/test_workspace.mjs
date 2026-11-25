@@ -126,6 +126,14 @@ test('empty diagnosis describes the execution status without implying missing co
   assert.doesNotMatch(partial,/沒有執行或保存問題/);
 });
 
+test('storage diagnosis keeps device IDs with the reason',()=>{
+  const html=renderDiagnosis({host_id:'fixture',status:'success',coverage_gap_count:0,issue_count:0,coverage_gaps:[{
+    job:'storage-layout',properties:['storage.block_devices.size'],devices:['eui.fixture'],
+    reason_code:'esxi_processor_capacity_not_applicable',
+  }]},options);
+  assert.match(html,/<td>storage\.block_devices\.size<\/td><td>[^<]+<br>裝置 <code>eui\.fixture<\/code><\/td>/);
+});
+
 test('saved result shows collected fields and escapes the collected values',()=>{
   const data={host_id:'fixture',status:'success',coverage_gap_count:0,issue_count:0,
     collected_samples:{total:51,next_offset:50,items:[
@@ -154,7 +162,17 @@ test('activity shows picker names and preserves escaped recipe paths as secondar
   assert.match(html,/套餐 &lt;one&gt; · Recipe title/);
   assert.match(html,/<code>:check\/&lt;path&gt;<\/code>/);
   assert.doesNotMatch(html,/<one>|<path>/);
-  assert.match(html,/entry=saved/);
+  assert.match(html,/<td><a class="record-time" href="\/logs\?entry=saved&amp;profile=/);
+});
+
+test('activity timestamps open the corresponding staged and Console histories',()=>{
+ const items=[
+  {id:'recipe',source:'recipe',status:'partial',river_url:'/console/staged/history'},
+  {id:'terminal',source:'console',status:'completed',url:'/console/terminal/history',details:{}},
+ ].map(item=>({...item,time:'2026-11-01T00:00:00Z',title:'Saved'}));
+ const html=renderData('/logs',{status:'success',items},options);
+ assert.match(html,/<td><a class="record-time" href="\/console\/staged\/history\?profile=fixture%26profile">2026/);
+ assert.match(html,/<td><a class="record-time" href="\/console\/terminal\/history\?profile=fixture%26profile">2026/);
 });
 
 test('activity partial summary explains stages and keeps JSON behind advanced disclosure',()=>{
@@ -201,4 +219,5 @@ test('activity pagination fetches 25 rows and preserves search across pages',asy
  const html=root.querySelector('#workspace-content').innerHTML;
  assert.match(html,/第 2 頁 · 共 80 筆/);assert.match(html,/上一頁/);assert.match(html,/下一頁/);
  assert.match(html,/offset=50/);assert.match(html,/q=package/);assert.doesNotMatch(html,/id="workspace-more"/);
+ assert.doesNotMatch(html,/管理 Profiles|Profile[:：]/);
 });

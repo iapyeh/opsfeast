@@ -70,12 +70,14 @@ def validate(run):
     try:
         fields = {'contract_version','run_id','namespace','anchor_host','recipe_reference','started_at',
                   'completed_at','status','trigger','targets'}
-        if not isinstance(run, dict) or not fields.issubset(run) or set(run)-fields-{'selection','execution'} or run['contract_version'] != VERSION:
+        if not isinstance(run, dict) or not fields.issubset(run) or set(run)-fields-{'selection','execution','web_run_id'} or run['contract_version'] != VERSION:
             raise ConfigError('invalid observation run contract')
         validate_selection(run.get('selection'))
         if 'execution' in run:
             validate_execution(run['execution'],run)
         uuid_text(run['run_id'])
+        if 'web_run_id' in run:
+            uuid_text(run['web_run_id'])
         if timestamp(run['started_at']) != run['started_at'] or run['status'] not in ('running','success','partial','failed'):
             raise ConfigError('invalid observation run time/status')
         if (run['status']=='running') != (run['completed_at'] is None):
@@ -177,7 +179,7 @@ def show(root, run_id):
     return run
 
 
-def start(root, targets, reference, *, trigger='manual', selection=None):
+def start(root, targets, reference, *, trigger='manual', selection=None, web_run_id=None):
     validate_selection(selection)
     if not isinstance(targets,list) or not targets:
         raise ConfigError('observation run needs targets')
@@ -187,6 +189,8 @@ def start(root, targets, reference, *, trigger='manual', selection=None):
     run={'contract_version':VERSION,'run_id':str(uuid4()),'namespace':config['namespace'],
          'anchor_host':targets[0]['host_id'],'recipe_reference':reference,'started_at':now(),
          'completed_at':None,'status':'running','trigger':trigger,'targets':[], 'selection':copy.deepcopy(selection)}
+    if web_run_id is not None:
+        run['web_run_id'] = web_run_id
     for target in targets:
         run['targets'].append({'host_id':target['host_id'],'icon':target.get('icon',''),
             'jobs':copy.deepcopy(target.get('jobs',[])), 'requested_jobs':copy.deepcopy(target.get('jobs',[])),
@@ -215,7 +219,7 @@ def attention_context(root, record, *, records=None):
 
 
 def record_result(root, run_id, host, result):
-    from retention_store import show as retained
+    from retention_store import query
     from inventory_attention import evaluate
     with locked(root):
         run=show(root,run_id)
@@ -231,24 +235,39 @@ def record_result(root, run_id, host, result):
         receipt=result.get('retention',{})
         target['retention_status']=receipt.get('status','not_stored')
         target['record_id']=receipt.get('record_id')
+        children = result.get('children') or []
+        needs_retention = target['record_id'] or any(c.get('retention', {}).get('record_id') for c in children)
+        retained_records = query(root, hosts=[host])['records'] if needs_retention else []
+        by_id = {}
+        for observation in retained_records:
+            by_id.setdefault(observation['record_id'], observation)
+
+        def retained(record_id):
+            if record_id not in by_id:
+                raise ConfigError('retention record not found')
+            return by_id[record_id]
+
         if 'attention_policy' in result:
             target['attention'] = evaluate({'data':{}},result['attention_policy'])
-        if result.get('children'):
-            target['children']=[{'recipe_reference':c['recipe']['reference'],'record_id':c.get('retention',{}).get('record_id'),'status':c['status'],'retention_status':c.get('retention',{}).get('status','not_stored')} for c in result['children']]
+        if children:
+            target['children']=[{'recipe_reference':c['recipe']['reference'],'record_id':c.get('retention',{}).get('record_id'),'status':c['status'],'retention_status':c.get('retention',{}).get('status','not_stored')} for c in children]
             target['jobs']=[{'id':g['id'],'title':g['title'],'status':g['status']} for g in result.get('groups',[])]
+            observations = []
             for child in target['children']:
                 if child['record_id']:
-                    observation=retained(root,child['record_id']);context,_=attention_context(root,observation)
+                    observation=retained(child['record_id'])
+                    observations.append(observation)
                     policy=observation['data'].get('attention_policy')
-                    if policy:child['attention']=evaluate(context,policy)
-            observations=[retained(root,c['record_id']) for c in target['children'] if c['record_id']]
+                    if policy:
+                        context,_=attention_context(root,observation,records=retained_records)
+                        child['attention']=evaluate(context,policy)
             if observations:
-                observation=max(observations,key=lambda r:r['observed_at']);context,baselines=attention_context(root,observation)
+                observation=max(observations,key=lambda r:r['observed_at']);context,baselines=attention_context(root,observation,records=retained_records)
                 target['baseline_record_ids']=baselines
                 target['attention']=evaluate(context,result['attention_policy']) if 'attention_policy' in result else None
         if target['record_id']:
-            observation=retained(root,target['record_id'])
-            context, baselines=attention_context(root,observation)
+            observation=retained(target['record_id'])
+            context, baselines=attention_context(root,observation,records=retained_records)
             target['baseline_record_ids']=baselines
             target['recipe_reference']=observation['recipe_reference']
             if (observation.get('retention_definition') or {}).get('contract') in ('inventory-job-observations','inventory-observations','inventory-routine-observations'):

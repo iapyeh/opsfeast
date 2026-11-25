@@ -34,7 +34,9 @@ class InventorySelectionTests(unittest.TestCase):
             fans = fan_pair['inventory_selection']
             both = self.service.preview(self.choice({'jobs':['hardware-sensors']}))['pairs'][0]['inventory_selection']
         self.assertEqual(len(item['inventory_catalog']['jobs']),11)
-        self.assertEqual(len(item['inventory_catalog']['properties']),72)
+        self.assertEqual(len(item['inventory_catalog']['properties']),75)
+        for window in (1, 5, 15):
+            self.assertIn(f'metrics.esxi.cpu_load_ratio_{window}m', default['properties'])
         self.assertFalse(item['inventory_catalog']['jobs']['hardware-sensors']['enabled'])
         self.assertEqual(len(default['jobs']),10)
         self.assertNotIn('hardware-sensors',default['jobs'])

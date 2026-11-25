@@ -1,20 +1,19 @@
 # Resource utilization
 
-Recipe `system/inventory/resource-metrics` **0.1.0**, Python-routines **0.1.0**. This is an independently
+Recipe `system/inventory/resource-metrics` **0.1.4**, Python-routines **0.1.0**. This is an independently
 runnable collection recipe and a member of the [Overview meal](../overview/README.md).
 It calls the shared reviewed `opsfeast.inventory.service` collector; it never
 owns a connection, escalates privilege itself or dispatches consumers in its body.
 
 ## Scope and execution
 
-- Existing collection job: `resource-metrics`; 14 declared properties.
+- Existing collection job: `resource-metrics`; 17 declared properties.
 - Target queries are bounded, read-only and selected by platform. Missing tools,
   unsupported sources and denied access remain explicit gaps, never successful zeros.
 - Root routines: none. Actual identity is verified by the runner.
   A root-only routine never runs under a login actor when root acquisition fails.
-- Synthetic control/data tests exist; native SSH/sudo/platform execution for this
-  split recipe has not been established. Platform declarations describe code coverage,
-  not a complete inventory or verified target prerequisites.
+- Synthetic tests cover selection, collection and retention. The ESXi commands
+  below were checked separately over native SSH with the login account.
 
 ```sh
 python -B tools/opsfeast.py inspect-recipe system/inventory/resource-metrics --json
@@ -44,11 +43,48 @@ Collection, retention and consumer delivery have independent receipts. A meal li
 these records; it does not create an anonymous duplicate Overview observation.
 Reading retained data or rebuilding consumers never reconnects to hosts.
 
+## ESXi counter coverage
+
+The login routine uses `esxcli network nic list` and one
+`esxcli network nic stats get -n VMNIC` per physical NIC. Octet counters are
+bytes; error and discard counters count packets. Keyed values retain the exact
+per-NIC probe and sample time. The aggregate includes which NIC commands
+contributed and remains partial when a NIC or counter is unavailable.
+
+`esxcli storage core device stats get` supplies device-scoped cumulative SCSI
+statistics. Rows include the source and units for their reported counters.
+Block counts stay in SCSI blocks; no sector size or byte conversion is assumed.
+ESXi CPU utilization uses aggregate physical CPU processor time from the
+second snapshot of `esxtop -b -d 2 -n 2`. The native 1/5/15-minute load ratios
+are stored as numeric `metrics.esxi.cpu_load_ratio_1m`, `metrics.esxi.cpu_load_ratio_5m`
+and `metrics.esxi.cpu_load_ratio_15m` values with unit `ratio`, the source probe's
+observed time, and its command and saved CSV. The ESXi Shell projects those
+columns with awk before transport. A value of 1 represents the host's
+CPU capacity and a ratio can exceed 1. See the [ESXi YANG model](opsfeast-esxi-metrics.yang).
+
+The Linux `metrics.load_*` fields retain unit `tasks` and are N/A on ESXi.
+The native ESXi fields are N/A on other detected operating systems. When a
+selected ESXi ratio cannot be read, only that missing native ratio counts
+as a load collection gap. In the Web plate, expand the task for the
+collected ratios and their source command. Earlier observations retain
+their original fields. The available-memory and PSI
+fields remain uncollected when ESXi only exposes free memory or its own
+memory state. The new CSV parser has synthetic verification.
+See [Broadcom's esxtop metric definitions](https://knowledge.broadcom.com/external/article/382249/using-esxtop-and-interpreting-esxtop-sta.html).
+
+The three ESXCLI queries were checked over SSH on ESXi 6.5.0 and 7.0.3.
+Parser and collection tests cover the recorded shapes and failure behavior.
+See the vendor's [NIC statistics](https://knowledge.broadcom.com/external/article/341594/troubleshooting-and-understanding-physic.html)
+and [storage command reference](https://developer.broadcom.com/xapis/esxcli-command-reference/latest/namespace/esxcli_storage.html).
+
 ## Fields
 
 - `metrics.load_1m`
 - `metrics.load_5m`
 - `metrics.load_15m`
+- `metrics.esxi.cpu_load_ratio_1m`
+- `metrics.esxi.cpu_load_ratio_5m`
+- `metrics.esxi.cpu_load_ratio_15m`
 - `metrics.cpu_utilization_percent`
 - `metrics.memory_available_bytes`
 - `metrics.disk_counters`
@@ -74,4 +110,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-25 22:09:07*

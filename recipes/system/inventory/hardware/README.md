@@ -1,6 +1,6 @@
 # Hardware baseline
 
-Recipe `system/inventory/hardware` **0.1.0**, Python-routines **0.1.0**. This is an independently
+Recipe `system/inventory/hardware` **0.1.4**, Python-routines **0.1.0**. This is an independently
 runnable collection recipe and a member of the [Overview meal](../overview/README.md).
 It calls the shared reviewed `opsfeast.inventory.service` collector; it never
 owns a connection, escalates privilege itself or dispatches consumers in its body.
@@ -60,6 +60,22 @@ See [routine contract and execution](../../../../docs/recipe-routines.md),
 [inventory jobs/schedules](../../../../docs/inventory-jobs.md),
 [retention](../../../../docs/retention.md) and [Web selection](../../../../docs/web-recipe-menu.md).
 
+## ESXi hardware sources
+
+The login routine reads CPU brands from `esxcli hardware cpu list`, physical
+memory bytes from `esxcli hardware memory get`, and host-visible SMBIOS
+manufacturer, product, system serial and UUID from `esxcli hardware platform get`.
+The UUID is formatted in the reported byte order. Firmware placeholders remain
+gaps. A VMware virtual-platform signature identifies nested VMware. A Dell
+PowerEdge identity corroborated by IPMI support and matching system and
+enclosure serials is treated as bare-metal evidence. Its virtualization
+field is N/A with no missing-field count. Routine Retention validates the
+source evidence and preserves N/A coverage with a null value. An inconclusive platform response
+leaves virtualization unconfirmed.
+See the [ESXCLI hardware reference](https://developer.broadcom.com/xapis/esxcli-command-reference/latest/namespace/esxcli_hardware.html)
+and [SMBIOS source notes](https://knowledge.broadcom.com/external/article/384493/hardware-information-in-esxi-host-summar.html).
+The new parsers are covered by synthetic tests.
+
 ## Staged execution
 
 Version 0.1.1 declares one Python `collect` stage under
@@ -69,4 +85,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-25 16:41:27*

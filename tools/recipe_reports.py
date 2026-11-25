@@ -94,7 +94,7 @@ def validate_artifacts(directory, declarations, *, max_bytes=None):
     return output
 
 
-def run_report(root, item, inputs, values=None, assignments=(), timeout=30):
+def run_report(root, item, inputs, values=None, assignments=(), timeout=30, *, web_run_id=None):
     from opsfeast.recipe_install import execution_snapshot, fingerprint
     from opsfeast.staged_execution import PythonStage, stages
     from opsfeast import read_yaml
@@ -102,7 +102,7 @@ def run_report(root, item, inputs, values=None, assignments=(), timeout=30):
     with execution_snapshot(root, Path(item['directory'])) as directory:
         if read_yaml(directory/'recipe.yaml')!=item['descriptor']:
             raise ConfigError('report recipe changed after selection')
-        stage = PythonStage.start(root, item, [], trigger='report') if stages(item['descriptor']) else None
+        stage = PythonStage.start(root, item, [], trigger='report', web_run_id=web_run_id) if stages(item['descriptor']) else None
         with stage if stage else nullcontext():
             if stage:
                 if fingerprint(directory) != stage.state['fingerprint']:

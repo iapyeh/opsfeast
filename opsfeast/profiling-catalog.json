@@ -537,6 +537,9 @@
           "metrics.load_1m",
           "metrics.load_5m",
           "metrics.load_15m",
+          "metrics.esxi.cpu_load_ratio_1m",
+          "metrics.esxi.cpu_load_ratio_5m",
+          "metrics.esxi.cpu_load_ratio_15m",
           "metrics.cpu_utilization_percent",
           "metrics.memory_available_bytes",
           "metrics.memory_pressure"

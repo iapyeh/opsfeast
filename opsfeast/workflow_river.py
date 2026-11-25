@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 import shlex
+import sqlite3
+import sys
 import time
 from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
 from uuid import uuid4
@@ -20,13 +22,16 @@ def uid():
 
 
 class WorkflowRiver:
-    def __init__(self, records, *, profile, host_id, title, reference, run_id, origin, session_id=None):
+    def __init__(self, records, *, profile, host_id, title, reference, run_id, origin, session_id=None, plate_trace=False):
         self.records = records
         self.session_id = session_id or uid()
         self.target_id = profile + ' / ' + host_id
         self.reader_url = origin.rstrip('/') + '/console/' + self.session_id
         self.history_url = self.reader_url + '/history'
         self.phase = None
+        self.reference = reference
+        self.plate_trace = plate_trace
+        self.command_recording_incomplete = False
         if session_id is None:
             self.records.create({'session_id': self.session_id, 'title': title,
                 'host_id': self.target_id, 'work_id': None,
@@ -34,25 +39,44 @@ class WorkflowRiver:
         self.text('status', 'Recipe execution', json.dumps({'reference': reference,
             'source_observation_id': run_id, 'host': host_id, 'profile': profile}, ensure_ascii=False))
 
-    def start(self, kind, title, text=''):
+    def _write(self, operation, *args, **kwargs):
+        try:
+            return operation(*args, **kwargs)
+        except (OSError, ValueError, sqlite3.Error):
+            if not self.plate_trace:
+                raise
+            if not self.command_recording_incomplete:
+                self.command_recording_incomplete = True
+                print('Command evidence incomplete: the Console could not record all command blocks.',
+                      file=sys.stderr, flush=True)
+            return None
+
+    def start(self, kind, title, text='', *, trace=None):
         block = uid()
-        self.records.add_block(self.session_id, {'event_id': uid(), 'block_id': block,
-            'kind': kind, 'title': title, 'text': text, 'form': None, 'target_id': self.target_id})
-        return block
+        saved = self._write(self.records.add_block, self.session_id, {'event_id': uid(), 'block_id': block,
+            'kind': kind, 'title': title, 'text': text, 'form': None, 'target_id': self.target_id},
+            **({'recipe_trace': trace} if trace else {}))
+        return block if saved is not None else None
 
     def append(self, block, offset, text):
         # Use small character chunks so each UTF-8 append is below 32 KiB.
+        if block is None:
+            return offset
         for index in range(0, len(text), 4096):
             chunk = text[index:index + 4096]
-            self.records.append(self.session_id, block, {'event_id': uid(), 'offset': offset, 'text': chunk})
+            saved = self._write(self.records.append, self.session_id, block,
+                                {'event_id': uid(), 'offset': offset, 'text': chunk})
+            if saved is None:
+                break
             offset += len(chunk.encode('utf-8'))
         return offset
 
     def finish(self, block, status='completed'):
-        self.records.finish(self.session_id, block, {'event_id': uid(), 'status': status})
+        if block is not None:
+            self._write(self.records.finish, self.session_id, block, {'event_id': uid(), 'status': status})
 
-    def text(self, kind, title, text, status='completed'):
-        block = self.start(kind, title)
+    def text(self, kind, title, text, status='completed', *, trace=None):
+        block = self.start(kind, title, trace=trace)
         self.append(block, 0, text)
         self.finish(block, status)
         return block
@@ -66,8 +90,15 @@ class WorkflowRiver:
         """Stream public SSHScript managed-job buffers; never open another Session."""
         if not isinstance(argv, list) or not argv or any(not isinstance(v, str) or not v or '\x00' in v for v in argv):
             raise ConfigError('river requires reviewed nonempty argv')
-        command = self.start('command', 'Remote command', shlex.join(argv))
-        blocks = {name: self.start(name, name) for name in ('stdout', 'stderr')}
+        from .recipe_command_trace import MAX_STREAM_BYTES, bounded, trace_metadata
+        trace = trace_metadata(self.reference) if self.plate_trace else None
+        argv_text = shlex.join(argv)
+        if trace:
+            argv_text, shortened = bounded(argv_text, 16000)
+            if shortened:
+                argv_text += '\n[Command text truncated]'
+        command = self.start('command', 'Remote command', argv_text, trace=trace)
+        blocks = {name: self.start(name, name, trace=trace) for name in ('stdout', 'stderr')}
         previous = dict.fromkeys(blocks, '')
         offsets = dict.fromkeys(blocks, 0)
         gaps = dict.fromkeys(blocks, False)
@@ -87,6 +118,9 @@ class WorkflowRiver:
                         self.text('error', 'Output coverage gap', name + ' capture tail rotated; output is incomplete.', 'failed')
                     gaps[name] = True
                     delta = value
+                if trace and delta:
+                    delta, shortened = bounded(delta, MAX_STREAM_BYTES - offsets[name])
+                    gaps[name] |= shortened
                 if delta:
                     offsets[name] = self.append(blocks[name], offsets[name], delta)
                 previous[name] = value
@@ -99,8 +133,9 @@ class WorkflowRiver:
             drain()
             result = job.wait()
             outcome = 'completed' if result.exitcode == 0 else 'failed'
-            self.text('status', 'Command result', json.dumps({'exitcode': result.exitcode,
-                'stop_reason': result.stop_reason, 'termination_status': result.termination_status}, ensure_ascii=False))
+            if not trace:
+                self.text('status', 'Command result', json.dumps({'exitcode': result.exitcode,
+                    'stop_reason': result.stop_reason, 'termination_status': result.termination_status}, ensure_ascii=False))
             return result
         except BaseException as error:
             failure = error
@@ -118,9 +153,27 @@ class WorkflowRiver:
             except BaseException as cleanup_error:
                 cleanup_errors.append(cleanup_error)
             finishes = [(command, outcome)]
+            stream_states = {}
             for name, block in blocks.items():
                 truncated = bool(getattr(result, name + '_truncated', False))
+                stream_states[name] = ('truncated' if gaps[name] or truncated else
+                                       'captured' if result is not None else 'missing')
+                if result is None and offsets[name]:
+                    stream_states[name] = 'truncated'
                 finishes.append((block, 'failed' if gaps[name] or truncated or result is None else 'completed'))
+            if trace:
+                exitcode = getattr(result, 'exitcode', None)
+                stop_reason = getattr(result, 'stop_reason', None)
+                timed_out = (stop_reason == 'timeout' or isinstance(failure, TimeoutError)
+                             or type(failure).__name__ == 'CommandTimeoutError')
+                try:
+                    self.text('status', 'Command result', json.dumps({
+                        'state': 'timeout' if timed_out else outcome, 'exitcode': exitcode,
+                        'stop_reason': stop_reason, 'termination_status': getattr(result, 'termination_status', None),
+                        **stream_states,
+                    }), outcome, trace=trace)
+                except Exception as recording_error:
+                    cleanup_errors.append(recording_error)
             for block, state in finishes:
                 try:
                     self.finish(block, state)

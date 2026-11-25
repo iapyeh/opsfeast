@@ -1,4 +1,4 @@
-import {domains,renderLayout,renderPlate,renderCategoryEditor,renderScopeEditor,copy as c} from './locales/recipe-menu-zh-TW.mjs';
+import {domains,renderLayout,renderPlate,renderCategoryEditor,renderScopeEditor,renderActiveRunLink,copy as c} from './locales/recipe-menu-zh-TW.mjs';
 
 const pathDomains={hardware:'hardware',storage:'storage',software:'software',network:'network',account:'identity',access:'identity',logging:'observability',time:'workloads',process:'workloads',service:'workloads',services:'workloads',database:'workloads',observability:'observability',analysis:'analysis'};
 export function recipeDomains(item) {
@@ -50,6 +50,11 @@ export function readScopeEditors(root,allowed=null) {
 }
 export function mountMenuLayout(root,{data,profiles,profile,initialRecipe,initialMeal,e,onProfile,api,onExecute,storage=typeof sessionStorage==='undefined'?null:sessionStorage}) {
  let selectedRecipes=new Set(),selectedHosts=new Set(),selectedMeals=new Set(),scopes={};
+ let activeRun;
+ const updateActiveRunLink=()=>{
+  const slot=root.querySelector('#menu-active-run');
+  if(slot)slot.innerHTML=renderActiveRunLink(profile,activeRun,e);
+ };
  const key='opsfeast-menu-draft-v2:'+ (data.preferences?.scope_id||profile||'bundle');
  try {
   const draft=JSON.parse(storage?.getItem(key)||'null');
@@ -66,6 +71,7 @@ export function mountMenuLayout(root,{data,profiles,profile,initialRecipe,initia
  const mutation=(action,changes)=>api('/api/v1/recipe-menu/preferences',{profile,expected_revision:data.preferences.revision,action,changes});
  const render=()=>{
   root.innerHTML=renderLayout(data,groupRecipes(data),profiles,profile,e);
+  updateActiveRunLink();
   const update=()=>{
    root.querySelectorAll('[data-dish]').forEach(input=>{input.checked=selectedRecipes.has(input.dataset.dish);input.closest('.menu-recipe').classList.toggle('is-selected',input.checked);});
    root.querySelectorAll('[data-host]').forEach(input=>{input.checked=selectedHosts.has(input.dataset.host);});
@@ -103,4 +109,5 @@ export function mountMenuLayout(root,{data,profiles,profile,initialRecipe,initia
   update();
  };
  render();
+ return run=>{activeRun=run;updateActiveRunLink();};
 }

@@ -8,7 +8,7 @@
   },
   "license": "MIT",
   "id": "inventory-resource-metrics",
-  "version": "0.1.1",
+  "version": "0.1.4",
   "execution": {
     "version": "0.1.0",
     "stages": [{"id": "collect", "executor": "python"}]
@@ -41,6 +41,9 @@
           "metrics.load_1m",
           "metrics.load_5m",
           "metrics.load_15m",
+          "metrics.esxi.cpu_load_ratio_1m",
+          "metrics.esxi.cpu_load_ratio_5m",
+          "metrics.esxi.cpu_load_ratio_15m",
           "metrics.cpu_utilization_percent",
           "metrics.memory_available_bytes",
           "metrics.disk_counters",
@@ -104,6 +107,9 @@
       "metrics.load_1m",
       "metrics.load_5m",
       "metrics.load_15m",
+      "metrics.esxi.cpu_load_ratio_1m",
+      "metrics.esxi.cpu_load_ratio_5m",
+      "metrics.esxi.cpu_load_ratio_15m",
       "metrics.cpu_utilization_percent",
       "metrics.memory_available_bytes",
       "metrics.disk_counters",

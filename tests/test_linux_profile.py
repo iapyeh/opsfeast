@@ -1,8 +1,11 @@
 """Synthetic files/procfs and recipe -> portable retention -> shared profile tests."""
 import copy
+from contextlib import contextmanager
 import io
 import json
 from pathlib import Path
+import random
+import string
 import tempfile
 import time
 from types import SimpleNamespace
@@ -41,6 +44,13 @@ def process(root, pid, start=123):
         + '\nUid:\t1000 1001 1001 1001\nGid:\t10 11 11 11\nThreads:\t2\nVmRSS:\t4 kB\nVmSize:\t20 kB\n')
     exe = path / 'exe'
     if not exe.is_symlink(): exe.symlink_to('/usr/bin/worker (deleted)')
+
+
+@contextmanager
+def framed_job(output, result):
+    # Split inside frames and preserve PTY line endings.
+    chunks = (output[i:i + 4096] for i in range(0, len(output), 4096))
+    yield SimpleNamespace(iter_stdout=lambda: chunks, wait=lambda: result)
 
 
 class LinuxProfileTests(unittest.TestCase):
@@ -136,12 +146,36 @@ class LinuxProfileTests(unittest.TestCase):
         data = self.snapshot('processes')['datasets']['processes']
         self.assertIsNone(data['boot_id']); self.assertIn('boot_id_unavailable', data['reason_codes'])
 
-    def test_output_limit_does_not_become_empty_success(self):
-        for index in range(18, 25): process(self.root, index)
-        with patch.object(probe, 'MAX_OUTPUT', 2000): data = self.snapshot('processes')
-        section = data['datasets']['processes']
-        self.assertLess(len(section['items']), section['attempted_count'])
-        self.assertFalse(section['complete']); self.assertIn('output_size_limit', section['reason_codes'])
+    def test_process_batches_preserve_all_rows_past_the_capture_tail_limit(self):
+        for pid in range(18, 750):
+            process(self.root, pid)
+        data = self.snapshot('processes')
+        rng = random.Random(0)
+        for row in data['datasets']['processes']['items']:
+            row['executable'] = '/usr/bin/' + ''.join(rng.choices(string.ascii_letters, k=2500))
+        frames = list(probe.process_frames(data))
+        output = '\r\n'.join(frames) + '\r\n'
+        self.assertGreater(len(output), 1024 * 1024)
+        self.assertTrue(all(len(frame) <= probe.MAX_PROCESS_FRAME * 2 for frame in frames))
+        result = Result(output[-1024 * 1024:], '', 0, stdout_truncated=True)
+        recipe = SimpleNamespace(vars={}, timeout=10, session=SimpleNamespace(
+            start=Mock(return_value=framed_job(output, result))))
+        collected = service.collect(recipe, 'processes')
+        self.assertEqual(collected['status'], 'success')
+        self.assertEqual(collected['data']['datasets'], data['datasets'])
+        self.assertEqual(recipe.session.start.call_args.kwargs['timeout'], 10)
+
+        for broken in (frames[:-1], frames[:1] + frames[2:], frames + frames[-1:],
+                       frames[:1] + ['corrupt!'] + frames[2:]):
+            with self.subTest(frame_count=len(broken)):
+                recipe.session.start.return_value = framed_job('\n'.join(broken) + '\n', result)
+                collected = service.collect(recipe, 'processes')
+                self.assertEqual(collected['reason_code'], 'linux_profile_invalid_payload')
+                self.assertNotIn('datasets', collected['data'])
+        recipe.session.start.return_value = framed_job(output, Result('', '', 127))
+        self.assertEqual(service.collect(recipe, 'processes')['status'], 'failed')
+        recipe.session.start.return_value = framed_job('{"platform":"freebsd14"}\n', Result('', '', 0))
+        self.assertEqual(service.collect(recipe, 'processes')['status'], 'unsupported')
 
     def test_service_deadline_contract_privacy_and_failures(self):
         result, recipe = self.acquire('accounts')
@@ -182,7 +216,18 @@ class LinuxProfileDeliveryTests(unittest.TestCase):
         import retention_store
         directory = tempfile.TemporaryDirectory(); self.addCleanup(directory.cleanup)
         target = Path(directory.name); files(target)
+        for pid in range(18, 550):
+            process(target, pid)
+
         class ProfileActor(Actor):
+            def start(actor, argv, **options):
+                if argv[:4] == ['python3', '-B', '-', 'processes']:
+                    assert options['input'] == Path(probe.__file__).read_text()
+                    data = probe.snapshot('processes', int(argv[4]), 5, root=target)
+                    output = '\n'.join(probe.process_frames(data)) + '\n'
+                    return framed_job(output, Result(output, '', 0))
+                return super().start(argv, **options)
+
             def exec_command(actor, argv, **options):
                 if argv[:3] == ['python3', '-B', '-']:
                     assert options['input'] == Path(probe.__file__).read_text()
@@ -196,6 +241,10 @@ class LinuxProfileDeliveryTests(unittest.TestCase):
             self.assertEqual(report['status'], 'success', report)
             self.assertEqual(report['retention']['status'], 'stored', report)
             self.assertTrue(path.is_file()); self.assertNotIn(SECRET, path.read_text())
+            if kind == 'processes':
+                dataset = json.loads(path.read_text())['data']['datasets']['processes']
+                self.assertEqual(len(dataset['items']), 533)
+                self.assertGreater(len(json.dumps(dataset)), probe.MAX_PROCESS_FRAME)
         profile = Instance.open().profile(root=self.root)
         data = inspect_host(profile, 'node')
         users = next(p for p in data['items'] if p['property_id'] == 'identity.local_users')

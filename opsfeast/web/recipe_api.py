@@ -2,6 +2,7 @@
 from fastapi import HTTPException, Request, Query
 from fastapi.responses import JSONResponse, Response
 
+from opsfeast import ConfigError
 from opsfeast.core import Instance
 from opsfeast.recipe_runs import RecipeRuns, RecipeRunError
 
@@ -41,10 +42,11 @@ def install(app, *, product, root, require_admin, json_body):
     @asynccontextmanager
     async def lifecycle(application):
         async with previous(application) as state:
+            from starlette.concurrency import run_in_threadpool
+            await run_in_threadpool(runs.resume_publication)
             try:
                 yield state
             finally:
-                from starlette.concurrency import run_in_threadpool
                 await run_in_threadpool(runs.close)
     app.router.lifespan_context = lifecycle
 
@@ -153,7 +155,6 @@ def install(app, *, product, root, require_admin, json_body):
         from starlette.concurrency import run_in_threadpool
         if 'threads' in body:
             from opsfeast.execution_settings import validate_threads
-            from opsfeast import ConfigError
             try:validate_threads(body['threads'])
             except ConfigError:raise RecipeRunError('invalid_recipe_threads') from None
         return await run_in_threadpool(runs.start, body['preview_id'], body['confirmed'], threads=body.get('threads'))
@@ -167,8 +168,45 @@ def install(app, *, product, root, require_admin, json_body):
     @app.get('/api/v1/recipe-runs/{identifier}')
     def show(identifier: str, request: Request, profile: str):
         require_admin(request)
-        Instance.open(product).profile(profile)
-        return runs.show(identifier, profile)
+        from opsfeast.recipe_activity import attach_plate_gap_status
+        selected = Instance.open(product).profile(profile)
+        return attach_plate_gap_status(selected.root, runs.show(identifier, profile))
+
+    @app.get('/api/v1/recipe-runs/{identifier}/commands')
+    def command_evidence(identifier: str, request: Request, profile: str,
+                         host: str | None = None, reference: str | None = None,
+                         offset: int = Query(0, ge=0), limit: int = Query(60, ge=1, le=100)):
+        require_admin(request)
+        from opsfeast.recipe_command_view import command_view
+        selected = Instance.open(product).profile(profile)
+        record = runs.show(identifier, profile)
+        return command_view(selected, record, app.state.console_records, host=host,
+                            reference=reference, offset=offset, limit=limit)
+
+    @app.get('/api/v1/recipe-runs/{identifier}/source-command')
+    def saved_source_command(identifier: str, request: Request, profile: str,
+                             host: str, result_id: str, source_id: str):
+        require_admin(request)
+        from opsfeast.recipe_command_view import source_command
+        selected = Instance.open(product).profile(profile)
+        record = runs.show(identifier, profile)
+        try:
+            command = source_command(selected, record, host, result_id, source_id)
+        except (ConfigError, FileNotFoundError):
+            command = None
+        if command is None:
+            raise HTTPException(404, 'recipe_source_command_unavailable')
+        return command
+
+    @app.get('/api/v1/recipe-runs/{identifier}/tasks/{index}/saved-result')
+    def show_saved_task_result(identifier: str, index: int, request: Request, profile: str):
+        require_admin(request)
+        from opsfeast.recipe_activity import interrupted_task_result
+        selected = Instance.open(product).profile(profile)
+        record = runs.show(identifier, profile)
+        if not 0 <= index < len(record['tasks']):
+            raise HTTPException(404, 'recipe_task_not_found')
+        return {'saved_result': interrupted_task_result(selected, record, index)}
 
     @app.post('/api/v1/recipe-runs/{identifier}/stop')
     async def stop(identifier: str, request: Request):

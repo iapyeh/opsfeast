@@ -46,8 +46,14 @@ Reading retained data or rebuilding consumers never reconnects to hosts.
 
 ## Fields
 
-- `system.uptime_seconds`
-- `system.boot_time`
+- `system.uptime_seconds` uses `/proc/uptime` on Linux, `kern.boottime` plus
+  the host's current time on FreeBSD and macOS, and
+  `esxcli system stats uptime get` on ESXi. The ESXCLI result is converted from
+  microseconds to seconds. [ESXCLI system command reference](https://developer.broadcom.com/xapis/esxcli-command-reference/latest/namespace/esxcli_system.html)
+- `system.boot_time` estimates boot time by subtracting uptime from the
+  controller's probe observation timestamp. Both fields cite the same uptime
+  probe when collected together. Missing or invalid uptime leaves the estimate
+  unavailable.
 
 See [routine contract and execution](../../../../docs/recipe-routines.md),
 [inventory jobs/schedules](../../../../docs/inventory-jobs.md),
@@ -62,4 +68,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-25 09:50:38*

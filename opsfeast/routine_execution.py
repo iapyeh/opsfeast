@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import runpy
+import sqlite3
 import threading
 import tempfile
 import time
@@ -148,12 +149,13 @@ def describe(root,host,choices,*,explicit_host=True):
                         'properties':list(m.properties),'routines':[{'id':s.id,'required_permission':s.required_permission,'platforms':list(s.platforms),'properties':[p for p in s.properties if p in m.properties],'depends_on':list(s.depends_on)} for s in m.routines if set(s.properties).intersection(m.properties) or not json.loads(m.descriptor).get('inventory')]} for m in members]}
 
 
-def run_host(root,host,choices,*,timeout=30,default_budget=90,session_class=None,runtime=None,save=True,trigger='manual',note='',stop=None,observation_run_id=None,explicit_host=True):
-    from recipe_runner import save_report,save_receipt,finalize_content
+def run_host(root,host,choices,*,timeout=30,default_budget=90,session_class=None,runtime=None,save=True,trigger='manual',note='',stop=None,observation_run_id=None,explicit_host=True,stage=None):
+    from recipe_runner import save_report,save_receipt,finalize_content,progress
     from .recipe_install import execution_snapshot,fingerprint
+    from .recipe_command_trace import recipe_reference
     from recipe_contract import validate_result
     from retention_replay import snapshot
-    from retention_store import retain_general,settings
+    from retention_store import archive_batch,retain_general,settings
     from .inventory.service import catalog
     from . import positive_timeout
     timeout,default_budget=positive_timeout(timeout),positive_timeout(default_budget)
@@ -168,6 +170,24 @@ def run_host(root,host,choices,*,timeout=30,default_budget=90,session_class=None
     from retention_store import checked
     output_dir=checked(root,'observations')
     if save and settings(root) is None:raise ConfigError('saved routine execution requires retention namespace')
+    defer_projection = stage is not None and save and len(members) > 1
+    projection = {'status': 'skipped', 'reason_code': 'no_retained_members'}
+    projection_needed = False
+
+    def rebuild_batch():
+        if not projection_needed:
+            return
+        stage('rebuild')
+        try:
+            retention_batch.rebuild()
+            projection.update(status='success')
+            projection.pop('reason_code')
+            progress('Retention projections rebuilt')
+        except (ConfigError, OSError, ValueError, sqlite3.Error) as exc:
+            projection.update(status='failed', reason_code='retention_projection_failed',
+                              error_type=type(exc).__name__)
+            progress('Retention projection rebuild failed')
+
     def persist(member):
         if save:
             output_dir.mkdir(exist_ok=True);save_report(output_dir/('recipe-run-'+reports[member.reference]['source_observation_id']+'.json'),reports[member.reference])
@@ -185,6 +205,8 @@ def run_host(root,host,choices,*,timeout=30,default_budget=90,session_class=None
                 from inventory_attention import resolve
                 reports[member.reference]['attention_policy']=resolve(json.loads(member.variables).get('attention',{}))
             persist(member)
+        if stage is not None:
+            stage('collect')
         session_class=session_class or runtime_class()
         uncertain=False
         try:
@@ -227,7 +249,8 @@ def run_host(root,host,choices,*,timeout=30,default_budget=90,session_class=None
                                         child.routine=spec;child.selected_properties=tuple(fields);child.deadline=member_deadline;child.inventory_collector=inventory_program;child.platform_observation=(kernel,deepcopy(platform_source)) if permission=='login' else None
                                         child.session.inventory_probe_cache=phase_cache;child.session.inventory_cache_scope=member.variables
                                         child.prerequisites={r['id']:deepcopy(r['result']) for r in receipts[member.reference] if r['id'] in spec.depends_on and r['result'] is not None}
-                                        result=validate_result(programs[member.reference][spec.function](child))
+                                        with recipe_reference(member.reference):
+                                            result=validate_result(programs[member.reference][spec.function](child))
                                     after=identity(actor,min(timeout,max(.01,deadline-time.monotonic())))
                                     if after!=actual:raise RuntimeError('routine identity changed')
                                     receipt.update(status=result['status'],reason_code=result['reason_code'],result=result)
@@ -262,7 +285,12 @@ def run_host(root,host,choices,*,timeout=30,default_budget=90,session_class=None
         except Exception as exc:
             aggregate['execution_errors'].append({'stage':'connection_or_identity','error_type':type(exc).__name__})
         aggregate['cleanup_verified']=aggregate.get('connected',False) and 'cleanup_error' not in aggregate
-        for member in members:
+        batch_views = pins.enter_context(ExitStack())
+        retention_batch = None
+        batch_error = None
+        for member_index, member in enumerate(members, 1):
+            if stage is not None:
+                stage(f'save:{member_index}')
             report=reports[member.reference];meta=json.loads(member.descriptor)
             present={r['id'] for r in receipts[member.reference]}
             for spec in member.routines:
@@ -293,26 +321,50 @@ def run_host(root,host,choices,*,timeout=30,default_budget=90,session_class=None
             persist(member)
             if save:
                 path=output_dir/('recipe-run-'+report['source_observation_id']+'.json');report['result_path']=str(path)
-                try:report['retention']=retain_general(root,report,meta,member.directory,saved_snapshot=report['retention_snapshot'])
+                try:
+                    if defer_projection and retention_batch is None:
+                        if batch_error is not None:
+                            raise batch_error
+                        try:
+                            retention_batch = batch_views.enter_context(archive_batch(root))
+                        except (ConfigError, OSError, ValueError, sqlite3.Error) as exc:
+                            batch_error = exc
+                            raise
+                        batch_views.callback(rebuild_batch)
+                    report['retention']=retain_general(root,report,meta,member.directory,
+                                                       saved_snapshot=report['retention_snapshot'],
+                                                       defer_projection=defer_projection, batch=retention_batch)
+                    projection_needed |= report['retention']['status'] in ('stored', 'already_stored')
                 except Exception as exc:report['retention']={'status':'failed','reason_code':'retention_failed','error_type':type(exc).__name__}
                 from .host_reference import update
                 try:report['reference_ips_update']=update(root,report)
                 except Exception:report['reference_ips_update']={'status':'failed','reason_code':'reference_ips_update_failed'}
                 save_receipt(path,report)
             else:report['retention']={'status':'skipped','reason_code':'utility_no_store'};report['result_path']=None;report['reference_ips_update']={'status':'skipped','reason_code':'utility_no_store'}
-            aggregate['children'].append({k:report[k] for k in ('recipe','status','reason_code','source_observation_id','result_path','retention','connection_evidence','reference_ips_update','routine_evidence','execution_errors','attention_policy') if k in report})
+            child = {k:report[k] for k in ('recipe','status','reason_code','source_observation_id','result_path','retention','connection_evidence','reference_ips_update','routine_evidence','execution_errors','attention_policy') if k in report}
+            if report.get('platform') == 'esxi' and {'system.virtualization', 'storage.block_devices.size'}.intersection(member.properties):
+                from result_diagnostics import coverage_gaps
+                child['collection_gaps'] = coverage_gaps(report)
+            aggregate['children'].append(child)
             if report['data'].get('reference_ips'):aggregate['reference_ips']=deepcopy(report['data']['reference_ips'])
             aggregate['groups'].extend(deepcopy(report['data'].get('groups',[])))
+            if stage is not None:
+                progress(f"saved result {member_index}/{len(members)} · {member.reference} · Retention {report['retention']['status']}")
+        batch_views.close()
         policies={json.dumps(c['attention_policy'],sort_keys=True) for c in aggregate['children'] if 'attention_policy' in c}
         if len(policies)==1:aggregate['attention_policy']=json.loads(next(iter(policies)))
         aggregate['observed_at']=now();aggregate['status']='success' if all(r['status']=='success' for r in reports.values()) else 'partial' if any(r['status'] in ('success','partial') for r in reports.values()) else 'failed'
         aggregate['reason_code']='routine_meal_completed' if aggregate['status']=='success' else 'routine_meal_with_gaps';aggregate['execution_order']=[list(p) for p in executed]
         aggregate['retention']={'status':'stored' if all(c['retention']['status'] in ('stored','already_stored') for c in aggregate['children']) else 'partial' if any(c['retention']['status'] in ('stored','already_stored') for c in aggregate['children']) else 'skipped' if not save else 'failed','children':[c['retention'] for c in aggregate['children']]}
+        if defer_projection:
+            aggregate['retention']['projection'] = projection
         if save:
             aggregate['result_path']=str(output_dir/('meal-run-'+identifier+'.json'));save_report(Path(aggregate['result_path']),aggregate)
             updates=[c.get('reference_ips_update',{}) for c in aggregate['children']]
             aggregate['reference_ips_update']={'status':'failed' if any(u.get('status')=='failed' for u in updates) else 'updated' if any(u.get('status')=='updated' for u in updates) else 'skipped'}
-            if observation_run_id:aggregate['content_update']={'status':'skipped','reason_code':'deferred_to_observation_run'}
+            if projection['status'] == 'failed':
+                aggregate['content_update'] = projection.copy()
+            elif observation_run_id:aggregate['content_update']={'status':'skipped','reason_code':'deferred_to_observation_run'}
             else:finalize_content(root,aggregate)
             update_children_content(root,aggregate,aggregate['content_update'])
             save_receipt(Path(aggregate['result_path']),aggregate)

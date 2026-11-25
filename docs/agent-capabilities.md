@@ -33,7 +33,15 @@ For [Bundle tag discovery](web-recipe-menu.md#browse-by-asset-action-and-topic),
 [Recipe definition authoring 0.1.0](recipe-definition-authoring.md): `opsfeast.recipe_authoring.new_definition/save/inspect` and `python -B -m opsfeast.recipe_authoring` provide Profile-local, revision-checked snapshots and stable auto-updating Web previews. Definitions without entrypoints are cataloged but cannot execute. Save an ordinary initial definition when conversational creation begins.
 
 
-For Web plate progress, reuse the existing [saved execution API and river](web-recipe-menu.md#execution-page-and-return-navigation). New runs persist bounded `progress_events` in controller receive order across hosts; each event carries sequence, receive time, host, recipe references and text. The viewer renders a continuous timestamped log. Shared workers emit once; absent old events and truncation stay explicit. Reading never executes work.
+For Web plate progress, reuse the existing [saved execution API and river](web-recipe-menu.md#execution-page-and-return-navigation). New runs persist bounded `progress_events` in controller receive order across hosts; each event carries sequence, receive time, host, recipe references and text. The viewer renders a continuous timestamped log. Shared workers emit once. Their river identifies collection, member saves,
+the batch Retention rebuild and closure. Web plate GET also exposes a separate
+`publication` receipt for background Profile delivery. A stage timer renews on
+explicit transitions only. The whole-worker timer remains fixed. See
+[execution limits](web-recipe-menu.md#worker-timing-and-progress).
+Absent old events and truncation stay explicit. For command and stream previews,
+use the authenticated plate `/commands` route with optional host and Recipe
+filters. It projects Inventory probes and opted-in Workflow blocks and labels
+history, truncation and missing streams. See [command evidence](web-recipe-menu.md#execution-page-and-return-navigation). Reading never executes work.
 
 For Web plate preflight, reuse the [existing preview endpoint](web-recipe-menu.md#request-local-preflight-reuse).
 Its static reads/plans use one request-local snapshot, with isolated host parameters
@@ -225,7 +233,13 @@ Use `opsfeast.py` as the public execution entrypoint: recipes run for reviewed o
 
 ## Inventory collection service 0.1.0
 
-Use [inventory jobs](inventory-jobs.md) and the recipe's [collection table](../recipes/system/inventory/overview/collection-plan.md) for property/job discovery, no-store utility queries, explicit saved refreshes, interval overrides and marked current-user cron management. `inventory describe/query/run/configure/status/dispatch/latest/cron` are implemented. `query` defaults to no OpsFeast writes; `--save` uses shared raw/retention/consumer infrastructure. Scheduling requires explicitly enabled inventory.yaml hosts and does not retry failures. This is a deterministic inventory scheduler, not a general job scheduler or AI heartbeat.
+Reuse [resource-metrics](../recipes/system/inventory/resource-metrics/README.md#esxi-counter-coverage)
+for the ESXi host CPU load ratios `metrics.esxi.cpu_load_ratio_1m`,
+`metrics.esxi.cpu_load_ratio_5m` and `metrics.esxi.cpu_load_ratio_15m`.
+Each retained ratio references the original `esxtop` probe. Use the
+platform-specific unit and keep Linux load in tasks.
+
+Use [inventory jobs](inventory-jobs.md) and the recipe's [collection table](../recipes/system/inventory/overview/collection-plan.md) for property/job discovery, no-store utility queries, explicit saved refreshes, interval overrides and marked current-user cron management. `inventory describe/query/run/configure/status/dispatch/latest/cron` are implemented. `query` defaults to no OpsFeast writes; `--save` uses shared raw/retention/consumer infrastructure. Scheduling requires explicitly enabled inventory.yaml hosts and does not retry failures. This is a deterministic inventory scheduler, not a general job scheduler or AI heartbeat. For physical NIC and SCSI counters on ESXi use the [resource metrics Recipe](../recipes/system/inventory/resource-metrics/README.md), which records native counter units and probe provenance.
 
 Checkout helpers are `inventory_jobs.catalog()`, `collect_host(root, host, properties=["storage.filesystems.used_percent"], save=False)`, `dispatch(root, dry_run=True)` and `latest_groups(records)`. Core `profile.retention.query/show` supplies retained input. The recipe owns jobs.py, details.py and capture.py for bounded original stream acquisition, plus fixed public YANG/extension definitions and inventory-job-observations 0.1.0 normalization; storage and consumer delivery remain shared. Per-property source times, actor scope, explicit gaps and identity warnings survive manual/periodic collection. New data.probes retains original stdout/stderr (262144 UTF-8 bytes per stream) with truncation flags; latest_groups attaches source_probes from the exact selected records and dependency probes. Read via retention query/show rather than scraping Markdown or reconnecting. Vault current pages show these in closed code disclosures; unavailable historical output stays unknown. No-store queries connect and can use the existing privilege policy; inspection/dry-run/latest reads do not connect. Linux-specific new probes and native verification limits are explicit in the guide. Full YANG datastore conformance is not claimed.
 
@@ -505,7 +519,7 @@ Vault Contents links use Obsidian-native heading fragments: `[System](#System)` 
 | --- | --- | --- |
 | Resolve recipe policy without reparsing YAML | Trusted checkout Validator.load/check_connections, then recipe_options(host, reference) | Returns copied merged enabled/vars; absent enabled means false. [Three layers and prefixes](recipe-sources.md). Host snapshots' declared recipes are not a replacement for effective policy; runner recipes use their supplied vars. |
 | Read actual observation batches | inventory runs list/show; Core/report retention.runs()/run(run_id) | No connects/writes; exact UUID membership, immutable completed policy/findings. [Contract/schema/storage](observation-runs.md). |
-| Compose an authorized producer batch | observation_runs.start(root, targets, reference, trigger="manual", selection=None), record_result(root, run_id, host, result), finish(root, run_id), publish_execution(root, run_id, exit_code, content_receipt) | Checkout services; initialize retention first, select/authorize explicit targets, reuse CLI/collector when possible. After completion dispatch content, then journal/publish the actual command result via publish_execution; use its returned code/receipt. Readers expose optional selection/execution; absent metadata is unknown, and collection status differs from command success/failure. No inferred/backfilled batches. |
+| Compose an authorized producer batch | observation_runs.start(root, targets, reference, trigger="manual", selection=None, web_run_id=None), record_result(root, run_id, host, result), finish(root, run_id), publish_execution(root, run_id, exit_code, content_receipt) | Checkout services; initialize retention first, select/authorize explicit targets, reuse CLI/collector when possible. After completion dispatch content, then journal/publish the actual command result via publish_execution; use its returned code/receipt. Readers expose optional selection, execution and the parent Web run UUID; absent metadata is unknown, and collection status differs from command success/failure. No inferred/backfilled batches. |
 | Reuse inventory threshold validation/evaluation | inventory_attention.resolve(value), evaluate(record, policy=None) | Inventory-owned pure checkout services returning resolved policy plus findings/assessed/disabled; finite samples and valid baselines required. Other recipes own their parameter/business validation. [Defaults/ranges](inventory-jobs.md#attention-thresholds). |
 | Regenerate current/report/batch pages | vault rebuild; host_vault.rebuild; vault_content.build | Offline read/owned output, no retention changes or new collection. Current pages use current policy, batch pages use stored findings; Mermaid rendering is optional. [Ownership/rendering](host-vault.md). |
 
@@ -988,4 +1002,4 @@ grouped routine workers. Reuse existing recipe-runs reads for that selection; it
 not an installable Recipe or a CLI resume reference. Report Agent/multiple stages
 remain unsupported. Preserve user/external Recipes and historical data.
 
-*Last modified: 2026-11-23 14:58:26*
+*Last modified: 2026-11-25 22:09:07*

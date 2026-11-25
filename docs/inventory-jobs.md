@@ -145,7 +145,16 @@ Saved manual collections and due-work dispatch also persist [explicit run batche
 
 Checkout-level Python interfaces are `inventory_jobs.catalog()`, `collect_host(root, host, properties=[...], save=False)`, `dispatch(root, dry_run=True)` and `latest_groups(records)`. Use the existing Core `profile.retention.query/show` to obtain input records. These helpers are bundled product services, not a new installed stable SDK contract. The collector entrypoint is recipe-local `jobs.collect`; normalizer registration and storage remain shared services. Do not create per-host scripts with copied credentials or load candidate normalizers during replay.
 
-Linux has the broadest probes. Inode/swap, utilization/pressure/counter and sensor additions are Linux-specific in this delivery; other platforms preserve unsupported gaps. FreeBSD/macOS/ESXi retain their documented existing source/normalization limits. Source commands remain bounded by output/item/time limits and require existing tools. No native Linux/FreeBSD/ESXi or remote SSH/su/sudo verification follows from synthetic tests.
+Linux has the broadest probes. Coverage outside Linux depends on the source and field. FreeBSD/macOS/ESXi retain their documented existing source/normalization limits. Source commands remain bounded by output/item/time limits and require existing tools. No native Linux/FreeBSD/ESXi or remote SSH/su/sudo verification follows from synthetic tests.
+
+On detected ESXi, the storage layout and capacity jobs use the read-only
+`esxcli storage filesystem list` command. Mounted volumes use the reported
+UUID as the filesystem source and the reported mount point as the mount key.
+Size and free are bytes. Used bytes are size minus free, and used percentage
+rounds up when size is positive. Layout and capacity preserve the same probe
+evidence when they share a collection. Unmounted volumes stay in the raw
+command output. ESXi inode counts cover mounted VMFS-5/6 and VisorFS RAM disks.
+The [storage-capacity Recipe](../recipes/system/inventory/storage-capacity/README.md#esxi-sources) describes the sources, units and swap coverage gap. ESXi block-device properties retain their existing coverage limits. See [the ESXCLI storage command reference](https://developer.broadcom.com/xapis/esxcli-command-reference/latest/namespace/esxcli_storage.html).
 
 Run public unit tests with the selected environment. For complete offline schema/node checks, use Python 3.11–3.13 with pyang 2.7.1 and jsonschema 4.25.1 in a separate QA environment, then `python -B tools/check_inventory_models.py`. After editing properties.py, explicitly regenerate the catalog/schema/extension module with `python -B tools/build_inventory_catalog.py`, then rerun checks. Do not install those validators on targets or modify a user's existing environment automatically. Model files retain their original notices and pinned sources; changing definitions, schema or executable content requires reviewed versioning, tests and documentation rather than silently bypassing saved digests.
 
@@ -232,4 +241,4 @@ per-device instance filtering is added.
 
 Overview now composes eleven independent inventory recipes (ten default members; sensors opt-in) through [routines 0.1.0](recipe-routines.md). CLI query/run, due dispatch and Web share the same host executor. Existing job IDs, intervals and explicit scheduled-host opt-in remain. New data belongs to exact child references and inventory-routine-observations 0.1.0; update exact-reference filters/settings as needed. Root-only routines never fall back to a login actor; earlier data remains saved. No history migration or schedule enabling occurs.
 
-*Last modified: 2026-11-10 16:14:10*
+*Last modified: 2026-11-25 15:59:33*

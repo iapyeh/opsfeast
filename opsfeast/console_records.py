@@ -100,6 +100,7 @@ class Records:
             CREATE TABLE IF NOT EXISTS session_target(session TEXT,target_id TEXT,PRIMARY KEY(session,target_id));
             CREATE INDEX IF NOT EXISTS session_target_host ON session_target(target_id,session);
             CREATE TABLE IF NOT EXISTS block_target(session TEXT,block TEXT,target_id TEXT,PRIMARY KEY(session,block));
+            CREATE TABLE IF NOT EXISTS block_recipe_trace(session TEXT,block TEXT,trace TEXT,PRIMARY KEY(session,block));
             ''')
         os.chmod(self.path,0o600)
     @contextmanager
@@ -127,6 +128,8 @@ class Records:
         result.update(head=bytes(row['head'] or b'').decode(errors='ignore'),tail=bytes(row['tail'] or b'').decode(errors='ignore') if row['size']>PREVIEW else '',form=json.loads(row['form']) if row['form'] else None,response=json.loads(row['response']) if row['response'] else None)
         source=db.execute('SELECT target_id FROM block_target WHERE session=? AND block=?',(sid,bid)).fetchone()
         if source:result['target_id']=source['target_id']
+        trace=db.execute('SELECT trace FROM block_recipe_trace WHERE session=? AND block=?',(sid,bid)).fetchone()
+        if trace:result['recipe_trace']=json.loads(trace['trace'])
         if result['form'] and result['form']['expires_at']:
             result['expired']=time_value(result['form']['expires_at'])<=datetime.now(timezone.utc)
         return result
@@ -152,6 +155,16 @@ class Records:
             ids=db.execute('SELECT id FROM block WHERE session=? ORDER BY position',(sid,)).fetchall()
             blocks=[self._summary(db,sid,r[0]) for r in ids]
             return {'protocol_version':VERSION,'session':{**json.loads(row['metadata']),'bytes':row['bytes']},'seq':row['seq'],'blocks':blocks}
+    def recipe_trace_snapshot(self, sid, *, target_id=None, reference=None):
+        with self.db() as db:
+            db.execute('BEGIN')
+            seq = self._session(db, sid)['seq']
+            ids = db.execute(
+                'SELECT b.id FROM block AS b JOIN block_recipe_trace AS trace ON b.session=trace.session AND b.id=trace.block '
+                'JOIN block_target AS target ON b.session=target.session AND b.id=target.block '
+                "WHERE b.session=? AND (? IS NULL OR target.target_id=?) AND (? IS NULL OR json_extract(trace.trace,'$.reference')=?) "
+                'ORDER BY b.position', (sid, target_id, target_id, reference, reference))
+            return {'seq': seq, 'blocks': [self._summary(db, sid, row[0]) for row in ids]}
     def list_sessions(self,host_id,*,limit=25,before=None):
         """Bounded, exact-target history; summaries never read block content.
 
@@ -237,7 +250,7 @@ class Records:
             result=callback(db)
             db.execute('INSERT INTO request VALUES(?,?,?,?)',(sid,request_id,digest,json.dumps(result)))
             return result
-    def add_block(self,sid,body):
+    def add_block(self,sid,body,*,recipe_trace=None):
         scoped=isinstance(body,dict) and 'target_id' in body
         exact(body,'event_id block_id kind title text form'+(' target_id' if scoped else ''))
         bid=identifier(body['block_id']);kind=body['kind'];string(body['title'],500);string(body['text'],32768,True)
@@ -246,6 +259,11 @@ class Records:
         if kind=='form':form_schema(form)
         elif form is not None:raise RecordError('unexpected_form')
         raw=body['text'].encode()
+        if recipe_trace is not None:
+            exact(recipe_trace,'id reference')
+            identifier(recipe_trace['id']);string(recipe_trace['reference'],400)
+            if not scoped or kind not in ('command','stdout','stderr','status'):
+                raise RecordError('invalid_recipe_trace')
         def apply(db):
             self._target(db,sid,body.get('target_id'))
             if db.execute('SELECT 1 FROM block WHERE session=? AND id=?',(sid,bid)).fetchone():raise RecordError('block_exists')
@@ -258,9 +276,12 @@ class Records:
                 elif activity and activity['state']=='thinking':self._set_activity(db,sid,'idle',0)
             db.execute('INSERT INTO block VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',(sid,bid,count+1,kind,body['title'],'waiting' if form else 'streaming',1,raw,raw.count(b'\n'),json.dumps(form) if form else None,None,now()))
             if body.get('target_id') is not None:db.execute('INSERT INTO block_target VALUES(?,?,?)',(sid,bid,body['target_id']))
+            if recipe_trace is not None:
+                db.execute('INSERT INTO block_recipe_trace VALUES(?,?,?)',(sid,bid,json.dumps(recipe_trace)))
             db.execute('UPDATE session SET bytes=bytes+? WHERE id=?',(len(raw),sid))
             return self._emit(db,sid,'block.created',bid)
-        return self._action(sid,body['event_id'],'create_block',body,apply)
+        fingerprint = {**body, 'recipe_trace': recipe_trace} if recipe_trace is not None else body
+        return self._action(sid,body['event_id'],'create_block',fingerprint,apply)
     def append(self,sid,bid,body):
         exact(body,'event_id offset text');string(body['text'],32768,True)
         if not body['text']:raise RecordError('invalid_text')
@@ -286,6 +307,15 @@ class Records:
             db.execute('UPDATE block SET status=?,revision=revision+1 WHERE session=? AND id=?',(body['status'],sid,bid))
             return self._emit(db,sid,'block.finished',bid)
         return self._action(sid,body['event_id'],'finish:'+bid,body,apply)
+    def interrupt_recipe_trace(self, sid):
+        """Close only unfinished command evidence when its parent plate ends."""
+        with self.db() as db:
+            blocks = [row[0] for row in db.execute(
+                'SELECT block.id FROM block JOIN block_recipe_trace AS trace '
+                'ON block.session=trace.session AND block.id=trace.block '
+                "WHERE block.session=? AND block.status='streaming'", (identifier(sid),))]
+        for block in blocks:
+            self.finish(sid, block, {'event_id': str(uuid.uuid4()), 'status': 'interrupted'})
     def content(self,sid,bid,offset=0,limit=16384):
         if type(offset) is not int or offset<0 or type(limit) is not int or not 256<=limit<=32768:raise RecordError('invalid_range')
         with self.db() as db:

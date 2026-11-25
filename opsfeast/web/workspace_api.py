@@ -187,16 +187,23 @@ def install(app, *, product, require_admin):
                 items.sort(key=lambda item: (item['observed_at'], item['record_id']), reverse=True)
                 result.update(selected_page(items))
             elif section == 'logs':
-                items, errors, saved, labels = [], [], {'results': [], 'errors': []}, {}
+                items, errors, saved = [], [], {'results': [], 'errors': []}
+                labels, plates = {}, {}
                 try:
                     from recipe_reports import results
                     saved = results(selected.root, kind='operation', collapse_successful_wrappers=True) if item_id is not None else {'results': [], 'errors': []}
                     if saved['errors']: errors.append('some_saved_results_invalid')
                     from opsfeast.recipe_activity import history_labels
-                    titles, labels = history_labels(selected, app.state.recipe_runs)
+                    titles, labels, plates = history_labels(selected, app.state.recipe_runs)
                     for run in selected.retention.runs():
                         reference = run['recipe_reference']
-                        naming = labels.get(run['run_id'], {'title': titles.get(reference, reference), 'recipe_title': titles.get(reference, reference), 'meal_titles': []})
+                        title = titles.get(reference, reference)
+                        if reference == 'feast/meal' and (plate := plates.get(run.get('web_run_id'))) is not None:
+                            title = plate['title']
+                        naming = labels.get(run['run_id'], {'title': title, 'recipe_title': title,
+                                                            'recipe_titles': [title], 'meal_titles': []})
+                        if run.get('web_run_id') in plates:
+                            naming = {**naming, 'web_run_id': run['web_run_id']}
                         items.append({'id': run['run_id'], 'source': 'recipe', 'time': run['started_at'],
                                       **naming, 'recipe_reference': reference, 'status': run['status'], 'details': run,
                                       'results_loaded': item_id is not None, 'result_links':[{key: row[key] for key in ('host_id','status','result_id','short_id')}
@@ -218,8 +225,13 @@ def install(app, *, product, require_admin):
                         for observation_id in observation_ids:
                             for host in entry['hosts']:
                                 rivers_by_observation[(observation_id, entry['reference'], host)] = river
-                        belongs_to_web = any(observations.get(observation_id, {}).get('web_run_id')
-                                             for observation_id in observation_ids)
+                        if (plate := plates.get(entry['id'])) is not None:
+                            active_plate = plate['status'] in ('running', 'stopping')
+                            plate['river_url'] = '/console/' + entry['id'] + ('' if active_plate else '/history')
+                            continue
+                        belongs_to_web = entry.get('web_run_id') in plates or any(
+                            (observations.get(observation_id) or labels.get(observation_id, {})).get('web_run_id') in plates
+                            for observation_id in observation_ids)
                         if (belongs_to_web and entry['id'] != item_id) or (host_id is not None and host_id not in entry['hosts']):
                             continue
                         for observation_id in observation_ids:
@@ -252,7 +264,7 @@ def install(app, *, product, require_admin):
                         if river:
                             row['river_url'] = river
                 from opsfeast.recipe_activity import group_web_activity
-                items = group_web_activity(items, item_id)
+                items = group_web_activity(items, plates, item_id)
                 sessions = {}
                 hosts = [] if item_id is not None and any(item['id'] == item_id for item in items) else selected.hosts.list()
                 for host in hosts:
@@ -274,7 +286,7 @@ def install(app, *, product, require_admin):
                 from opsfeast.recipe_activity import activity_summary
                 from recipe_reports import show_result
                 for entry in selected_items['items']:
-                    if entry['source'] != 'recipe' or entry.get('river_url'):
+                    if entry['source'] != 'recipe' or (entry.get('river_url') and not entry.get('web_run_id')):
                         continue
                     raw_results = []
                     if host_id is not None:

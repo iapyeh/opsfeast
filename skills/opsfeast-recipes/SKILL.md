@@ -63,6 +63,15 @@ text probes retain source evidence, route text stays raw `entry` rows, and
 permission/parse failures stay gaps. Terminal partial summaries name missing
 properties; diagnose saved results before requesting new collection.
 
+For ESXi CPU load, use [resource-metrics](../../recipes/system/inventory/resource-metrics/README.md#esxi-counter-coverage)
+and select `metrics.esxi.cpu_load_ratio_5m` or the corresponding 1m/15m field.
+Use the saved sample's ratio unit, time and command provenance. The Linux
+`metrics.load_*` fields represent tasks and are N/A on ESXi.
+
+For ESXi filesystem layout or capacity, prefer the bundled Inventory jobs.
+They collect mounted volumes with ESXCLI and preserve UUID, mount point and
+byte units. See [platform coverage and evidence](../../docs/inventory-jobs.md#reuse-extension-and-verification).
+
 
 Profile registration descriptions are local operator metadata, distinct from
 recipe descriptions, Namespace and execution inputs. Read and update them using
@@ -870,12 +879,36 @@ Use [execution throttle](../../docs/web-recipe-menu.md#execution-throttle-and-de
 Execution defaults are discoverable through Settings → Execution and `opsfeast.execution_settings.inspect/save`, with GET/PUT `/api/v1/recipe-execution/settings` and `python -B -m opsfeast.execution_settings show/set`. Pass a positive integer `threads` with the confirmed start API for a temporary execution override. Default 8 is read without writes, defaults live in external installation data, and per-run overrides do not alter them. Threads changes do not require another preview; the plate confirmation still authorizes only the reviewed targets/recipes. Stop ends active owned workers and leaves queued hosts skipped; synthetic concurrency tests do not prove native SSH or remote cleanup. See [the full service/storage/CLI contract](../../docs/web-recipe-menu.md#execution-throttle-and-defaults-010).
 
 From **Activity and logs**, follow a Web plate entry’s timestamp to its original
-execution page (`web_run_id`, scoped to the selected Profile). Its summary title
+execution page (`web_run_id`, scoped to the selected Profile). One row tracks the
+saved plate status, including before individual worker results arrive.
+Use **Host river** to select one host, starting with the first host. Scroll
+upward in the transcript to load earlier commands. Recipe names and paths mark
+transitions. When the receipt identifies a username, the heading also shows
+it and marks account changes. Verify whether the label describes the effective
+OS account or the SSH login. Command blocks start closed. Use their controls to expand output
+or copy the contents. The river shows nonzero exit codes and hides empty captured stderr.
+Command text and output appear inline, with preview labels when only part of
+the saved text is shown.
+Inventory probe streams show after return, and opted-in Workflow streams update
+during execution. Check capture labels and exit codes before
+interpreting stderr or an empty stream. Old plates display saved evidence only.
+See [the read-only command view](../../docs/web-recipe-menu.md#execution-page-and-return-navigation).
+For a grouped worker, read the river's collection, member save, Retention
+rebuild and batch close stages. Read the separate **Result publication** status
+for background consumer delivery after execution closes. A delivery failure does
+not change the saved execution state. Web workers save a receipt pointing to the
+plate via `content_update.web_run_id` when delivery is deferred. Distinguish a stage limit from
+the fixed worker wall limit. Heartbeats do not renew a limit. Committed
+member results remain evidence even when the shared worker cannot finish. Standalone
+Recipe and Console timestamps open their saved river, history or batch details.
+A Web plate’s summary title
 opens the exact Recipe page in a new tab. Activity lists use 25-entry pages
 with Previous/Next links and retain search. `results_loaded: false` means result
 links have not been read; expand the disclosure to read them. Incomplete task
 summaries/diagnosis load on expansion only, with `item_id` and `host_id` filtering,
-and appear inside that host’s task. Reuse these reads instead of scanning all raw
+and appear inside that host’s task. Clean success cards leave the task list as
+each task completes. Their report links appear under **Report outputs**.
+Reuse these reads instead of scanning all raw
 results or preloading every host’s details. The list omits the separate Status column. The river
 scrolls with the page and shows one receive-order log with a timestamp, host and recipe on every line, without host blocks. Reuse the saved `progress_events` from the recipe-runs GET API; do not merge per-task snapshots to infer chronology. Missing historical events and bounded-output truncation remain explicit. See the [execution page contract](../../docs/web-recipe-menu.md#execution-page-and-return-navigation) for limits and service reload requirements. Navigation returns to Activity and logs or the execution plate.
 Host completion
@@ -1025,4 +1058,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-11-23 14:03:44*
+*Last modified: 2026-11-25 22:09:07*

@@ -49,10 +49,10 @@ def positive_threads(value):
     return count
 
 
-def progress(message, *, record=True):
+def progress(message, *, record=True, announce=True):
     reporter = _progress.get()
     if reporter is not None:
-        reporter.update(message, record=record)
+        reporter.update(message, record=record, announce=announce)
 
 
 class RunProgress:
@@ -66,12 +66,12 @@ class RunProgress:
         self.stop = threading.Event()
         self.lock = threading.Lock()
 
-    def update(self, message, *, record=True):
+    def update(self, message, *, record=True, announce=True):
         with self.lock:
             self.stage, self.changed = message, time.monotonic()
         if record and self.sink is not None:
             self.sink(self.host, message)
-        if self.enabled:
+        if self.enabled and announce:
             emit('stage', host=self.host, stage=message)
             progress_line(f'{self.label} {message}')
 
@@ -244,7 +244,19 @@ def run_general(config, host, directory, digest, output_dir, timeout, session_cl
     try:
         if metadata['runner']['contract'] == recipe_contract.WORKFLOW_CONTRACT:
             report['evidence_kind'] = 'not-executed'
-            if stage_run is not None:
+            from opsfeast.recipe_command_trace import current_plate
+            plate = current_plate()
+            if plate and (metadata.get('launch') or {}).get('river', False):
+                from opsfeast.workflow_river import WorkflowRiver
+                river = WorkflowRiver(plate.records, profile=plate.profile, host_id=host,
+                    title=metadata.get('title') or metadata['id'], reference=info['reference'],
+                    run_id=report['source_observation_id'], origin=plate.origin, session_id=plate.id, plate_trace=True)
+                report['river'] = {'session_id': river.session_id, 'reader_url': river.reader_url,
+                                   'history_url': river.history_url}
+                if stage_run is not None:
+                    report['execution_id'] = stage_run.id
+                progress('river ' + river.reader_url)
+            elif stage_run is not None:
                 from opsfeast.workflow_river import WorkflowRiver, require_web
                 store = stage_run.store
                 if (metadata.get('launch') or {}).get('river', False):
@@ -493,7 +505,7 @@ class TargetAction(argparse.Action):
 
 
 
-def execute_hosts(root, recipe, inv, *, json_output=False, cli_vars=None, inventory_selection=None, item=None, execution_id=None):
+def execute_hosts(root, recipe, inv, *, json_output=False, cli_vars=None, inventory_selection=None, item=None, execution_id=None, web_run_id=None):
     """Shared operation batch for recipes run and saved jobs; no command parsing."""
     from recipe_inputs import json_object
     excluded = []
@@ -515,28 +527,30 @@ def execute_hosts(root, recipe, inv, *, json_output=False, cli_vars=None, invent
         raise ConfigError('Claimed Recipe execution requires its original targets')
     if plan and plan[0]['executor'] == 'agent' and not execution_id:
         raise ConfigError('Begin and complete the first Agent stage before running this Recipe')
-    stage_run = PythonStage.start(root, item, hosts, trigger='cli', execution_id=execution_id) if plan and hosts else None
+    stage_run = PythonStage.start(root, item, hosts, trigger='cli', execution_id=execution_id,
+                                  web_run_id=web_run_id) if plan and hosts else None
     from contextlib import nullcontext
     with stage_run if stage_run is not None else nullcontext():
         return _execute_hosts(root, recipe, inv, hosts, excluded, values, json_output,
-                              inventory_selection, stage_run)
+                              inventory_selection, stage_run, web_run_id=web_run_id)
 
 
-def _execute_hosts(root, recipe, inv, hosts, excluded, values, json_output, inventory_selection, stage_run):
+def _execute_hosts(root, recipe, inv, hosts, excluded, values, json_output, inventory_selection, stage_run, *, web_run_id=None):
     workers = max(1, min(inv['threads'] or default_threads(), len(hosts)))
     show_progress = not inv['quiet'] and (inv['verbose'] or sys.stdout.isatty())
     icons = {}
     if sys.stdout.isatty() and not json_output:
         from access_check import host_icons
         icons = host_icons(root, hosts + [item['host'] for item in excluded])
-    from observation_runs import start, record_result, finish
-    from retention_store import settings as retention_settings, refresh_content
+    from observation_runs import start, record_result, finish, record_execution, publish_execution
+    from retention_store import settings as retention_settings, refresh_content, deferred_web_publication
     config = Validator(root)
     config.load(config.root / 'hosts.yaml')
     omitted = [e for e in excluded if e['reason_code']=='host_disabled' and e['host'] not in hosts]
     planned = hosts + [e['host'] for e in omitted]
     selection={'kind':'cli','all':inv['all'],'selectors':[list(item) for item in inv['targets']], 'exclude':list(inv['exclude'])}
-    run_id = start(root, [{'host_id':h, 'icon':config.hosts[h].get('icon', '')} for h in planned], recipe, selection=selection) if retention_settings(root) else None
+    run_id = start(root, [{'host_id':h, 'icon':config.hosts[h].get('icon', '')} for h in planned],
+                   recipe, selection=selection, web_run_id=web_run_id) if retention_settings(root) else None
     if stage_run:
         stage_run.link_observation(run_id)
     if run_id:
@@ -588,11 +602,15 @@ def _execute_hosts(root, recipe, inv, hosts, excluded, values, json_output, inve
         for host, (report, _) in zip(hosts, results):
             record_result(root, run_id, host, report)
         finish(root, run_id)
-        tail_progress('publishing retained content')
-        content = refresh_content(root)
-        tail_progress('recording and publishing command outcome')
-        from observation_runs import publish_execution
-        _,content = publish_execution(root,run_id,execution_exit_code([r for r,_ in results],content),content)
+        content = deferred_web_publication(root)
+        if content is not None:
+            tail_progress('recording execution outcome for background publication')
+            record_execution(root, run_id, execution_exit_code([r for r, _ in results]), content['status'])
+        else:
+            tail_progress('publishing retained content')
+            content = refresh_content(root)
+            tail_progress('recording and publishing command outcome')
+            _,content = publish_execution(root,run_id,execution_exit_code([r for r,_ in results],content),content)
         for report, path in results:
             # A later batch refresh must not erase an earlier per-host failure.
             if report.get('content_update',{}).get('status') != 'failed':

@@ -67,6 +67,35 @@ test('failed preview leaves an edit path and never sends a start request',async(
  await reviewPlate(root,{profile:'main',selection:{},e,api:async path=>{calls.push(path);throw new Error('<changed>');},onEdit(){},onStarted(){throw Error('must not start');}});
  assert.equal(calls.length,1);assert.equal(root.querySelector('#recipe-execution-error').textContent,'<changed>');assert.match(root.innerHTML,/返回選菜/);assert.equal(root.querySelector('#recipe-start').disabled,true);
 });
+test('confirmation shows startup progress immediately and restores the review on request failure',async()=>{
+ const root=new Node(),started=[];
+ let rejectStart,starts=0,edits=0;
+ const response=new Promise((_,reject)=>{rejectStart=reject;});
+ await reviewPlate(root,{profile:'main',selection:{},e,api:path=>{
+  if(path.endsWith('/preview'))return Promise.resolve({preview_id:'reviewed',pairs:[]});
+  starts++;return response;
+ },onEdit(){edits++;},onStarted:run=>started.push(run)});
+ const start=root.querySelector('#recipe-start'),confirm=root.querySelector('#recipe-confirm');
+ const threads=root.querySelector('#recipe-threads'),edit=root.querySelector('#recipe-edit');
+ const status=root.querySelector('#recipe-start-status'),statusText=root.querySelector('#recipe-start-status-text');
+ assert.match(root.innerHTML,/id="recipe-start-status"[^>]*role="status" hidden/);
+ confirm.checked=true;confirm.events.change();
+ const submitting=start.events.click();
+ assert.equal(start.textContent,'正在啟動…');
+ assert.equal(status.hidden,false);
+ assert.match(statusText.textContent,/重新核對.*執行紀錄.*執行河道/);
+ assert.ok([start,confirm,threads,edit].every(control=>control.disabled));
+ confirm.events.change();
+ assert.equal(start.disabled,true);
+ await start.events.click();edit.events.click();
+ assert.equal(starts,1);assert.equal(edits,0);
+ rejectStart(new Error('餐盤已變更'));
+ await submitting;
+ assert.equal(status.hidden,true);
+ assert.ok([start,confirm,threads,edit].every(control=>!control.disabled));
+ assert.equal(root.querySelector('#recipe-execution-error').textContent,'餐盤已變更');
+ assert.deepEqual(started,[]);
+});
 test('review exposes host connection grouping and conditional permission boundaries',()=>{
  const html=renderReview({pairs:[],connection_groups:[{host_id:'<node>',composition:{members:[{reference:item.reference,routines:[{id:'sense',required_permission:'login',platforms:['linux'],properties:['sensors.fans']},{id:'identity',required_permission:'root',platforms:['linux'],properties:['hardware.serial']}]}]}}]},e);
  assert.match(html,/共用一個主機連線/);assert.match(html,/sense · login/);assert.match(html,/identity · root/);assert.match(html,/&lt;node&gt;/);

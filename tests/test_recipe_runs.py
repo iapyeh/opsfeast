@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -90,6 +91,31 @@ class RecipeRunTests(unittest.TestCase):
         with self.assertRaisesRegex(ConfigError, 'expired'): self.service.start(preview['preview_id'], True)
         with self.assertRaises(ConfigError): self.service.show('../outside', 'main')
 
+    def test_linux_only_pairs_skip_known_esxi_and_freebsd_without_worker(self):
+        from host_runtime import FACTS_VERSION, save_facts, target_fingerprint
+        from recipe_catalog import configuration
+
+        config = configuration(self.profile.root)
+        for host, platform in [('node', 'esxi'), ('other', 'freebsd')]:
+            save_facts(config, host, {
+                'schema_version': FACTS_VERSION, 'status': 'success', 'host_id': host,
+                'target_fingerprint': target_fingerprint(config, host),
+                'observed_at': '2026-11-24T12:00:00+00:00', 'facts': {'os_name': platform},
+            })
+        reference = 'system/process/inventory/snapshot'
+        with patch.object(self.service, '_invoke', side_effect=AssertionError('must not start a worker')) as invoke:
+            preview = self.service.preview(self.selection(reference, hosts=['node', 'other']))
+            self.assertEqual([p['host_platform'] for p in preview['pairs']], ['esxi', 'freebsd'])
+            self.assertTrue(all(p['skip_reason'] == 'linux_required' and not p['invocation'] for p in preview['pairs']))
+            run = self.wait(self.service.start(preview['preview_id'], True)['id'])
+            invoke.assert_not_called()
+        self.assertEqual(run['state'], 'completed')
+        self.assertEqual(run['publication']['status'], 'skipped')
+        for task in run['tasks']:
+            self.assertEqual((task['state'], task['reason_code']), ('skipped', 'linux_required'))
+            self.assertIsNone(task.get('started_at'))
+            self.assertIsNone(task['result'])
+
     def test_nested_meal_preview_unions_fields_and_rejects_changed_definition_before_start(self):
         from opsfeast.menu_preferences import inspect,mutate
         ref='system/inventory/hardware-sensors'
@@ -152,6 +178,7 @@ class RecipeRunTests(unittest.TestCase):
         from test_linux_profile import files, probe, Actor, Result
         from opsfeast.profiling import inspect_host
         import recipe_runner
+        from uuid import uuid4
         target = self.root / 'synthetic-target'; target.mkdir(); files(target)
         class SyntheticActor(Actor):
             def exec_command(actor, argv, **options):
@@ -161,18 +188,25 @@ class RecipeRunTests(unittest.TestCase):
         choice = self.selection(variables={'max_items': 1})
         preview = self.service.preview(choice)
         spec = {'root': str(self.profile.root), 'reference': choice['recipes'][0]['reference'], 'host': 'node',
-                'vars': {'max_items': 1}, 'inputs': [], 'fingerprint': preview['pairs'][0]['fingerprint'], 'timeout': 30}
+                'vars': {'max_items': 1}, 'inputs': [], 'fingerprint': preview['pairs'][0]['fingerprint'], 'timeout': 30,
+                'web_run_id': str(uuid4()), 'defer_publication': True}
         run = recipe_runner.run
         def synthetic(*args, **kwargs):
             return run(*args, **kwargs, session_class=SyntheticActor, runtime={'verification': 'synthetic-only'})
         stdout = io.StringIO()
         with patch('sys.stdin', type('Input', (), {'buffer': io.BytesIO(json.dumps(spec).encode())})()), \
-             patch.object(recipe_runner, 'run', side_effect=synthetic), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
+             patch.object(recipe_runner, 'run', side_effect=synthetic), patch('retention_consumers.dispatch') as dispatch, \
+             contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(main(), 1)  # max_items is enforced and incomplete enumeration stays partial.
+        dispatch.assert_not_called()
         result = json.loads(stdout.getvalue())
         self.assertEqual(result['status'], 'partial')
         self.assertEqual(result['retention']['status'], 'stored')
+        self.assertEqual(result['content_update']['reason_code'], 'publication_deferred_to_web_plate')
         self.profile.reload()
+        from opsfeast.staged_execution import Executions
+        self.assertEqual(self.profile.retention.run(result['observation_run_id'])['web_run_id'], spec['web_run_id'])
+        self.assertEqual(Executions(self.profile.root).read(result['execution_id'])['web_run_id'], spec['web_run_id'])
         saved = inspect_host(self.profile, 'node', domain='identity')
         row = next(r for r in saved['items'] if r['property_id'] == 'identity.local_users')
         self.assertTrue(row['evidence'])
@@ -253,6 +287,46 @@ class RecipeRunTests(unittest.TestCase):
         self.assertEqual(result['tasks'][0]['reason_code'], 'worker_deadline')
         self.assertEqual(result['tasks'][0]['local_termination'], 'confirmed')
         self.assertEqual(result['remote_cleanup'], 'unknown')
+
+    def test_grouped_stage_events_are_ordered_and_heartbeats_never_renew_timers(self):
+        from opsfeast.recipe_worker_progress import WorkerProgress
+        worker = WorkerProgress(['first', 'second'], 100, 30)
+        self.assertEqual(list(worker.receive(b'col', 110)), [])
+        self.assertEqual([s.key for s in worker.receive(b'lect\n', 111)], ['collect'])
+        self.assertEqual(worker.deadline, 141)
+        self.assertEqual(list(worker.receive(b'collect\nheartbeat\nsave:3\n', 140)), [])
+        self.assertEqual(worker.deadline, 141)
+        self.assertEqual([s.key for s in worker.receive(b'save:1\nsave:2\n', 140)], ['save:1','save:2'])
+        self.assertEqual(worker.deadline, 170)
+        self.assertEqual(list(worker.receive(b'save:1\nrebuild\n', 170)), [])
+        self.assertEqual(worker.stage.key, 'save:2')
+
+    def test_grouped_worker_distinguishes_stage_and_total_timeout(self):
+        real = subprocess.Popen
+        def launch(argv, **kwargs):
+            child = r"""
+import json,os,sys,time
+spec=json.load(sys.stdin)
+fd=spec['progress_fd']
+os.write(fd,b'collect\n')
+while True:
+    print('save:1', file=sys.stderr, flush=True)
+    time.sleep(.04)
+"""
+            return real([sys.executable,'-u','-c',child], **kwargs)
+        selection = self.selection('system/inventory/hardware')
+        selection['recipes'].append({'reference': 'system/inventory/network-state', 'vars': {}, 'inputs': []})
+        for total, stage, reason in [(4, .8, 'worker_stage_deadline'), (.8, 4, 'worker_deadline')]:
+            with self.subTest(reason=reason):
+                preview = self.service.preview(selection)
+                with patch('opsfeast.recipe_runs.subprocess.Popen', side_effect=launch), \
+                     patch('opsfeast.recipe_runs.WORKER_DEADLINE', total), \
+                     patch('opsfeast.recipe_runs.WORKER_STAGE_DEADLINE', stage):
+                    result = self.wait(self.service.start(preview['preview_id'], True)['id'])
+                self.assertEqual({task['reason_code'] for task in result['tasks']}, {reason})
+                self.assertEqual({task['worker_stage'] for task in result['tasks']}, {'collect'})
+                self.assertTrue(any(event.get('stage') == 'collect' and 'Collecting through shared host connection' in event['text']
+                                    for event in result['progress_events']))
 
     def test_stop_owned_worker_skips_remaining_and_never_claims_remote_cleanup(self):
         selection = self.selection(hosts=['node', 'other'])
@@ -352,9 +426,67 @@ class RecipeRunTests(unittest.TestCase):
         self.assertEqual(result['execution_status'], 'success')
         self.assertTrue(result['river_progress_truncated'])
         store = Executions(self.profile.root, installation=self.root)
-        blocks = store.records.snapshot(result['id'])['blocks']
+        blocks = [block for block in store.records.snapshot(result['id'])['blocks']
+                  if block['title'] != 'Background publication']
         self.assertEqual(len(blocks), 3)
         self.assertIn('Progress truncated', store.records.content(result['id'], blocks[1]['id'])['text'])
+
+    def test_background_publication_failure_preserves_execution_and_uses_a_separate_river_status(self):
+        from opsfeast.staged_execution import Executions
+        from observation_runs import start
+        entered, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+
+        def invoke(task, spec, record):
+            self.assertTrue(spec['defer_publication'])
+            start(self.profile.root, [{'host_id': 'node'}], task['reference'], web_run_id=record['id'])
+            task.update(state='success', result={'status': 'success'})
+
+        def dispatch(root):
+            entered.set()
+            self.assertTrue(release.wait(8))
+            return {'status': 'failed'}
+
+        preview = self.service.preview(self.selection())
+        with patch.object(self.service, '_invoke', invoke), patch('retention_store.refresh_content', side_effect=dispatch) as refresh:
+            identifier = self.service.start(preview['preview_id'], True)['id']
+            execution = self.wait(identifier)
+            self.assertTrue(entered.wait(3))
+            self.assertEqual(execution['state'], 'completed')
+            self.assertIsNone(self.service.active)
+            self.assertEqual(self.service.show(identifier, 'main')['publication']['status'], 'publishing')
+            publisher = self.service.publisher
+            release.set()
+            publisher.join(3)
+            refresh.assert_called_once_with(self.profile.root)
+        record = self.service.show(identifier, 'main')
+        self.assertEqual(record['publication']['status'], 'failed')
+        self.assertEqual(record['execution_status'], 'success')
+        store = Executions(self.profile.root, installation=self.root)
+        blocks = store.records.snapshot(identifier)['blocks']
+        self.assertTrue(any(b['title'] == 'Background publication' and b['status'] == 'failed' for b in blocks))
+
+    def test_startup_resumes_queued_publication_and_records_inflight_uncertainty(self):
+        from uuid import uuid4
+        from opsfeast.recipe_runs import now
+        queued, interrupted = str(uuid4()), str(uuid4())
+        for identifier, status in ((queued, 'queued'), (interrupted, 'publishing')):
+            self.service._save({'id': identifier, 'profile': 'main',
+                'profile_binding': self.service._profile_binding('main'),
+                'created_at': now(), 'completed_at': now(), 'state': 'completed',
+                'publication': {'status': status}})
+        with patch.object(self.service, '_publication_river'), \
+             patch('observation_runs.list_runs', return_value=[{'web_run_id': queued}]), \
+             patch('retention_store.refresh_content', return_value={'status':'success'}) as publish:
+            self.service.resume_publication()
+            publisher = self.service.publisher
+            if publisher:
+                publisher.join(3)
+            publish.assert_called_once_with(self.profile.root)
+        self.assertEqual(self.service.show(queued, 'main')['publication']['status'], 'success')
+        record = self.service.show(interrupted, 'main')
+        self.assertEqual(record['publication']['status'], 'unknown')
+        self.assertEqual(record['state'], 'completed')
 
 
 import test_web_preview as web
@@ -418,6 +550,11 @@ class RecipeRunWebTests(unittest.IsolatedAsyncioTestCase):
             app.state.recipe_runs.thread.join(2)
         run=json.loads(raw)
         self.assertEqual((await self.request('/api/v1/recipe-runs/'+run['id']+'?profile=main',headers=auth,app=app))[0],200)
+        path = '/api/v1/recipe-runs/' + run['id'] + '/commands?profile=main&host=node'
+        self.assertEqual((await self.request(path, app=app))[0], 401)
+        status, _, data = await self.request(path, headers=auth, app=app)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(data)['hosts'], ['node'])
         self.assertEqual((await self.request('/api/v1/recipe-runs/preview','POST',body=b'{}',headers=auth,app=app))[0],415)
         self.assertEqual((await self.request('/api/v1/recipe-runs/preview','POST',body=b'x'*65537,headers=auth+content,app=app))[0],413)
         app.state.recipe_runs.close()

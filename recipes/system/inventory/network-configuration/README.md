@@ -1,6 +1,6 @@
 # Network configuration
 
-Recipe `system/inventory/network-configuration` **0.1.0**, Python-routines **0.1.0**. This is an independently
+Recipe `system/inventory/network-configuration` **0.1.3**, Python-routines **0.1.0**. This is an independently
 runnable collection recipe and a member of the [Overview meal](../overview/README.md).
 It calls the shared reviewed `opsfeast.inventory.service` collector; it never
 owns a connection, escalates privilege itself or dispatches consumers in its body.
@@ -44,6 +44,23 @@ Collection, retention and consumer delivery have independent receipts. A meal li
 these records; it does not create an anonymous duplicate Overview observation.
 Reading retained data or rebuilding consumers never reconnects to hosts.
 
+On ESXi, the recipe reads VMkernel IPv6 addresses and prefix lengths using the
+[ESXCLI address list command](https://developer.broadcom.com/xapis/esxcli-command-reference/latest/namespace/esxcli_network.html).
+Both IPv6 fields share that command's evidence. A successful empty list completes
+both fields with zero samples. Failed queries and unrecognized output leave
+coverage gaps. Earlier results that skipped IPv6 still report it as uncollected.
+Reference IP recovery continues to use the independent ESXi IPv4 source.
+
+For ESXi VMkernel interface names, MAC addresses and MTUs, the recipe reads
+`esxcli network ip interface list`. DNS sources come from
+`esxcli network ip dns server list` for each discovered TCP/IP stack. ESXi DNS
+samples contain one object per successful query with `stack`, `command`, and
+`entries` in resolver order. Empty entries represent a successful query with no
+configured servers. Failed queries leave coverage incomplete and retain their
+command evidence. If stack discovery fails, the recipe still tries the default
+stack and records incomplete coverage.
+[ESXi DNS reference](https://knowledge.broadcom.com/external/article/384865)
+
 ## Fields
 
 - `network.interfaces.name`
@@ -71,4 +88,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-25 15:30:52*

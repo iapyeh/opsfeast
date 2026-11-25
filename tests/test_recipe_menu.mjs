@@ -23,20 +23,32 @@ test('review requires confirmation and explains identity enabled overrides consu
 });
 test('run evidence preserves partial receipts interruptions unknown cleanup and escaped progress',()=>{
  const html=renderRun({id:'id',profile:'main',state:'stopped',remote_cleanup:'unknown',tasks:[{host_id:'node',reference:'ref',state:'partial',progress:'<script>secret</script>',local_termination:'confirmed',result:{retention:{status:'failed'},content_update:{status:'failed'}}}]},e);
- assert.match(html,/有未完成項目/);assert.match(html,/保存：失敗/);assert.match(html,/後續呈現／通知：失敗/);assert.doesNotMatch(html,/詳細回執與來源證據/);assert.match(html,/遠端清理未知/);assert.match(html,/target="_blank" rel="noopener" href="\/hosts\?profile=main&amp;host=node/);assert.doesNotMatch(html,/<script>/);assert.doesNotMatch(html,/id="recipe-stop"/);
+ assert.match(html,/有未能蒐集的資料/);assert.match(html,/保存：失敗/);assert.match(html,/後續呈現／通知：失敗/);assert.doesNotMatch(html,/詳細回執與來源證據/);assert.match(html,/遠端清理未知/);assert.match(html,/href="#recipe-command-river" data-river-host="node"/);assert.doesNotMatch(html,/<script>/);assert.doesNotMatch(html,/id="recipe-stop"/);
 });
 test('login retains the exact recipe selection or saved run without open redirects',()=>{
  assert.equal(loginDestination('?next='+encodeURIComponent('/recipe-plate?profile=main&run=id')),'/recipe-plate?profile=main&run=id');
  for(const next of ['//evil/recipes','/recipes?command=bad','/recipes?profile=a&profile=b','/recipes#bad'])assert.equal(loginDestination('?next='+encodeURIComponent(next)),'/workspace');
 });
-test('mount uses only default Profile and discovery never sends a mutation',async()=>{
+test('plate links to the active river in the default Profile with read-only requests',async()=>{
  class Element {innerHTML='';textContent='';nodes={};events={};querySelector(s){return this.nodes[s]??=new Element();}querySelectorAll(){return [];}addEventListener(n,f){this.events[n]=f;}}
- const root=new Element(),calls=[];
- await mountRecipeMenu(root,{e,search:'?profile=other',profiles:{default_profile:'main',profiles:[{name:'main'},{name:'other'}]},fetchImpl:async(path,options)=>{
-  calls.push([path,options]);return {ok:true,json:async()=>path.includes('recipe-menu')?{items:[],sets:[],sources:[],hosts:[],status:'success',blueprint:{capabilities:[],domains:[]}}:{items:[]}};
- }});
- assert.match(calls[0][0],/recipe-menu\?profile=main/);assert.equal(calls.length,1);assert.ok(calls.every(([,o])=>!o.method));
- assert.match(root.innerHTML,/執行餐盤/);assert.match(root.querySelector('#recipe-plate-content').innerHTML,/尚未挑選 Recipes/);
+ for(const state of ['running','stopping','interrupted','success','unavailable']){
+  const root=new Element(),calls=[];
+  await mountRecipeMenu(root,{e,search:'?profile=other',profiles:{default_profile:'main',profiles:[{name:'main'},{name:'other'}]},fetchImpl:async(path,options)=>{
+   calls.push([path,options]);
+   if(path==='/api/v1/recipe-menu?profile=main')return {ok:true,json:async()=>({items:[],sets:[],hosts:[],status:'success'})};
+   if(state==='unavailable')return {ok:false,json:async()=>({detail:'unavailable'})};
+   return {ok:true,json:async()=>({items:[{id:'completed',state:'success'},{id:'run&fixture',state}]})};
+  }});
+  assert.deepEqual(calls,[['/api/v1/recipe-menu?profile=main',{}],['/api/v1/recipe-runs?profile=main',{}]]);
+  assert.match(root.innerHTML,/執行餐盤/);
+  assert.doesNotMatch(root.innerHTML,/執行紀錄|history=1|瀏覽與審閱 Recipes/);
+  assert.match(root.querySelector('#recipe-plate-content').innerHTML,/尚未挑選 Recipes/);
+  const link=root.querySelector('#menu-active-run').innerHTML;
+  if(state==='running'||state==='stopping'){
+   assert.match(link,/href="\/recipe-plate\?profile=main&amp;run=run%26fixture"/);
+   assert.match(link,state==='running'?/開啟執行中的餐盤河道/:/開啟停止中的餐盤河道/);
+  }else assert.equal(link,'');
+ }
 });
 
 test('inventory picker defaults exclude sensors; job and individual property selections are explicit',()=>{

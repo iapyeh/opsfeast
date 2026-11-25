@@ -1,21 +1,81 @@
 """Bounded read-only activity projections; synthetic saved evidence only."""
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
 from opsfeast.recipe_activity import activity_summary
 
 
 class ActivitySummaryTests(unittest.TestCase):
+    def test_plate_gap_status_reads_saved_evidence_before_expansion(self):
+        from opsfeast.recipe_activity import attach_plate_gap_status
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            result = root/'observations'/'saved.json'
+            result.parent.mkdir()
+            result.write_text('first')
+            task = {'reference': 'system/inventory/resource-metrics', 'host_id': 'node',
+                    'state': 'partial', 'result': {'result_path': str(result)}}
+            plate = {'tasks': [task]}
+            summary = {'host_id': 'node', 'only_ignored_fields': True}
+            with patch('result_diagnostics.diagnose', return_value=summary) as diagnose:
+                self.assertTrue(attach_plate_gap_status(root, plate)['tasks'][0]['only_ignored_fields'])
+                attach_plate_gap_status(root, plate)
+                diagnose.assert_called_once_with(root, 'observations/saved.json', kind='operation')
+                result.write_text('revised')
+                diagnose.return_value = {**summary, 'only_ignored_fields': False}
+                self.assertFalse(attach_plate_gap_status(root, plate)['tasks'][0]['only_ignored_fields'])
+                self.assertEqual(diagnose.call_count, 2)
+
+    def test_timeout_can_find_saved_member_without_changing_worker_outcome(self):
+        from opsfeast.recipe_activity import interrupted_task_result
+        start = '2026-11-24T01:34:10Z'
+        end = '2026-11-24T01:44:10Z'
+        sampled = '2026-11-24T01:34:30Z'
+        task = {'reference': 'hardware', 'host_id': 'node', 'composition': True,
+                'reason_code': 'worker_deadline', 'started_at': start, 'completed_at': end}
+        plate = {'id': 'plate', 'tasks': [task, {**task, 'reference': 'system'}]}
+        batch = {'run_id': 'obs', 'recipe_reference': 'feast/meal', 'started_at': sampled,
+                 'targets': [{'host_id': 'node'}]}
+        result = {'result_id': 'observations/member.json', 'recipe_reference': 'hardware', 'host_id': 'node',
+                  'recipe_id': 'member', 'observation_run_id': 'obs', 'completed_at': sampled,
+                  'status': 'success', 'retention': {'status': 'stored'}}
+        rows = [result, {**result, 'recipe_id': 'recipe-meal', 'result_id': 'observations/meal.json'}]
+        profile = SimpleNamespace(root=None, retention=SimpleNamespace(runs=lambda: [batch]),
+                                  results=lambda **_: {'results': rows})
+        wrapper = {'meal_run_id': 'meal', 'children': [
+            {'recipe': {'reference': ref}, 'source_observation_id': ref} for ref in ('hardware', 'system')]}
+        with patch('recipe_reports.show_result', side_effect=[wrapper, {'meal_run_id': 'meal', 'source_observation_id': 'hardware'}]):
+            self.assertEqual(interrupted_task_result(profile, plate, 0), {
+                'result_id': result['result_id'], 'status': 'success', 'completed_at': sampled,
+                'retention_status': 'stored', 'association': 'matched'})
+        self.assertEqual(task['reason_code'], 'worker_deadline')
+        wrapper['children'].pop()
+        with patch('recipe_reports.show_result', side_effect=[wrapper, {'meal_run_id': 'meal', 'source_observation_id': 'hardware'}]):
+            self.assertIsNone(interrupted_task_result(profile, plate, 0))
+        batch['web_run_id'] = plate['id']
+        self.assertEqual(interrupted_task_result(profile, plate, 0)['association'], 'recorded')
+        rows.append({**result, 'result_id': 'observations/ambiguous.json'})
+        self.assertIsNone(interrupted_task_result(profile, plate, 0))
+
     def test_staged_parent_and_worker_observations_form_one_activity_row(self):
         from opsfeast.recipe_activity import group_web_activity
-        parent = {'id': 'plate', 'river_url': '/console/plate/history', 'stage': None}
+        parent = {'time': '2026-11-18T00:00:00Z', 'status': 'completed_with_gaps',
+                  'recipe_reference': 'system/inventory/hardware',
+                  'recipe_references': ['system/inventory/hardware'], 'river_url': '/console/plate/history'}
         workers = [{'id': 'batch-' + host, 'web_run_id': 'plate', 'time': '2026-11-18T01:00:00Z',
                     'title': 'Recipe', 'recipe_reference': 'system/inventory/hardware',
                     'recipe_titles': ['Recipe'], 'meal_titles': [], 'status': 'success',
                     'details': {'targets': [{'host_id': host, 'status': 'success', 'retention_status': 'stored'}]},
                     'result_links': [{'result_id': host + '.json', 'host_id': host}]} for host in ('a', 'b')]
-        for items in ([parent, *workers], [*workers, parent]):
-            (row,) = group_web_activity(items)
+        for items in (workers, list(reversed(workers))):
+            (row,) = group_web_activity(items, {'plate': parent})
             self.assertEqual(row['id'], 'plate')
             self.assertEqual(row['river_url'], parent['river_url'])
+            self.assertEqual(row['status'], parent['status'])
+            self.assertEqual(row['time'], parent['time'])
             self.assertEqual(len(row['result_links']), 2)
             self.assertEqual({target['host_id'] for target in row['details']['targets']}, {'a', 'b'})
 

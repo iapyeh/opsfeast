@@ -29,19 +29,52 @@ export async function reviewPlate(root,{profile,selection,e,api,onEdit,onStarted
  const draw=plan=>{
   root.innerHTML=renderReview({...plan,threads:runtimeThreads},e,catalog);
   const confirm=root.querySelector('#recipe-confirm'),start=root.querySelector('#recipe-start'),threads=root.querySelector('#recipe-threads');
+  const edit=root.querySelector('#recipe-edit');
+  const status=root.querySelector('#recipe-start-status');
+  const statusText=root.querySelector('#recipe-start-status-text');
+  const previewStatus=root.querySelector('#recipe-preview-status');
+  const errorNotice=root.querySelector('#recipe-execution-error');
+  const startLabel=start.textContent;
+  const reviewed='驗證完成，現在可以勾選確認後執行。';
+  let starting=false;
   const valid=()=>Number.isSafeInteger(Number(runtimeThreads))&&Number(runtimeThreads)>0;
+  const updateStart=()=>{start.disabled=starting||!!plan.pending||!confirm.checked||!valid();};
   confirm.checked=false;confirm.disabled=!!plan.pending;start.disabled=true;
-  root.querySelector('#recipe-preview-status').textContent=plan.pending?waiting():'驗證完成，現在可以勾選確認後執行。';
+  previewStatus.textContent=plan.pending?waiting():reviewed;
   threads.addEventListener('input',()=>{
    runtimeThreads=threads.value;typedThreads=true;
-   start.disabled=!!plan.pending||!confirm.checked||!valid();
+   updateStart();
    root.querySelector('#recipe-threads-notice').textContent=valid()?'僅用於這次執行，不會儲存到餐盤或套餐。':'請輸入大於零的整數。';
   });
-  confirm.addEventListener('change',()=>{start.disabled=!!plan.pending||!confirm.checked||!valid();});
-  root.querySelector('#recipe-edit').addEventListener('click',()=>{stopTimer();root.recipeReviewRequest=null;onEdit();});
+  confirm.addEventListener('change',updateStart);
+  edit.addEventListener('click',()=>{
+   if(starting)return;
+   stopTimer();root.recipeReviewRequest=null;onEdit();
+  });
   start.addEventListener('click',async()=>{
-   if(plan.pending||!valid()||!confirm.checked||root.recipeReviewRequest!==request)return;start.disabled=true;
-   try{const run=await api('/api/v1/recipe-runs',{preview_id:plan.preview_id,confirmed:true,threads:Number(runtimeThreads)});onStarted(run);}catch(error){root.querySelector('#recipe-execution-error').textContent=error.message;start.disabled=false;}
+   if(starting||plan.pending||!valid()||!confirm.checked||root.recipeReviewRequest!==request)return;
+   starting=true;
+   updateStart();
+   confirm.disabled=threads.disabled=edit.disabled=true;
+   errorNotice.textContent='';
+   previewStatus.textContent='';
+   start.textContent='正在啟動…';
+   status.hidden=false;
+   statusText.textContent='正在重新核對這次的工作並建立執行紀錄，完成後會開啟執行河道。';
+   try {
+    const run=await api('/api/v1/recipe-runs',{preview_id:plan.preview_id,confirmed:true,threads:Number(runtimeThreads)});
+    if(root.recipeReviewRequest===request&&root.isConnected!==false)onStarted(run);
+   } catch(error) {
+    if(root.recipeReviewRequest!==request||root.isConnected===false)return;
+    starting=false;
+    confirm.disabled=threads.disabled=edit.disabled=false;
+    start.textContent=startLabel;
+    status.hidden=true;
+    statusText.textContent='';
+    previewStatus.textContent=reviewed;
+    errorNotice.textContent=error.message;
+    updateStart();
+   }
   });
  };
  draw(draftReview(profile,selection,catalog));

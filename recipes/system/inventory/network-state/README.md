@@ -1,6 +1,6 @@
 # Network operational state
 
-Recipe `system/inventory/network-state` **0.1.0**, Python-routines **0.1.0**. This is an independently
+Recipe `system/inventory/network-state` **0.1.2**, Python-routines **0.1.0**. This is an independently
 runnable collection recipe and a member of the [Overview meal](../overview/README.md).
 It calls the shared reviewed `opsfeast.inventory.service` collector; it never
 owns a connection, escalates privilege itself or dispatches consumers in its body.
@@ -44,6 +44,19 @@ Collection, retention and consumer delivery have independent receipts. A meal li
 these records; it does not create an anonymous duplicate Overview observation.
 Reading retained data or rebuilding consumers never reconnects to hosts.
 
+On ESXi, interface state comes from the physical NIC `Link Status` column in
+`esxcli network nic list`. VMkernel administrative enablement is separate from
+operational state.
+
+The recipe discovers TCP/IP stacks with `esxcli network ip netstack list` and
+queries IPv4 and IPv6 routes separately for each stack. ESXi route samples
+contain one object per successful query, with `stack`, `family`, `command`, and
+`entries` holding the reported route columns. Empty entries represent a successful
+empty query. Failed queries leave coverage incomplete and retain their command
+evidence. If stack discovery fails, the recipe still tries the default stack and
+records incomplete coverage.
+[ESXCLI network reference](https://developer.broadcom.com/xapis/esxcli-command-reference/latest/namespace/esxcli_network.html)
+
 ## Fields
 
 - `network.interfaces.state`
@@ -62,4 +75,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-25 15:30:52*

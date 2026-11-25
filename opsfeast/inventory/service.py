@@ -8,6 +8,7 @@ from opsfeast import ConfigError
 from host_runtime import now
 
 from ..inspection_snapshot import cached
+from .esxi_metrics import LOAD_RATIO_PROPERTIES
 
 ROOT=Path(__file__).parent
 
@@ -65,9 +66,16 @@ def finalize(results):
                 group['started_at']=min(group['started_at'],receipt['started_at']);group['observed_at']=max(group['observed_at'],stamp)
                 group['coverage'].append({'property':name,'complete':False,'source_id':source,'observed_at':stamp})
                 group['samples'].append({'property':name,'keys':{},'value':None,'status':'unavailable','reason_code':receipt['reason_code'],'source_id':source,'observed_at':stamp})
-    for group in groups.values():group['status']='success' if all(c['complete'] for c in group['coverage']) else 'partial' if any(s['status']=='success' for s in group['samples']) else 'failed'
+    for group in groups.values():
+        coverage = group['coverage']
+        group['status'] = ('success' if all(c['complete'] for c in coverage)
+                           else 'partial' if any(s['status'] == 'success' for s in group['samples']) else 'failed')
     status='success' if groups and all(g['status']=='success' for g in groups.values()) else 'partial' if any(g['status'] in ('partial','success') for g in groups.values()) else 'failed'
     definitions={c['property']:data['properties'][c['property']] for g in groups.values() for c in g['coverage']}
+    # Keep the original catalog identity for observations with no ESXi ratio fields.
+    if not LOAD_RATIO_PROPERTIES.keys() & definitions.keys():
+        data = dict(data, modules={name: module for name, module in data['modules'].items() if name != 'opsfeast-esxi-metrics'},
+                    properties={name: spec for name, spec in data['properties'].items() if name not in LOAD_RATIO_PROPERTIES})
     payload={'host_id':results[0]['host_id'],'started_at':started,'observed_at':observed,'status':status,'groups':list(groups.values()),'probes':probes,'platform':platform,
              'definition_sha256':hashlib.sha256(json.dumps(data,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()).hexdigest(),
              'property_definitions':definitions,'actor':{'username':None,'effective_uid':None,'mode':'unverified'},

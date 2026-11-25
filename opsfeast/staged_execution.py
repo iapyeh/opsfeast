@@ -78,7 +78,7 @@ class Executions:
         atomic(self.path(state['id']), json.dumps(state, ensure_ascii=False, allow_nan=False) + '\n')
 
     def begin(self, *, reference, title, version, fingerprint, stages, hosts, trigger,
-              scope='hosts', execution_id=None, members=None):
+              scope='hosts', execution_id=None, members=None, web_run_id=None):
         if (not stages or scope not in ('hosts', 'controller')
                 or (scope == 'hosts' and not hosts) or (scope == 'controller' and hosts)
                 or len(set(hosts)) != len(hosts)):
@@ -103,6 +103,8 @@ class Executions:
                  'scope': scope, 'river': self.river_links(execution_id)}
         if members is not None:
             state['members'] = members
+        if web_run_id is not None:
+            state['web_run_id'] = identifier(web_run_id)
         with _locked(path):
             if path.exists():
                 raise ConfigError('Recipe execution already exists')
@@ -220,14 +222,14 @@ class PythonStage:
         self.state = store.claim(execution_id, self.stage_id, 'python', binding=identity)
 
     @classmethod
-    def start(cls, root, item, hosts, *, trigger, execution_id=None):
+    def start(cls, root, item, hosts, *, trigger, execution_id=None, web_run_id=None):
         from .recipe_install import fingerprint
         metadata = item['descriptor']
         identity = binding(item['reference'], metadata, fingerprint(Path(item['directory'])), hosts)
         store = Executions(root)
         if execution_id is None:
             execution_id = store.begin(
-                **identity, stages=stages(metadata), title=item.get('title'), trigger=trigger,
+                **identity, stages=stages(metadata), title=item.get('title'), trigger=trigger, web_run_id=web_run_id,
                 scope='controller' if metadata.get('kind') == 'report' or metadata.get('runner', {}).get('contract') == 'python-report' else 'hosts',
             )['id']
         return cls(store, execution_id, identity)

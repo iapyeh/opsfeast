@@ -1,6 +1,6 @@
 # Services and listening endpoints
 
-Recipe `system/inventory/services` **0.1.0**, Python-routines **0.1.0**. This is an independently
+Recipe `system/inventory/services` **0.1.2**, Python-routines **0.1.0**. This is an independently
 runnable collection recipe and a member of the [Overview meal](../overview/README.md).
 It calls the shared reviewed `opsfeast.inventory.service` collector; it never
 owns a connection, escalates privilege itself or dispatches consumers in its body.
@@ -44,6 +44,15 @@ Collection, retention and consumer delivery have independent receipts. A meal li
 these records; it does not create an anonymous duplicate Overview observation.
 Reading retained data or rebuilding consumers never reconnects to hosts.
 
+On ESXi the recipe discovers TCP/IP stacks and runs
+`esxcli network ip connection list --netstack=STACK` per stack. Each successful
+query retains its stack, exact command, and entries. TCP entries report the
+`LISTEN` state. UDP entries with a nonzero local port report the `BOUND` state.
+An empty entries list represents a successful query with no matching endpoints.
+Failed or unattempted queries remain coverage gaps with command evidence when
+available. If discovery fails, the default stack is still tried and coverage
+remains incomplete. [ESXCLI reference](https://developer.broadcom.com/xapis/esxcli-command-reference/latest/namespace/esxcli_network.html)
+
 ## Fields
 
 - `network.listening_endpoints`
@@ -62,4 +71,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-25 15:53:12*

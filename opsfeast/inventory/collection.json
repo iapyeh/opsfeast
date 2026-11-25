@@ -30,6 +30,11 @@
       "namespace": "urn:opsfeast:yang:inventory",
       "revision": "2026-10-20",
       "source": "opsfeast-inventory.yang"
+    },
+    "opsfeast-esxi-metrics": {
+      "namespace": "urn:opsfeast:yang:esxi-metrics",
+      "revision": "2026-11-25",
+      "source": "recipes/system/inventory/resource-metrics/opsfeast-esxi-metrics.yang"
     }
   },
   "jobs": {
@@ -1212,6 +1217,57 @@
       "keys": [],
       "column": null,
       "description": "metrics: load 15m",
+      "mapping": "extension",
+      "key_paths": {}
+    },
+    "metrics.esxi.cpu_load_ratio_1m": {
+      "id": "metrics.esxi.cpu_load_ratio_1m",
+      "job": "resource-metrics",
+      "type": "number",
+      "unit": "ratio",
+      "fraction_digits": 6,
+      "yang_path": "/opsfeast-esxi-metrics:esxi-metrics/cpu-load-ratio-1m",
+      "module": "opsfeast-esxi-metrics",
+      "namespace": "urn:opsfeast:yang:esxi-metrics",
+      "revision": "2026-11-25",
+      "source": "recipes/system/inventory/resource-metrics/opsfeast-esxi-metrics.yang",
+      "keys": [],
+      "column": null,
+      "description": "ESXi esxtop physical CPU load averaged over 1 minutes, normalized to host CPU capacity.",
+      "mapping": "extension",
+      "key_paths": {}
+    },
+    "metrics.esxi.cpu_load_ratio_5m": {
+      "id": "metrics.esxi.cpu_load_ratio_5m",
+      "job": "resource-metrics",
+      "type": "number",
+      "unit": "ratio",
+      "fraction_digits": 6,
+      "yang_path": "/opsfeast-esxi-metrics:esxi-metrics/cpu-load-ratio-5m",
+      "module": "opsfeast-esxi-metrics",
+      "namespace": "urn:opsfeast:yang:esxi-metrics",
+      "revision": "2026-11-25",
+      "source": "recipes/system/inventory/resource-metrics/opsfeast-esxi-metrics.yang",
+      "keys": [],
+      "column": null,
+      "description": "ESXi esxtop physical CPU load averaged over 5 minutes, normalized to host CPU capacity.",
+      "mapping": "extension",
+      "key_paths": {}
+    },
+    "metrics.esxi.cpu_load_ratio_15m": {
+      "id": "metrics.esxi.cpu_load_ratio_15m",
+      "job": "resource-metrics",
+      "type": "number",
+      "unit": "ratio",
+      "fraction_digits": 6,
+      "yang_path": "/opsfeast-esxi-metrics:esxi-metrics/cpu-load-ratio-15m",
+      "module": "opsfeast-esxi-metrics",
+      "namespace": "urn:opsfeast:yang:esxi-metrics",
+      "revision": "2026-11-25",
+      "source": "recipes/system/inventory/resource-metrics/opsfeast-esxi-metrics.yang",
+      "keys": [],
+      "column": null,
+      "description": "ESXi esxtop physical CPU load averaged over 15 minutes, normalized to host CPU capacity.",
       "mapping": "extension",
       "key_paths": {}
     },
