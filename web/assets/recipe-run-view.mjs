@@ -1,7 +1,7 @@
 import {renderTaskActivity} from './activity-summary.mjs';
 import {mountCommandRiver,renderSourceCommand} from './recipe-command-river.mjs';
 import {linuxOnlySkip,states} from './locales/recipe-menu-zh-TW.mjs';
-import {emptyNetworkScope} from './locales/workspace-zh-TW.mjs';
+import {deviceCoverageText,emptyNetworkScope} from './locales/workspace-zh-TW.mjs';
 const url=(path,profile,extra={})=>path+'?'+new URLSearchParams({profile,...extra});
 import {formatDateTime} from './i18n.mjs';
 export const isActiveRun=run=>['running','stopping'].includes(run.state);
@@ -48,7 +48,7 @@ function renderRemoteCleanup(run,e){
  if(run.recovery)messages.push('服務重啟後沒有重試此工作。');
  return messages.length?`<p class="field-hint" data-result-key="cleanup">${e(messages.join(''))}</p>`:'';
 }
-const reasons={esxi_processor_capacity_not_applicable:'忽略（N/A）· Processor 裝置不適用容量欄位',esxi_virtualization_bare_metal:'忽略（N/A）· ESXi 裸機',esxi_virtualization_unconfirmed:'未確認 · ESXi 的執行環境證據不足',network_not_collected:'本次未採集',esxi_linux_load_not_applicable:'忽略（N/A）· ESXi 採用 metrics.esxi.cpu_load_ratio_* 欄位',esxi_load_normalized:'已查詢 ESXi 負載比值，單位與工作數不同',esxi_memory_semantics_differ:'ESXi 未提供同義的可用記憶體或 PSI 指標',esxi_inodes_not_collected:'本次未執行 ESXi inode 查詢',esxi_swap_pool_not_collected:'ESXi swap 容量缺少已確認的同義來源',storage_scope_incomplete:'部分儲存來源未能採集',budget_exhausted:'採集時間用盡，未執行查詢',probe_or_parse_failed:'查詢或解析失敗',ipv6_not_collected:'本次未採集 IPv6',value_not_reported:'來源未提供數值',platform_unsupported:'平台不支援',not_supported:'不支援',not_attempted:'未採集',command_failed:'採集命令失敗',permission_denied:'權限不足',root_unavailable:'無法取得所需權限',worker_deadline:'執行逾時',stop_requested:'已停止',worker_output_limit:'結果超過大小限制',invalid_worker_output:'結果格式無法讀取',routine_meal_with_gaps:'部分採集未完成'};
+const reasons={esxi_processor_capacity_not_applicable:'忽略（N/A）· Processor 裝置不適用容量欄位',esxi_virtualization_bare_metal:'忽略（N/A）· ESXi 裸機',esxi_virtualization_unconfirmed:'未確認 · ESXi 的執行環境證據不足',network_not_collected:'本次未採集',esxi_linux_load_not_applicable:'忽略（N/A）· ESXi 採用 metrics.esxi.cpu_load_ratio_* 欄位',esxi_load_normalized:'已查詢 ESXi 負載比值，單位與工作數不同',macos_metric_no_equivalent_source:'目前的 macOS 探測未提供可對應的指標',esxi_memory_semantics_differ:'ESXi 未提供同義的可用記憶體或 PSI 指標',esxi_inodes_not_collected:'本次未執行 ESXi inode 查詢',esxi_swap_pool_not_collected:'ESXi swap 容量缺少已確認的同義來源',storage_scope_incomplete:'部分儲存來源未能採集',budget_exhausted:'採集時間用盡，未執行查詢',probe_or_parse_failed:'查詢或解析失敗',ipv6_not_collected:'本次未採集 IPv6',value_not_reported:'來源未提供數值',platform_unsupported:'平台不支援',not_supported:'不支援',not_attempted:'未採集',command_failed:'採集命令失敗',permission_denied:'權限不足',root_unavailable:'無法取得所需權限',worker_deadline:'執行逾時',stop_requested:'已停止',worker_output_limit:'結果超過大小限制',invalid_worker_output:'結果格式無法讀取',routine_meal_with_gaps:'部分採集未完成'};
 const reason=value=>value==='command_not_found'?'找不到指令':reasons[value]||value||'未提供原因';
 const ignoredReasons=new Set(['esxi_processor_capacity_not_applicable','esxi_virtualization_bare_metal','esxi_memory_semantics_differ','esxi_swap_pool_not_collected','esxi_load_normalized','esxi_linux_load_not_applicable']);
 const isIgnoredField=row=>ignoredReasons.has(row.reason_code);
@@ -131,9 +131,10 @@ function gaps(task,diagnosis,e,{hasActivity=false,sourceCommands}={}) {
  const renderTable=(entries,title)=>entries.length?`<table><thead><tr><th>${title}</th><th>原因</th></tr></thead><tbody>${entries.map(([row,index])=>{
   const fields=e((row.properties||[]).join('、')||row.property||'未列出欄位');
   const why=e(reason(row.reason_code));
+  const scope=deviceCoverageText(row);
   const {id,open,content,button}=sourceDisclosure(row,index);
-  const devices=row.devices?.length?`<br>裝置 <code>${e(row.devices.join('、'))}</code>`:'';
-  return `<tr><td>${fields}</td><td>${why}${button?' '+button:''}${devices}</td></tr>${id?`<tr id="${e(id)}"${open?'':' hidden'}><td colspan="2">${content}</td></tr>`:''}`;
+  const devices=row.devices?.length?`<br>裝置 <code>${e(row.devices.join('、'))}</code>${row.omitted_devices?`（另有 ${e(row.omitted_devices)} 個）`:''}`:'';
+  return `<tr><td>${fields}</td><td>${scope?e(scope)+'<br>':''}${why}${button?' '+button:''}${devices}</td></tr>${id?`<tr id="${e(id)}"${open?'':' hidden'}><td colspan="2">${content}</td></tr>`:''}`;
  }).join('')}</tbody></table>`:'';
  const indexed=rows.map((row,index)=>[row,index]);
  const table=renderTable(indexed.filter(([row])=>!isIgnoredField(row)),'未完成欄位');

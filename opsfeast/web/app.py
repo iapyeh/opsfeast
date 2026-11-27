@@ -174,7 +174,7 @@ def create_app(installation=None, *, data_root=None, agent_token=None, edit_toke
                         bounded_body=bounded_body,authenticated=authenticated,preview=app.state.note_bundle_preview)
 
     from .workspace_api import install as install_workspace
-    install_workspace(app, product=product, require_admin=require_admin)
+    install_workspace(app, product=product, require_admin=require_admin, json_body=json_body)
 
     from .recipe_api import install as install_recipe_execution
     install_recipe_execution(app, product=product, root=root, require_admin=require_admin, json_body=json_body)

@@ -118,22 +118,26 @@ def catalog(*, domain=None):
                        'Discovery never connects, imports recipe code, enables jobs or installs dependencies.']}
 
 
-def inspect_host(profile, host_id, *, domain=None, offset=0, limit=100):
+def inspect_host(profile, host_id, *, domain=None, offset=0, limit=100, all_samples=False, collection_id=None):
     """Project latest retained attempts. Values and times come only from saved data.
 
     Rows preserve namespace/reference/definition boundaries. Pagination applies to
-    properties; sample previews are bounded independently. Raw-only failures remain
+    properties. Request all_samples to include every sample in each returned
+    property attempt. Individual value previews remain bounded. Raw-only failures remain
     in saved-result diagnosis rather than being invented as retained observations.
     """
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 250:
         raise ConfigError('profiling offset/limit must be nonnegative / 1-250')
-    profile.hosts.get(host_id)
     result = catalog(domain=domain)
-    records = profile.retention.query(hosts=[host_id], kind='observation')['records']
+    records = collection_records(profile, host_id, collection_id)
+    if records is None:
+        return None
     # Reuse the tested latest-attempt semantics, including newer failed samples.
     from inventory_jobs import latest_groups
+    from .profiling_sources import SAMPLE_PREVIEW_LIMIT, latest, project
+    sample_limit = None if all_samples else SAMPLE_PREVIEW_LIMIT
     accepted = [r for r in records
-                if (r.get('retention_definition') or {}).get('contract') in ('inventory-job-observations','inventory-routine-observations')
+                if (r.get('retention_definition') or {}).get('contract') in INVENTORY_OBSERVATION_CONTRACTS
                 and (r.get('retention_definition') or {}).get('version') == '0.1.0']
     inventory_records = accepted
     groups = latest_groups(inventory_records)
@@ -147,6 +151,7 @@ def inspect_host(profile, host_id, *, domain=None, offset=0, limit=100):
             if ('system-inventory', name) not in bindings:
                 continue
             rows = [s for s in group['samples'] if s['property'] == name]
+            samples = rows[:sample_limit]
             success = sum(s['status'] == 'success' for s in rows)
             state = 'complete' if coverage['complete'] else 'partial' if success else 'unavailable'
             # No commands, stream output or host/account configuration in this view.
@@ -158,10 +163,9 @@ def inspect_host(profile, host_id, *, domain=None, offset=0, limit=100):
                 'reason_codes': sorted({s['reason_code'] for s in rows if s.get('reason_code')} | ({'connection_restoration_unverified'} if record['data'].get('connection_evidence') and not record['data']['connection_evidence'].get('restoration_verified') else set()) | ({'connection_cleanup_unverified'} if record['data'].get('connection_evidence') and not record['data']['connection_evidence'].get('cleanup_verified') else set())),
                 'routine_evidence':[r for r in record['data'].get('routine_evidence',[]) if name in r['properties']],
                 'connection_evidence':record['data'].get('connection_evidence'),
-                'samples': [_sample(s) for s in rows[:20]], 'samples_truncated': len(rows) > 20,
+                'samples': [_sample(s) for s in samples], 'samples_truncated': len(samples) < len(rows),
                 'definition': group['property_definitions'][name],
             })
-    from .profiling_sources import latest, project
     for provider in result['providers']:
         if provider['adapter'] == 'inventory-jobs':
             continue
@@ -171,7 +175,7 @@ def inspect_host(profile, host_id, *, domain=None, offset=0, limit=100):
         specs = [spec for item in result['capabilities'] for spec in item['properties'] if spec['provider_id'] == provider['id']]
         for record in latest(candidates):
             for spec in specs:
-                entries = project(record, provider, spec)
+                entries = project(record, provider, spec, sample_limit=sample_limit)
                 for entry in entries:
                     entry['samples'] = [_sample(sample) for sample in entry['samples']]
                 attempts.setdefault((provider['id'], spec['id']), []).extend(entries)
@@ -196,9 +200,68 @@ def inspect_host(profile, host_id, *, domain=None, offset=0, limit=100):
         'Complete means complete for one declared property scope, not the host or capability.',
         'Latest attempts may have mixed ages; complete does not mean fresh or healthy.',
         'Only registered contract versions are projected; raw-only failures require saved-result inspection.',
-        'At most 20 samples per property attempt are previewed; retention show provides the full record.',
     ])
+    if not all_samples:
+        result['limits'].append(f'At most {SAMPLE_PREVIEW_LIMIT} samples per property attempt are previewed; retention show provides the full record.')
     return result
+
+
+INVENTORY_OBSERVATION_CONTRACTS = ('inventory-job-observations', 'inventory-routine-observations')
+
+
+def _collection_id(record):
+    meal_id = record['data'].get('meal_run_id')
+    if isinstance(meal_id, str) and meal_id:
+        return 'meal:' + json.dumps([record['namespace'], meal_id], separators=(',', ':'))
+    return record['record_id']
+
+
+def _observation_order(record):
+    return datetime.fromisoformat(record['observed_at']), record['record_id']
+
+
+def collection_records(profile, host_id, collection_id=None):
+    """Scope retained observations to one saved collection for this host."""
+    profile.hosts.get(host_id)
+    records = profile.retention.query(hosts=[host_id], kind='observation')['records']
+    if collection_id is None:
+        return records
+    return [record for record in records if _collection_id(record) == collection_id] or None
+
+
+def collection_history(profile, host_id):
+    """List retained collections, using the newest saved observation's time."""
+    collections = {}
+    for record in collection_records(profile, host_id):
+        collections.setdefault(_collection_id(record), []).append(record)
+    items = [{'collection_id': identifier, 'observed_at': max(records, key=_observation_order)['observed_at'],
+              'record_ids': sorted({record['record_id'] for record in records})}
+             for identifier, records in collections.items()]
+    return {'items': sorted(items, key=lambda item: (item['observed_at'], item['collection_id']), reverse=True)}
+
+
+class CollectionChanged(ConfigError):
+    """The saved members no longer match the confirmed selection."""
+
+
+def delete_collections(profile, host_id, selection):
+    """Remove the confirmed set of local, unprotected observations for this host."""
+    from retention_store import delete_observation_batch
+    profile.hosts.get(host_id)
+
+    def select(all_records):
+        groups = {identifier: [] for identifier in selection}
+        for record in all_records:
+            if record['kind'] == 'observation' and record['host_id'] == host_id:
+                identifier = _collection_id(record)
+                if identifier in groups:
+                    groups[identifier].append(record)
+        for identifier, targets in groups.items():
+            if {record['record_id'] for record in targets} != set(selection[identifier]):
+                raise CollectionChanged('the selected collection changed or is outside local Retention')
+        return [record for records in groups.values() for record in records]
+
+    return delete_observation_batch(profile.root, select)
 
 
 def _sample(sample):

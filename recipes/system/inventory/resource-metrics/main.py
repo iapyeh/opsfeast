@@ -2,7 +2,7 @@
 from opsfeast.inventory.esxi_metrics import LOAD_RATIO_PROPERTIES, TASK_LOAD_PROPERTIES
 from opsfeast.inventory.service import collect as collect_fields, finalize as finish
 
-VERSION = '0.1.4'
+VERSION = '0.1.5'
 
 
 def collect(recipe):

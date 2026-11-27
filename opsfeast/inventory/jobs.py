@@ -8,7 +8,7 @@ import re
 import runpy
 import time
 
-from opsfeast.inventory import esxi_hardware, esxi_metrics, esxi_network, esxi_storage
+from opsfeast.inventory import esxi_hardware, esxi_metrics, esxi_network, esxi_storage, macos
 
 VERSION = '0.1.0'
 ROOT = Path(__file__).resolve().parent
@@ -74,9 +74,12 @@ def collect(actor, host, jobs, properties=None, *, timeout=30, budget=90, platfo
         'network.interfaces.state', 'network.interfaces.name', 'network.interfaces.mac',
         'network.interfaces.mtu', 'network.routes', 'network.dns_servers', 'network.listening_endpoints',
     } if platform == 'esxi' else set()
+    mac_fields = {name for name in names if name.startswith(('storage.filesystems.', 'storage.block_devices.'))
+                  or name in ('hardware.vendor', 'hardware.serial', 'hardware.uuid', 'system.virtualization',
+                              'network.listening_endpoints')} if platform == 'macos' else set()
     fields = set()
     for name in names:
-        if name in esxi_fields:
+        if name in esxi_fields or name in mac_fields:
             continue
         parts = name.split('.')
         if parts[0] in DETAILS['FIELDS'] and parts[1] in DETAILS['FIELDS'][parts[0]]:
@@ -236,8 +239,31 @@ def collect(actor, host, jobs, properties=None, *, timeout=30, budget=90, platfo
                 probe, report['probes'], stacks, discovery, [
                     (esxi_network.CONNECTIONS, None, esxi_network.listening_endpoints),
                 ])
+    mac_disk_models = {}
+    if 'storage.block_devices.model' in mac_fields:
+        devices, source = probe('diskutil list -plist', macos.block_devices)
+        if devices is not None:
+            devices = [dict(row) for row in devices if row['type'] == 'disk']
+            for row in devices[:32]:
+                row['model'], mac_disk_models[row['name']] = probe(
+                    'diskutil info -plist ' + row['name'], macos.disk_model)
+        base_values['storage.block_devices.model'] = devices, source
     for name in names:
-        if name == 'system.platform':
+        if name in mac_fields:
+            if name.startswith('storage.filesystems.'):
+                base_values[name] = probe('LC_ALL=C df -Pk', macos.df)
+            elif name.startswith('storage.block_devices.') and name != 'storage.block_devices.model':
+                base_values[name] = probe('diskutil list -plist', macos.block_devices)
+            elif name == 'storage.block_devices.model':
+                continue
+            elif name.startswith('hardware.'):
+                values, source = probe('ioreg -a -r -d 1 -c IOPlatformExpertDevice', macos.hardware)
+                base_values[name] = (values or {}).get(name.rsplit('.',1)[1]), source
+            elif name == 'system.virtualization':
+                base_values[name] = probe('sysctl -n kern.hv_vmm_present', macos.virtualization)
+            else:
+                base_values[name] = probe(macos.ENDPOINTS, macos.endpoints)
+        elif name == 'system.platform':
             base_values[name] = (platform, kernel_source) if platform else unavailable()
         elif name == 'system.kernel_name':
             base_values[name] = (kernel, kernel_source)
@@ -254,8 +280,15 @@ def collect(actor, host, jobs, properties=None, *, timeout=30, budget=90, platfo
             elif platform == 'esxi':
                 base_values[name] = ('VMware ESXi', kernel_source) if name.endswith('system_name') else probe('vmware -v')
         elif name.startswith('storage.inodes.') and name not in esxi_inode_fields:
-            base_values[name] = probe('LC_ALL=C df -Pi', inode_rows) if platform == 'linux' else unavailable()
+            base_values[name] = (
+                probe('LC_ALL=C df -Pi', inode_rows) if platform == 'linux' else
+                probe('LC_ALL=C df -ki', lambda text: macos.df(text, inodes=True)) if platform == 'macos' else
+                unavailable())
         elif name.startswith('storage.swap.'):
+            if platform == 'macos':
+                values, source = probe('LC_ALL=C sysctl -n vm.swapusage', macos.swap)
+                base_values[name] = (values or {}).get(name.rsplit('.',1)[1]), source
+                continue
             values, source = (
                 probe('cat /proc/meminfo', meminfo) if platform == 'linux' else
                 swap_result if platform == 'esxi' else unavailable()
@@ -280,6 +313,18 @@ def collect(actor, host, jobs, properties=None, *, timeout=30, budget=90, platfo
                     row for row in esxi_nic_rows if row.get('units')]
                 base_values[name] = (rows if rows or esxi_network_source['status'] == 'success' else None,
                                      esxi_network_source)
+            elif platform == 'macos':
+                if name in esxi_metrics.TASK_LOAD_PROPERTIES:
+                    values, source = probe('LC_ALL=C sysctl -n vm.loadavg', macos.load)
+                    base_values[name] = (values or {}).get(name), source
+                elif name == 'metrics.cpu_utilization_percent':
+                    base_values[name] = probe('LC_ALL=C top -l 2 -s 1 -n 0', macos.cpu)
+                elif name == 'metrics.disk_counters':
+                    base_values[name] = probe('LC_ALL=C iostat -Id -c 1', macos.disk_counters)
+                elif name == 'metrics.interface_counters' or name.startswith('metrics.interfaces.') and name != 'metrics.interfaces.in_discards':
+                    base_values[name] = probe('LC_ALL=C netstat -ibdn', macos.interface_counters)
+                else:
+                    base_values[name] = unavailable('macos_metric_no_equivalent_source')
             elif platform != 'linux':
                 base_values[name] = unavailable()
             elif name.startswith('metrics.interfaces.'):
@@ -393,6 +438,9 @@ def collect(actor, host, jobs, properties=None, *, timeout=30, budget=90, platfo
                 cell = row.get(column)
                 if name == 'network.interfaces.mac' and row.get('kind') == 'ether' and cell is None:
                     cell = row.get('address')
+                if platform == 'macos' and name in ('network.interfaces.mac', 'network.interfaces.address',
+                                                     'network.interfaces.kind') and cell is None:
+                    continue
                 if name == 'network.interfaces.address' and row.get('kind') == 'ether':
                     continue
                 if name == 'network.interfaces.prefix_length' and (
@@ -424,6 +472,8 @@ def collect(actor, host, jobs, properties=None, *, timeout=30, budget=90, platfo
         samples = []
         for keys,cell in rows:
             sample_source = esxi_nic_sources.get(keys.get('name'), source) if is_esxi_nic else source
+            if name == 'storage.block_devices.model':
+                sample_source = mac_disk_models.get(keys.get('name'), source)
             if name in esxi_inode_fields:
                 sample_source = esxi_inode_sources.get(keys.get('name'), source)
             if name == 'storage.filesystems.used_percent' and isinstance(cell,str):

@@ -372,7 +372,11 @@ def collect(session, report, platform, timeout, *, budget=90, fields=None):
             probe('storage', 'block_devices', 'sysctl -n kern.disks', lambda t: [{'name': row} for row in t.split()])
         else:
             probe('hardware', 'model', 'sysctl -n hw.model')
-            probe('software', 'packages', 'pkgutil --pkgs', lambda t: [{'name': row, 'version': None, 'kind': 'installer-receipt'} for row in lines(t)])
+            from opsfeast.inventory.macos import PACKAGE_INFO, package_receipts
+            probe('software', 'packages', PACKAGE_INFO, package_receipts)
+            if last_probe('software', 'packages').get('status') not in ('success', 'not_attempted', None):
+                probe('software', 'packages', 'pkgutil --pkgs',
+                      lambda t: [{'name': row, 'version': None, 'kind': 'installer-receipt'} for row in lines(t)])
             probe('services', 'services', 'launchctl list', lambda t: table(t, ('pid', 'exit_status', 'name'), header=True))
     elif platform == 'esxi':
         from opsfeast.host_reference import esxi_ipv4_interfaces

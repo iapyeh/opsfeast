@@ -1,6 +1,6 @@
 # Storage layout
 
-Recipe `system/inventory/storage-layout` **0.1.4**, Python-routines **0.1.0**. This is an independently
+Recipe `system/inventory/storage-layout` **0.1.5**, Python-routines **0.1.0**. This is an independently
 runnable collection recipe and a member of the [Overview meal](../overview/README.md).
 It calls the shared reviewed `opsfeast.inventory.service` collector; it never
 owns a connection, escalates privilege itself or dispatches consumers in its body.
@@ -87,4 +87,8 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-25 16:45:52*
+## macOS collection
+
+`df -Pk` preserves spaces in device labels and mount paths. `diskutil list -plist` provides partition, APFS container, volume and mounted snapshot records. The Recipe records reported sizes and mount points, and queries `diskutil info -plist DEVICE` for up to 32 whole disks when the model field is selected. APFS sizes can refer to shared storage. Snapshot size and metadata absent from the source remain unavailable.
+
+*Last modified: 2026-11-26 09:37:07*

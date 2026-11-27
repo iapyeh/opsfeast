@@ -34,6 +34,27 @@ class DiagnosisTests(unittest.TestCase):
         raw.update(values);self.path.write_text(json.dumps(raw))
         return recipe_reports.results(self.root)['results'][0]['short_id']
 
+    def test_storage_partial_device_coverage_stays_separate_per_property(self):
+        prefix = 'storage.block_devices.'
+        groups = [{'id': 'storage-layout', 'samples': [
+            {'property': prefix + field, 'keys': {'name': device}, 'source_id': 'list',
+             'status': 'success' if device not in missing else 'unavailable',
+             'reason_code': 'value_not_reported' if device in missing else None}
+            for field, missing in [('fstype', {'disk0'}), ('mountpoint', {'disk0', 'disk1'})]
+            for device in ['disk0', 'disk1', 'disk2']
+        ]}]
+        identifier = self.save(status='partial', platform='macos', groups=groups, probes=[
+            {'id': 'list', 'command': 'diskutil list -plist', 'status': 'success'},
+        ])
+        result = diagnostics.diagnose(self.root, identifier)
+        rows = {row['properties'][0]: row for row in result['coverage_gaps']}
+        self.assertEqual(rows[prefix + 'fstype']['device_coverage'], {'collected': 2, 'missing': 1})
+        mount = rows[prefix + 'mountpoint']
+        self.assertEqual(mount['device_coverage'], {'collected': 1, 'missing': 2})
+        self.assertEqual(mount['devices'], ['disk0', 'disk1'])
+        self.assertTrue(mount['has_source_command'])
+        self.assertIn('1 collected, 2 missing', diagnostics.format_diagnosis(result))
+
     def invoke(self,*arguments):
         out=io.StringIO();err=io.StringIO()
         with redirect_stdout(out),redirect_stderr(err):

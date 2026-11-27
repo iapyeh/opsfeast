@@ -48,6 +48,11 @@ Reading retained data or rebuilding consumers never reconnects to hosts.
 
 - `software.packages`
 
+On macOS, this lists Installer receipts and their recorded versions using
+`pkgutil --regexp --pkg-info '.*'`. If the metadata query fails and the ID
+query succeeds, only receipt IDs are collected. Receipts describe Installer
+records. Software installed through other channels may be absent.
+
 See [routine contract and execution](../../../../docs/recipe-routines.md),
 [inventory jobs/schedules](../../../../docs/inventory-jobs.md),
 [retention](../../../../docs/retention.md) and [Web selection](../../../../docs/web-recipe-menu.md).
@@ -65,4 +70,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-11-26 11:14:04*

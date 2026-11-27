@@ -610,6 +610,25 @@ def observation_mode(record):
     return record.get('retention_provenance', {}).get('execution_access_mode',
         'read' if record['recipe_id'] == 'inventory-system' else 'unknown')
 
+def _validate_observation_deletion(all_records, targets):
+    sources = {observation_source(record) for record in targets}
+    target_ids = sources | {record['record_id'] for record in targets}
+    if any(record['kind'] == 'operation' and target_ids.intersection(record['data'].get('verification_observation_ids', []))
+           for record in all_records):
+        raise ConfigError('observation is referenced by a protected operation journal')
+    if any((record['kind'] == 'operation' or observation_mode(record) != 'read')
+           for record in all_records if observation_source(record) in sources):
+        raise ConfigError('write/unknown observations and operation journals cannot be deleted')
+
+
+def _delete_archive_records(root, targets):
+    from retention_consumers import enqueue
+    with database(archive_path(root, targets[0]), True) as connection:
+        for record in targets:
+            connection.execute('DELETE FROM records WHERE record_id=?', (record['record_id'],))
+            enqueue(connection, record, 'deleted')
+
+
 def delete_observation(root, source, dry_run=False):
     """Explicitly remove only read observations; audit records are never deletable."""
     if settings(root) is None:
@@ -617,27 +636,51 @@ def delete_observation(root, source, dry_run=False):
     def plan():
         all_records = records(root)
         targets = [r for r in all_records if source in (observation_source(r), r['record_id'])]
-        sources = {observation_source(r) for r in targets}
-        linked = [r for r in all_records if observation_source(r) in sources]
-        target_ids = sources | {r['record_id'] for r in targets}
-        if any(r['kind'] == 'operation' and target_ids.intersection(r['data'].get('verification_observation_ids', [])) for r in all_records):
-            raise ConfigError('observation is referenced by a protected operation journal')
-        if any(r['kind'] == 'operation' or observation_mode(r) != 'read' for r in targets + linked):
-            raise ConfigError('write/unknown observations and operation journals cannot be deleted')
-        return all_records, targets
+        _validate_observation_deletion(all_records, targets)
+        return targets
     if dry_run:
-        _, targets = plan()
-        return {'status': 'validated', 'dry_run': True, 'records': [r['record_id'] for r in targets]}
+        return {'status': 'validated', 'dry_run': True, 'records': [r['record_id'] for r in plan()]}
     with locked(root):
-        _, targets = plan()
+        targets = plan()
         for record in targets:
-            with database(archive_path(root, record), True) as connection:
-                connection.execute('DELETE FROM records WHERE record_id=?', (record['record_id'],))
-                from retention_consumers import enqueue
-                enqueue(connection, record, 'deleted')
+            _delete_archive_records(root, [record])
         rebuild_unlocked(root, extra_hosts={r['host_id'] for r in targets})
     content = refresh_content(root)
     return {'content_update': content, 'status': 'deleted' if targets else 'not_found', 'records': [r['record_id'] for r in targets]}
+
+
+def delete_observation_batch(root, select_records):
+    """Validate a selection under the archive lock and report committed deletions."""
+    if settings(root) is None:
+        raise ConfigError('delete requires a namespace-enabled vault')
+    committed = []
+    repair_needed = False
+    with locked(root):
+        all_records = records(root)
+        targets = select_records(all_records)
+        _validate_observation_deletion(all_records, targets)
+        by_archive = {}
+        for record in targets:
+            by_archive.setdefault(archive_path(root, record), []).append(record)
+        for batch in by_archive.values():
+            try:
+                _delete_archive_records(root, batch)
+            except (ConfigError, OSError, sqlite3.Error):
+                break
+            committed.extend(batch)
+        if committed:
+            deleted = {record['record_id'] for record in committed}
+            try:
+                rebuild_unlocked(root, extra_hosts={record['host_id'] for record in committed},
+                                 items=[record for record in all_records if record['record_id'] not in deleted])
+            except (ConfigError, OSError, ValueError, sqlite3.Error):
+                repair_needed = True
+    content = refresh_content(root) if committed else None
+    return {'status': 'deleted' if len(committed) == len(targets) else 'partial' if committed else 'failed',
+            'records': [record['record_id'] for record in committed],
+            'projection_repair_needed': repair_needed,
+            'content_update_failed': bool(content and content.get('status') not in ('success', 'skipped', 'complete'))}
+
 
 def operation_result(root, intent, report, observation_ids=()):
     if intent is None:

@@ -22,10 +22,54 @@ actual applicability/permissions come from collection evidence, not discovery.
 ## Human workflow
 
 In Web, select the intended Profile and open **Hosts → host → 系統全貌**.
-The tab groups the host's retained observations by the directory portion of their
-saved recipe reference. Select a recipe in the scrollable path tree at the top.
-Press Enter or select Search to match fields by key or value across the host’s
-latest saved observations for all recipes. The search reads any remaining recipe
+The collection-time menu defaults to the newest saved collection and scopes
+both **Host properties** and **Raw data**. Records with the same saved meal ID
+and namespace form one collection. Standalone observations appear separately.
+The page displays fields saved in the selected collection, so a standalone
+collection may show only one category. Use **清除紀錄** to select one or
+more collections, review the dates and counts, and confirm permanent deletion
+of their saved observations for this host. The same records disappear from both
+views. Original result files, execution journals, and human notes stay available.
+Imported records and protected observations cannot be deleted here.
+The default **Host properties** view groups observed attributes by domain
+using the reviewed profiling adapters. Durations use days, hours, minutes and
+seconds as applicable. Boot times use the workspace time zone. Capacities use
+scaled decimal units. Hover or focus a field label or formatted value for its
+property path, original unit or exact saved value. When a property has several
+attempts within the selected collection, it uses the newest for that source.
+Expand a long list to see its complete preview entries in a scrollable W2UI
+grid with sortable columns. Other structured values expand as indented JSON. Clipped previews are
+marked, and the full values are available in **Raw data**. When the same saved
+software observation is available, expanding its package list loads every saved
+package into the grid. A list consisting entirely of macOS Installer receipts
+shows its type once above the grid. Package entries without a recorded version
+show a dash. Unobserved properties and collection-process metadata are outside
+this view. Use **Raw data** for process snapshots, sensor readings and resource metrics
+such as load, CPU utilization, available memory, memory pressure and traffic
+counters.
+DNS servers appear as addresses. The route grid loads the full matching saved
+observation when available and displays route fields in separate columns,
+with netstat headings removed. The listening endpoint grid also loads the full
+matching saved observation when available. Queue counts and listener state
+are omitted from its columns. Scoped ESXi results show the TCP/IP stack.
+The services grid also loads the matching saved list when available. macOS
+launchd rows show the PID at collection time and the last exit status.
+
+Storage tables show one row per block device or filesystem mount point,
+using readable column labels. Capacity cells prefer saved bytes and use saved
+decimal megabytes when a byte value is unavailable.
+A mount-specific value without a source device joins the mount's other values
+when the saved data identifies a single source. The network interface table
+shows one row per interface, with addresses on separate lines in the same
+cell. Each address includes its own prefix length when saved. Help buttons
+explain the MTU and prefix display. Unscoped observations remain in the
+domain's property table.
+
+Open **Raw data** within the same tab to see each source Recipe’s complete
+retained document and observation time for the selected collection. The scrollable tree groups saved references by
+directory. Select an observation to read its fields and collection evidence.
+Press Enter or select Search to match fields by key or value across the selected
+collection's saved observations for all recipes. The search reads any remaining recipe
 pages and groups results in the grid by full recipe reference. Each nested match
 retains its complete direct parent and the path from the recipe to that parent.
 For a top-level match, the recipe reference supplies the parent. Click a recipe
@@ -33,7 +77,7 @@ in the path tree to jump to its group in the grid. Each search group shows its
 own timestamp and record ID. Submit an empty search to restore the recipe view,
 which shows the selected observation and its metadata beneath the grid. Expand
 object and array rows individually or use the grid toolbar to expand or collapse
-all nested rows. Scroll the page to read the full grid. A missing definition falls back to the saved reference.
+all nested rows. The expand-all setting carries over when selecting another observation. Scroll the page to read the full grid. A missing definition falls back to the saved reference.
 New recipes with saved observations and changes to their stored fields appear
 without changes to the profiling catalog. Use retention query/show for history.
 Opening the tab does not connect, acquire data, or change storage.
@@ -96,10 +140,24 @@ this read model. Use `profile.retention.query/show` for full/general datasets.
 
 - `GET /api/v1/profiling/catalog?domain=storage`: profile-independent discovery.
 - `GET /api/v1/profiling/host?profile=main&host_id=HOST&domain=storage&offset=0&limit=100`:
-  selected Profile's registered host and retained evidence.
+  selected Profile's registered host and retained evidence. **Host properties**
+  sets `all_samples=true` to display all saved samples for each returned property.
+
+- `GET /api/v1/profiling/collections?profile=main&host_id=HOST` lists the host's
+  saved collections newest first, with `collection_id` and `observed_at`. Pass
+  a listed ID to the host properties or retained-observations endpoint via
+  `collection_id`. An ID outside the selected host's history returns 404. Each
+  list entry also provides its exact `record_ids`.
+- `POST /api/v1/profiling/collections/delete?profile=main&host_id=HOST` requires
+  administrator access and a JSON object with `confirmed: true` and
+  `collections` mapping selected collection IDs to their listed record IDs.
+  A changed selection, imported record, or protected observation returns 409
+  before any archive deletion. The response lists committed record IDs and
+  reports archive, projection or consumer update failures. Each archive write
+  is transactional. A selection spanning archives can finish partially.
 
 - `GET /api/v1/hosts/retained-observations?profile=main&host_id=HOST&offset=0&limit=8`
-  powers the host tab. Follow `next_offset` for more recipe references. Each item
+  powers **Raw data** at `view=profiling&data=raw`. Follow `next_offset` for more recipe references. Each item
   contains `title`, `recipe_reference`, `observed_at`, `record_id` and `data`.
 
 These reads require administrator authentication or the owner agent capability.
@@ -137,9 +195,9 @@ not missing. Absence claims still require the original enumeration scope.
 
 Sample previews retain keys, status, reasons, source IDs and times. `value_preview`
 is a JSON rendering (including zero/false/null), bounded to 2,000 characters, not a
-replacement typed value. `value_truncated` marks text truncation. At most 20 samples
-per property/source are previewed; `samples_truncated` and total/success counts
-explain omitted instances. Follow record IDs with retention show for full values.
+replacement typed value. `value_truncated` marks text truncation. The default response previews at most 20 samples
+per property/source. Set `all_samples=true` to include all saved samples.
+`samples_truncated` and total/success counts describe any omitted instances. Follow record IDs with retention show for full values.
 Inventory retains its saved property definition/unit. Specialized sources expose
 the saved contract name/version/digest plus the current data-only projection path
 and unit; this projection is not presented as an original producer field catalog.
@@ -296,4 +354,4 @@ current capabilities are complete.
 
 The system-inventory provider now points to the product-owned shared property catalog and Overview meal. Its current records use inventory-routine-observations 0.1.0 under child references; historical job records remain separately readable. No new fields or broad coverage claims are inferred from the split. Property evidence includes matching routine actors/permissions and connection warnings; complete data does not imply restored identity or current host health.
 
-*Last modified: 2026-11-24 09:31:52*
+*Last modified: 2026-11-26 22:18:30*

@@ -1,6 +1,6 @@
 # Resource utilization
 
-Recipe `system/inventory/resource-metrics` **0.1.4**, Python-routines **0.1.0**. This is an independently
+Recipe `system/inventory/resource-metrics` **0.1.5**, Python-routines **0.1.0**. This is an independently
 runnable collection recipe and a member of the [Overview meal](../overview/README.md).
 It calls the shared reviewed `opsfeast.inventory.service` collector; it never
 owns a connection, escalates privilege itself or dispatches consumers in its body.
@@ -110,4 +110,8 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-25 22:09:07*
+## macOS collection
+
+Load comes from the 1/5/15-minute unnormalized `vm.loadavg` values. CPU busy percentage uses the second `top` sample. `iostat -Id -c 1` supplies cumulative disk transfers and rounded MiB across reads and writes. `netstat -ibdn` supplies one link row per interface for cumulative bytes, errors and transmit queue drops. Receive discards, available memory and PSI remain unavailable from these probes.
+
+*Last modified: 2026-11-26 09:37:07*

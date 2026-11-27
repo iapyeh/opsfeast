@@ -31,8 +31,11 @@ For automatic retention handlers/converters, read [consumer contract 0.1.0](../.
 
 For browser inspection of saved Retention summaries and Recipe/Console history,
 use [saved-data Web views](../../docs/web-workspace.md). They preserve the selected
-Profile and original observation times, and are read-only. Full retained data,
-exports and mutation still use the canonical Core/CLI interfaces below.
+Profile and original observation times. For authorized host-specific deletion
+of retained collections, use **系統全貌 → 清除紀錄** and confirm the exact
+dates and counts. The [profiling guide](../../docs/profiling.md#http) describes
+selection validation, protected observations and partial completion. For full
+retained data, exports and source-ID deletion, use the Core/CLI below.
 
 For incomplete collection, use [saved-result diagnosis](../../docs/result-diagnostics.md):
 `observation result ID --profile NAME --limit 50 --json`, or the same Web diagnosis
@@ -446,4 +449,4 @@ finalization must preserve provenance and replay identity. Existing top-level
 workflow evidence still contributes to its original digest; do not remove it,
 rewrite history or rerun a host operation to obtain a receipt.
 
-*Last modified: 2026-11-24 17:36:47*
+*Last modified: 2026-11-26 22:11:50*

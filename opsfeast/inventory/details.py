@@ -362,7 +362,8 @@ def collect(session, report, platform, timeout, *, budget=90, fields=None):
         probe('hardware', 'memory_total_bytes', 'sysctl -n ' + ('hw.memsize' if platform == 'macos' else 'hw.physmem'), integer)
         probe('hardware', 'cpu_model', 'sysctl -n ' + ('machdep.cpu.brand_string' if platform == 'macos' else 'hw.model'))
         probe('system', 'uptime_seconds', 'sysctl -n kern.boottime; date +%s', lambda t: max(0, int(t.splitlines()[-1]) - int(re.search(r'sec\s*=\s*(\d+)', t)[1])))
-        probe('network', 'interfaces', 'ifconfig -a', bsd_interfaces)
+        from opsfeast.inventory.macos import interfaces as macos_interfaces
+        probe('network', 'interfaces', 'ifconfig -a', macos_interfaces if platform == 'macos' else bsd_interfaces)
         probe('network', 'routes', 'LC_ALL=C netstat -rn', lambda t: [{'entry': row} for row in lines(t)])
         if platform == 'freebsd':
             probe('software', 'packages', "pkg query -a '%n %v'", packages)
@@ -372,7 +373,11 @@ def collect(session, report, platform, timeout, *, budget=90, fields=None):
             probe('storage', 'block_devices', 'sysctl -n kern.disks', lambda t: [{'name': row} for row in t.split()])
         else:
             probe('hardware', 'model', 'sysctl -n hw.model')
-            probe('software', 'packages', 'pkgutil --pkgs', lambda t: [{'name': row, 'version': None, 'kind': 'installer-receipt'} for row in lines(t)])
+            from opsfeast.inventory.macos import PACKAGE_INFO, package_receipts
+            probe('software', 'packages', PACKAGE_INFO, package_receipts)
+            if last_probe('software', 'packages').get('status') not in ('success', 'not_attempted', None):
+                probe('software', 'packages', 'pkgutil --pkgs',
+                      lambda t: [{'name': row, 'version': None, 'kind': 'installer-receipt'} for row in lines(t)])
             probe('services', 'services', 'launchctl list', lambda t: table(t, ('pid', 'exit_status', 'name'), header=True))
     elif platform == 'esxi':
         from opsfeast.host_reference import esxi_ipv4_interfaces

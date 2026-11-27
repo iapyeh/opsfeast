@@ -346,12 +346,21 @@ class ValuesTests(unittest.TestCase):
         self.assertNotIn('error', json.dumps(values))
 
     def test_bsd_macos_and_esxi_synthetic_parsers(self):
-        for platform, replies in [('macos', {'hw.ncpu': '8', 'hw.memsize': '4096', 'pkgutil --pkgs': 'org.example.pkg\n'}),
+        for platform, replies in [('macos', {'hw.ncpu': '8', 'hw.memsize': '4096',
+                                            'pkgutil --regexp --pkg-info': 'package-id: org.example.pkg\nversion: 1.2.3\n\npackage-id: org.example.no-version\n'}),
                                   ('freebsd', {'hw.ncpu': '2', 'hw.physmem': '8192', 'pkg query': 'example 1.0\n'}),
                                   ('esxi', {'hardware cpu global get': 'CPU Threads: 16\n'})]:
             report = self.collect(platform, replies)
             self.assertIsInstance(report['inventory']['hardware']['logical_cpus'], int)
             validate_inventory(report['inventory'])
+            if platform == 'macos':
+                self.assertEqual(report['inventory']['software']['packages'], [
+                    {'name': 'org.example.pkg', 'version': '1.2.3', 'kind': 'installer-receipt'},
+                    {'name': 'org.example.no-version', 'version': None, 'kind': 'installer-receipt'},
+                ])
+        fallback = self.collect('macos', {'pkgutil --pkgs': 'org.example.pkg\n'})
+        self.assertEqual(fallback['inventory']['software']['packages'],
+                         [{'name': 'org.example.pkg', 'version': None, 'kind': 'installer-receipt'}])
 
     def test_malformed_truncated_timeout_and_budget_leave_null(self):
         for response in (result('invalid\n__OPSFEAST_EXIT_0\n'), result('x' * (D['MAX_OUTPUT'] + 1)), TimeoutError('synthetic')):

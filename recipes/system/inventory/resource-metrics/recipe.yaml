@@ -8,7 +8,7 @@
   },
   "license": "MIT",
   "id": "inventory-resource-metrics",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "execution": {
     "version": "0.1.0",
     "stages": [{"id": "collect", "executor": "python"}]

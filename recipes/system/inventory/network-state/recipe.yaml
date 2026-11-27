@@ -8,7 +8,7 @@
   },
   "license": "MIT",
   "id": "inventory-network-state",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "execution": {
     "version": "0.1.0",
     "stages": [{"id": "collect", "executor": "python"}]

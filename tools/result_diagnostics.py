@@ -27,6 +27,11 @@ def coverage_gaps(raw):
     if not isinstance(groups, list): return []
     for group in groups:
         samples = group.get('samples') or []
+        block_samples = {}
+        for sample in samples:
+            name = sample.get('property', '')
+            if name.startswith('storage.block_devices.'):
+                block_samples.setdefault(name, []).append(sample)
         def ipv4_only(c):
             return raw.get('platform') == 'esxi' and c.get('property','').startswith('network.ipv6.') and probes.get(c.get('source_id'),{}).get('command') == 'esxcli network ip interface ipv4 get'
         coverage_by_field = {c['property']: c for c in group.get('coverage') or []}
@@ -64,29 +69,35 @@ def coverage_gaps(raw):
                         reason = esxi_hardware.UNCONFIRMED
                 else:
                     reason = esxi_hardware.UNCONFIRMED
-            if raw.get('platform') == 'esxi' and name == esxi_storage.SIZE_PROPERTY:
-                processors = esxi_storage.saved_processors(probes, source_id)
-                has_device_gaps = False
-                for sample in samples:
-                    device = sample.get('keys', {}).get('name')
-                    if sample.get('property') != name or sample.get('status') == 'success' or not device:
-                        continue
-                    has_device_gaps = True
-                    cause = sample.get('reason_code') or reason
+            device_samples = block_samples.get(name, [])
+            missing = [s for s in device_samples if s.get('status') != 'success']
+            if missing and all(s.get('keys', {}).get('name') for s in missing):
+                esxi_size = raw.get('platform') == 'esxi' and name == esxi_storage.SIZE_PROPERTY
+                processors = esxi_storage.saved_processors(probes, source_id) if esxi_size else set()
+                collected = {s.get('keys', {}).get('name') for s in device_samples if s.get('status') == 'success'} - {None}
+                missing_devices = {s['keys']['name'] for s in missing} - processors
+                for sample in missing:
+                    device = sample['keys']['name']
+                    identifier = sample.get('source_id') or source_id
+                    evidence = probes.get(identifier, {})
+                    cause = sample.get('reason_code') or evidence.get('reason_code') or reason
                     if device in processors:
                         cause = esxi_storage.PROCESSOR_CAPACITY_NA
-                    elif cause == esxi_storage.PROCESSOR_CAPACITY_NA:
+                    elif esxi_size and cause == esxi_storage.PROCESSOR_CAPACITY_NA:
                         cause = 'value_not_reported'
-                    key = (group.get('id'), source_id, cause)
+                    # A device list and its counts apply to exactly one property.
+                    key = (group.get('id'), identifier, cause, name)
                     row = grouped.setdefault(key, {
-                        'job': group.get('id'), 'source_id': source_id, 'reason_code': cause,
-                        'observed_at': probe.get('observed_at'), 'properties': [name], 'devices': [],
+                        'job': group.get('id'), 'source_id': identifier, 'reason_code': cause,
+                        'observed_at': evidence.get('observed_at', sample.get('observed_at')),
+                        'properties': [name], 'devices': [],
                     })
-                    if saved_probe_command(probe):
+                    if saved_probe_command(evidence):
                         row['has_source_command'] = True
+                    if collected and cause != esxi_storage.PROCESSOR_CAPACITY_NA:
+                        row['device_coverage'] = {'collected': len(collected), 'missing': len(missing_devices)}
                     row['devices'].append(device)
-                if has_device_gaps:
-                    continue
+                continue
             sources = [(source_id, probe, reason)]
             if reason in ('network_scope_incomplete', 'storage_scope_incomplete'):
                 failed = [probes[child] for child in probe.get('input_source_ids', [])
@@ -101,7 +112,14 @@ def coverage_gaps(raw):
                 if cause not in ('ipv6_not_collected', 'esxi_inodes_not_collected', 'esxi_swap_pool_not_collected', esxi_metrics.TASK_LOAD_NA) and isinstance(identifier, str) and saved_probe_command(evidence):
                     row['has_source_command'] = True
                 row['properties'].append(name)
-    return [{**row, 'properties': sorted(set(row['properties']))} for row in grouped.values()]
+    for row in grouped.values():
+        row['properties'] = sorted(set(row['properties']))
+        if 'devices' in row:
+            devices = sorted(set(row['devices']))
+            row['devices'] = devices[:20]
+            if len(devices) > 20:
+                row['omitted_devices'] = len(devices) - 20
+    return list(grouped.values())
 
 
 def collected_samples(raw, offset, *, properties=None):
@@ -357,6 +375,11 @@ def format_diagnosis(report):
         lines += ['', 'Incomplete requested properties: '+str(report['coverage_gap_count'])]
         for gap in report['coverage_gaps']:
             lines += ['  '+cell(gap['job'])+' / '+cell(gap['reason_code']), '    '+', '.join(cell(p) for p in gap['properties'])]
+            if scope := gap.get('device_coverage'):
+                lines.append(f"    Partial device coverage ({scope['collected']} collected, {scope['missing']} missing)")
+            if devices := gap.get('devices'):
+                suffix = f" (+{gap['omitted_devices']} more)" if gap.get('omitted_devices') else ''
+                lines.append('    Devices: '+', '.join(cell(device) for device in devices)+suffix)
         if report['omitted_coverage_groups']:
             lines += [str(report['omitted_coverage_groups'])+' more gap groups omitted; increase --limit (maximum 50).']
     if report['notes']:

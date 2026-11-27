@@ -272,7 +272,9 @@ Vault observation Markdown uses shared vault_content.render_observation(record) 
 
 Start with [retention](retention.md) for discovery, data meaning and read interfaces. `recipes list/show` and `inspect-recipe` expose retention metadata. General creators declare host-values 0.2.0 with dataset/field descriptions and units; system/inventory/overview 0.3.2 declares inventory-observations 0.1.0 with creator-owned schema/normalizer. Discovery never synthesizes that declaration from recipe ID. `profile.retention.query/show`, checkout `retention_store.query/show/Reader` and `opsfeast.py retention list/show/export/inspect` read complete authoritative records without writing or connecting. Exact recipe-reference filters distinguish sources sharing an ID.
 
-Replay through `retention ingest` / `retention_replay.ingest`; explicit deletion uses `retention delete-observation` / `retention_store.delete_observation`. Data rebuild uses `retention rebuild`. Reuse snapshot/provenance and protection logic; do not write deletion SQL or scanners. Current snapshots are data-only 0.2.0; old templates require explicit reviewed overrides. Write/unknown operation evidence remains protected.
+Replay through `retention ingest` / `retention_replay.ingest`; explicit deletion uses `retention delete-observation` / `retention_store.delete_observation`. Data rebuild uses `retention rebuild`. Reuse snapshot/provenance and protection logic; do not write deletion SQL or scanners. Current snapshots are data-only 0.2.0; old templates require explicit reviewed overrides. Write/unknown operation evidence remains protected. For a confirmed batch of
+one host’s saved collections, use **系統全貌 → 清除紀錄** or the administrator
+API in the [profiling guide](profiling.md#http).
 
 `Instance.init_profile(name, namespace=...)` creates independent retention/vault areas. `host_vault.rebuild/refresh_groups/publish` manage content only; `vault_content` is the bundled author using public retention queries. `vault.auto_refresh` defaults true and can be disabled. Markdown uses local seconds, while data preserves original precision/statuses. Check separate retention/content receipts. Old SQLite-in-vault layouts are rejected and never moved automatically.
 
@@ -1002,4 +1004,4 @@ grouped routine workers. Reuse existing recipe-runs reads for that selection; it
 not an installable Recipe or a CLI resume reference. Report Agent/multiple stages
 remain unsupported. Preserve user/external Recipes and historical data.
 
-*Last modified: 2026-11-25 22:09:07*
+*Last modified: 2026-11-26 22:11:50*

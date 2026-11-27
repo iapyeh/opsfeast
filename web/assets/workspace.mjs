@@ -1,5 +1,5 @@
 import {uiIcon} from './ui-icons.mjs';
-import c, {emptyNetworkScope} from './locales/workspace-zh-TW.mjs';
+import c, {deviceCoverageText,emptyNetworkScope} from './locales/workspace-zh-TW.mjs';
 import {formatDateTime} from './i18n.mjs';
 import {mountRecipeMenu} from './recipe-menu.mjs';
 import {mountRecipeCatalog} from './recipe-catalog.mjs';
@@ -194,11 +194,12 @@ export function renderDiagnosis(data,{e,profile,sampleOffset=0}) {
   const isIgnored=row=>['esxi_virtualization_bare_metal','esxi_processor_capacity_not_applicable','esxi_linux_load_not_applicable','esxi_load_normalized','esxi_memory_semantics_differ','esxi_swap_pool_not_collected'].includes(row.reason_code);
   const ignored=rows.filter(isIgnored);
   const gaps=rows.filter(row=>!isIgnored(row));
-  const diagnosisRow=row=>[
-    e(row.job),e(row.properties.join(', ')),
-    e(reason(row.reason_code))+(row.devices?.length?`<br>裝置 <code>${e(row.devices.join('、'))}</code>`:''),
-    e(time(row.observed_at)),
-  ];
+  const diagnosisRow=row=>{
+    const scope=deviceCoverageText(row);
+    const devices=row.devices?.length?`<br>裝置 <code>${e(row.devices.join('、'))}</code>${row.omitted_devices?`（另有 ${e(row.omitted_devices)} 個）`:''}`:'';
+    return [e(row.job),e(row.properties.join(', ')),
+      (scope?e(scope)+'<br>':'')+e(reason(row.reason_code))+devices,e(time(row.observed_at))];
+  };
   const hasMore=data.omitted_count||data.omitted_coverage_groups;
   const noIssues=data.status==='success'&&data.coverage_gap_count===0&&data.issue_count===0;
   const samples=data.collected_samples;

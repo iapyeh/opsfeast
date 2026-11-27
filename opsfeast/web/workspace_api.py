@@ -1,9 +1,10 @@
-"""Read-only Web views of existing catalogs, services and saved evidence."""
+"""Web views of catalogs, services and saved evidence."""
 from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
 
 from fastapi import HTTPException, Query, Request
+from starlette.concurrency import run_in_threadpool
 
 from opsfeast import ConfigError
 from opsfeast.core import Instance
@@ -24,7 +25,7 @@ def page(items, offset, limit):
             'next_offset': offset + limit if len(items) > offset + limit else None}
 
 
-def install(app, *, product, require_admin):
+def install(app, *, product, require_admin, json_body):
     @app.get('/api/v1/profiling/catalog')
     def profiling_catalog(request: Request, domain: str | None = None):
         require_admin(request)
@@ -37,25 +38,67 @@ def install(app, *, product, require_admin):
     @app.get('/api/v1/profiling/host')
     def profiling_host(request: Request, host_id: str, profile: str | None = None,
                        domain: str | None = None, offset: int = Query(0, ge=0),
-                       limit: int = Query(100, ge=1, le=250)):
+                       limit: int = Query(100, ge=1, le=250), all_samples: bool = False,
+                       collection_id: str | None = None):
         require_admin(request)
         from opsfeast.profiling import inspect_host
         selected = Instance.open(product).profile(profile)
         try:
-            return inspect_host(selected, host_id, domain=domain, offset=offset, limit=limit)
+            result = inspect_host(selected, host_id, domain=domain, offset=offset, limit=limit,
+                                  all_samples=all_samples, collection_id=collection_id)
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, 'profiling_storage_unavailable') from None
+        if result is None:
+            raise HTTPException(404, 'profiling_observation_not_found')
+        return result
+
+    @app.get('/api/v1/profiling/collections')
+    def profiling_collections(request: Request, host_id: str, profile: str | None = None):
+        require_admin(request)
+        from opsfeast.profiling import collection_history
+        selected = Instance.open(product).profile(profile)
+        try:
+            return collection_history(selected, host_id)
+        except (OSError, sqlite3.Error):
+            raise HTTPException(503, 'profiling_storage_unavailable') from None
+
+    @app.post('/api/v1/profiling/collections/delete')
+    async def delete_profiling_collections(request: Request, host_id: str, profile: str):
+        require_admin(request)
+        body = await json_body(request, limit=1024 * 1024)
+        if set(body) != {'confirmed', 'collections'} or body['confirmed'] is not True:
+            raise HTTPException(422, 'profiling_delete_confirmation_required')
+        selection = body['collections']
+        if not isinstance(selection, dict) or not selection or any(
+                not identifier or not isinstance(ids, list) or not ids
+                or any(not isinstance(record_id, str) or not record_id for record_id in ids)
+                or len(set(ids)) != len(ids)
+                for identifier, ids in selection.items()):
+            raise HTTPException(422, 'profiling_delete_invalid_selection')
+        from opsfeast.profiling import CollectionChanged, delete_collections
+        selected = Instance.open(product).profile(profile)
+        try:
+            return await run_in_threadpool(delete_collections, selected, host_id, selection)
+        except CollectionChanged:
+            raise HTTPException(409, 'profiling_collection_changed') from None
+        except ConfigError:
+            raise HTTPException(409, 'profiling_collection_protected') from None
         except (OSError, sqlite3.Error):
             raise HTTPException(503, 'profiling_storage_unavailable') from None
 
     @app.get('/api/v1/hosts/retained-observations')
     def host_retained_observations(request: Request, host_id: str, profile: str | None = None,
-                                   offset: int = Query(0, ge=0), limit: int = Query(8, ge=1, le=20)):
+                                   offset: int = Query(0, ge=0), limit: int = Query(8, ge=1, le=20),
+                                   collection_id: str | None = None):
         require_admin(request)
+        from opsfeast.profiling import collection_records
         selected = Instance.open(product).profile(profile)
-        selected.hosts.get(host_id)
         try:
-            records = selected.retention.query(hosts=[host_id], kind='observation')['records']
+            records = collection_records(selected, host_id, collection_id)
         except (OSError, sqlite3.Error):
             raise HTTPException(503, 'profiling_storage_unavailable') from None
+        if records is None:
+            raise HTTPException(404, 'profiling_observation_not_found')
 
         # Keep each observation intact, including absences in its own schema.
         newest = {}

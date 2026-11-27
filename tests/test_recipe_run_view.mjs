@@ -525,6 +525,15 @@ test('ignored storage capacity shows the device ID in the reason column',()=>{
  assert.match(html,/<td>storage\.block_devices\.size<\/td><td>[^<]+<br>裝置 <code>eui\.fixture<\/code><\/td>/);
 });
 
+test('partial storage coverage shows how many devices actually returned a value',()=>{
+ const entry=task({state:'partial',result:{status:'partial',result_id:'saved',collection_gaps:[{
+  properties:['storage.block_devices.mountpoint'],devices:['disk0','disk1'],reason_code:'value_not_reported',
+  device_coverage:{collected:10,missing:2},
+ }]}});
+ const html=renderRun(run([entry]),e);
+ assert.match(html,/部分裝置缺值（10 個已取得，2 個缺值）<br>來源未提供數值<br>裝置 <code>disk0、disk1<\/code>/);
+});
+
 test('a stop request is pending until the plate reaches the terminal stopped state',()=>{
  const page=run([task()]);
  const pending=renderRun({...page,state:'stopping'},e);

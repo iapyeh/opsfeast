@@ -57,6 +57,13 @@ has job, properties, reason_code, source_id and observed_at. Unsupported/unattem
 properties are included in coverage gaps even when excluded from command-failure
 issues. The pure `coverage_gaps(raw)` helper supplies the same classification to
 live completion summaries; `recipes run --json` includes `collection_gaps` per host.
+For block-device observations with named samples, a row applies to one
+property and lists up to 20 affected devices. `omitted_devices` counts any
+additional names in that row. If the property also has successful samples,
+`device_coverage.collected` and `device_coverage.missing` count distinct devices
+recorded for that property. Confirmed N/A devices are excluded from the missing
+count. Where missing devices have different causes, each cause shows its own
+device list and the counts describe the entire property.
 These are derived views, not another authoritative log or a new health policy.
 
 The administrator/owner-protected Web adapters are:
@@ -90,4 +97,4 @@ inventory complete. Public tests use synthetic platform output and saved evidenc
 Offline diagnosis/recovery of real saved observations is not a new SSH execution
 or verification of current host condition.
 
-*Last modified: 2026-11-25 12:11:03*
+*Last modified: 2026-11-26 09:54:08*

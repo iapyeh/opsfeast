@@ -47,12 +47,73 @@ class ProfilingWebTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(before, {str(p): p.read_bytes() for p in profile.root.rglob('*') if p.is_file()})
         for query in ('&limit=0', '&limit=251', '&offset=-1', '&domain=missing'):
             self.assertEqual((await self.get(app, path + query))[0], 422)
+        with patch('opsfeast.profiling.inspect_host', return_value={}) as inspect:
+            self.assertEqual((await self.get(app, path + '&all_samples=true'))[0], 200)
+            self.assertIs(inspect.call_args.kwargs['all_samples'], True)
         self.assertEqual((await self.get(app, path.replace('host_id=node','host_id=absent')))[0], 422)
         self.assertEqual((await self.get(app, path.replace('profile=main','profile=absent')))[0], 422)
         with patch.object(Profile, 'retention', property(lambda _: SimpleNamespace(query=lambda **_: (_ for _ in ()).throw(sqlite3.OperationalError('private/path'))))):
             status, error = await self.get(app, path)
         self.assertEqual(status, 503)
         self.assertNotIn('private/path', json.dumps(error))
+
+    async def test_collection_selection_scopes_both_views(self):
+        profile, app = self.initialize()
+        history_path = '/api/v1/profiling/collections?profile=main&host_id=node'
+        self.assertEqual((await self.get(app, history_path, authorized=False))[0], 401)
+        self.assertEqual(await self.get(app, history_path), (200, {'items': []}))
+        for property_id in ('storage.filesystems.used_percent', 'system.uptime_seconds'):
+            acquired = inventory.InventoryJobTests.acquire(SimpleNamespace(root=profile.root), inventory.Actor(),
+                properties=[property_id], save=True)
+            self.assertEqual(acquired['retention']['status'], 'stored')
+        _, history = await self.get(app, history_path)
+        self.assertEqual(len(history['items']), 2)
+        from urllib.parse import urlencode
+        scoped = urlencode({'collection_id': history['items'][1]['collection_id']})
+        properties_path = '/api/v1/profiling/host?profile=main&host_id=node&limit=250'
+        raw_path = '/api/v1/hosts/retained-observations?profile=main&host_id=node'
+        for path in (properties_path, raw_path):
+            self.assertEqual((await self.get(app, path + '&collection_id=absent'))[0], 404)
+        status, properties = await self.get(app, properties_path + '&' + scoped)
+        self.assertEqual(status, 200)
+        observed = [row['property_id'] for row in properties['items'] if row['evidence']]
+        self.assertEqual(observed, ['storage.filesystems.used_percent'])
+        status, raw = await self.get(app, raw_path + '&' + scoped)
+        self.assertEqual(status, 200)
+        self.assertEqual([item['recipe_reference'] for item in raw['items']], ['system/inventory/storage-capacity'])
+
+    async def test_clear_collections_requires_confirmation_and_rejects_changed_selection(self):
+        profile, app = self.initialize()
+        for prop in ('storage.filesystems.used_percent', 'system.uptime_seconds', 'hardware.logical_cpus'):
+            acquired = inventory.InventoryJobTests.acquire(SimpleNamespace(root=profile.root), inventory.Actor(),
+                properties=[prop], save=True)
+            self.assertEqual(acquired['retention']['status'], 'stored')
+        history = '/api/v1/profiling/collections?profile=main&host_id=node'
+        _, before = await self.get(app, history)
+        keep, *remove = before['items']
+        selection = {item['collection_id']: item['record_ids'] for item in remove}
+        headers = [(b'authorization', b'Bearer ' + b'p' * 32), (b'content-type', b'application/json')]
+        async def delete(confirmed, collections, request_headers=headers, path=history.replace('collections?', 'collections/delete?')):
+            return await self.request(path, method='POST', headers=request_headers, app=app,
+                                      body=json.dumps({'confirmed': confirmed, 'collections': collections}).encode())
+        self.assertEqual((await delete(True, selection, request_headers=headers[1:]))[0], 401)
+        self.assertEqual((await delete(True, selection, request_headers=[*headers, (b'origin', b'http://example.org')]))[0], 403)
+        self.assertEqual((await delete(False, selection))[0], 422)
+        invalid = {**selection, keep['collection_id']: ['wrong-record']}
+        self.assertEqual((await delete(True, invalid))[0], 409)
+        import retention_store as store
+        intent = store.operation_intent(profile.root, 'node',
+            {'id':'synthetic','version':'0.1.0','access_mode':'write'}, 'a' * 64, [])
+        store.operation_result(profile.root, intent, {'status': 'success'}, observation_ids=keep['record_ids'])
+        protected = {**selection, keep['collection_id']: keep['record_ids']}
+        self.assertEqual((await delete(True, protected))[0], 409)
+        self.assertEqual((await self.get(app, history))[1], before)
+        status, _, body = await delete(True, selection)
+        self.assertEqual(status, 200)
+        receipt = json.loads(body)
+        self.assertEqual(receipt['status'], 'deleted')
+        self.assertCountEqual(receipt['records'], [record_id for ids in selection.values() for record_id in ids])
+        self.assertEqual((await self.get(app, history))[1], {'items': [keep]})
 
     async def test_recipe_retention_http_values_times_and_no_acquisition_on_read(self):
         profile, app = self.initialize()

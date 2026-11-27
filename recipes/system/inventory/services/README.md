@@ -1,6 +1,6 @@
 # Services and listening endpoints
 
-Recipe `system/inventory/services` **0.1.2**, Python-routines **0.1.0**. This is an independently
+Recipe `system/inventory/services` **0.1.3**, Python-routines **0.1.0**. This is an independently
 runnable collection recipe and a member of the [Overview meal](../overview/README.md).
 It calls the shared reviewed `opsfeast.inventory.service` collector; it never
 owns a connection, escalates privilege itself or dispatches consumers in its body.
@@ -71,4 +71,8 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-25 15:53:12*
+## macOS collection
+
+The login account’s TCP and UDP tables come from numeric `netstat -an -p tcp` and `netstat -an -p udp`. TCP rows must be in LISTEN. UDP rows represent bound endpoints with wildcard peers and nonzero local ports. The output reflects sockets visible to the query.
+
+*Last modified: 2026-11-26 09:37:07*

@@ -1,6 +1,6 @@
 # Storage capacity
 
-Recipe `system/inventory/storage-capacity` **0.1.3**, Python-routines **0.1.0**. This is an independently
+Recipe `system/inventory/storage-capacity` **0.1.4**, Python-routines **0.1.0**. This is an independently
 runnable collection recipe and a member of the [Overview meal](../overview/README.md).
 It calls the shared reviewed `opsfeast.inventory.service` collector; it never
 owns a connection, escalates privilege itself or dispatches consumers in its body.
@@ -95,4 +95,8 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-25 16:14:46*
+## macOS collection
+
+`df -Pk` supplies capacity and `df -ki` supplies reported inode counts. The Recipe converts the displayed `vm.swapusage` totals to bytes. The source rounds each value to two decimal places in MiB, so the resulting byte counts are approximate.
+
+*Last modified: 2026-11-26 09:37:07*

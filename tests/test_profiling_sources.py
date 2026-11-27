@@ -65,6 +65,18 @@ class ProfilingSourceTests(unittest.TestCase):
         self.assertEqual(row['state'], 'unavailable'); self.assertEqual(len(row['evidence']), 1)
         self.assertNotIn('SYNTHETIC-SERIAL', json.dumps(row)); self.assertEqual(row['evidence'][0]['reason_codes'], ['permission_denied'])
 
+    def test_full_projection_includes_every_saved_item(self):
+        self.enable()
+        record = self.storage()
+        record['data']['physical_drives'] = record['data']['physical_drives'][:1] * 24
+        profile = SimpleNamespace(name='fixture', hosts=SimpleNamespace(get=lambda _: {}),
+            retention=SimpleNamespace(query=lambda **_: {'records':[record]}))
+        full = inspect_host(profile, 'node', all_samples=True)
+        row = next(p for p in full['items'] if p['property_id']=='raid.physical_drives')
+        evidence = row['evidence'][0]
+        self.assertEqual(len(evidence['samples']), 24)
+        self.assertFalse(evidence['samples_truncated'])
+
     def test_database_query_completeness_is_independent_of_health_and_keeps_instances(self):
         self.enable(); record = self.replica()
         bad = copy.deepcopy(record['data']['instances'][0]); bad.update(instance='other', server=None, channels=[], health='unknown', reason='query_failed', probes=[])

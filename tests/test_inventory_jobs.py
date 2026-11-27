@@ -58,6 +58,69 @@ class InventoryJobTests(unittest.TestCase):
     setUp = vault_fixtures.VaultTests.setUp
     enable = vault_fixtures.VaultTests.enable
 
+    def test_macos_saved_network_and_capacity_have_unique_keys_and_native_units(self):
+        class MacActor(Actor):
+            def exec_command(self, argv, **kwargs):
+                command = argv[-1]
+                outputs = {
+                    'uname -s': 'Darwin\n',
+                    'ifconfig -a': (
+                        'en0: flags=8863<UP> mtu 1500\n'
+                        '\tether 02:00:00:00:00:01\n'
+                        '\tinet 192.0.2.1 netmask 0xffffff00\n'
+                        '\tinet6 fe80::1%en0 prefixlen 64\n'
+                        '\tstatus: active\n'
+                    ),
+                    'df -Pk': ('Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+                               'map auto_home 100 25 75 25% /Example Mount\n'),
+                    'df -ki': ('Filesystem 1024-blocks Used Available Capacity iused ifree %iused Mounted on\n'
+                               'map auto_home 0 0 0 100% 0 0 - /Example Mount\n'),
+                    'sysctl -n vm.swapusage': 'total = 4.00M used = 1.50M free = 2.50M (encrypted)\n',
+                }
+                for prefix, output in outputs.items():
+                    if prefix in command:
+                        return SimpleNamespace(stdout=framed(command, output + '\n__OPSFEAST_EXIT_0\n'),
+                                               stderr='', exitcode=0)
+                raise AssertionError(f'unexpected fixture command {command}')
+
+        self.enable()
+        cases = (
+            {'network.interfaces.mac': '02:00:00:00:00:01', 'network.interfaces.mtu': 1500,
+             'network.ipv4.prefix_length': 24, 'network.ipv6.prefix_length': 64},
+            {'storage.filesystems.total_bytes': 102400, 'storage.inodes.total': 0,
+             'storage.swap.used_bytes': 1572864},
+        )
+        for fields in cases:
+            receipt = self.acquire(MacActor(), properties=list(fields), save=True)
+            self.assertEqual(receipt['retention']['status'], 'stored')
+            samples = receipt['groups'][0]['samples']
+            self.assertEqual({s['property']: s['value'] for s in samples}, fields)
+            if 'network.interfaces.mac' in fields:
+                mac, = [s for s in samples if s['property'] == 'network.interfaces.mac']
+                self.assertEqual(mac['keys'], {'name': 'en0'})
+
+    def test_macos_scope_keeps_native_counters_and_socket_states(self):
+        from opsfeast.inventory import macos
+
+        stats = macos.interface_counters(
+            'Name Mtu Network Address Ipkts Ierrs Ibytes Opkts Oerrs Obytes Coll Drop\n'
+            'en0 1500 <Link#4> 02:00:00:00:00:01 1 2 3 4 5 6 7 8\n'
+            'en0 1500 192.0.2 192.0.2.1 11 - 30 44 - 60 - -\n')
+        self.assertEqual(len(stats), 1)
+        self.assertEqual(stats[0]['in_octets'], 3)
+        self.assertEqual(stats[0]['out_discards'], 8)
+        self.assertNotIn('in_discards', stats[0])
+        disk, = macos.disk_counters('disk0\n KB/t xfrs MB\n 1.0 45 6.25\n')
+        self.assertEqual((disk['transfers'], disk['units']['transferred_mib']), (45, 'MiB'))
+        sockets = macos.endpoints(
+            'Active Internet connections (including servers)\n'
+            'tcp4 0 0 *.443 *.* LISTEN\n'
+            'tcp4 0 0 192.0.2.1.63000 192.0.2.2.443 ESTABLISHED\n'
+            'udp6 0 0 *.5353 *.*\n'
+            'udp4 0 0 *.0 *.*\n'
+            'udp4 0 0 192.0.2.1.63000 192.0.2.2.443\n')
+        self.assertEqual([(s['port'],s['state']) for s in sockets], [(443, 'LISTEN'), (5353, 'BOUND')])
+
     def test_esxi_storage_inodes_keep_per_mount_sources_and_leave_swap_uncollected(self):
         from opsfeast.inventory.jobs import collect
         from result_diagnostics import coverage_gaps

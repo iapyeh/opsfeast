@@ -1,6 +1,6 @@
 # Hardware baseline
 
-Recipe `system/inventory/hardware` **0.1.4**, Python-routines **0.1.0**. This is an independently
+Recipe `system/inventory/hardware` **0.1.5**, Python-routines **0.1.0**. This is an independently
 runnable collection recipe and a member of the [Overview meal](../overview/README.md).
 It calls the shared reviewed `opsfeast.inventory.service` collector; it never
 owns a connection, escalates privilege itself or dispatches consumers in its body.
@@ -85,4 +85,9 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-25 16:41:27*
+## macOS collection
+
+`ioreg -a -r -d 1 -c IOPlatformExpertDevice` supplies vendor, serial and UUID.
+`sysctl -n kern.hv_vmm_present` reports whether the running kernel detects a VMM. A zero indicates no VMM detected; a positive result does not identify a vendor.
+
+*Last modified: 2026-11-26 09:37:07*

@@ -1,6 +1,6 @@
 # Network operational state
 
-Recipe `system/inventory/network-state` **0.1.2**, Python-routines **0.1.0**. This is an independently
+Recipe `system/inventory/network-state` **0.1.3**, Python-routines **0.1.0**. This is an independently
 runnable collection recipe and a member of the [Overview meal](../overview/README.md).
 It calls the shared reviewed `opsfeast.inventory.service` collector; it never
 owns a connection, escalates privilege itself or dispatches consumers in its body.
@@ -75,4 +75,8 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-25 15:30:52*
+## macOS collection
+
+`ifconfig -a` uses explicit media status for active/inactive interfaces. Interfaces without a media status report unknown. Numeric routing entries continue to come from `netstat -rn`.
+
+*Last modified: 2026-11-26 09:37:07*

@@ -2,7 +2,7 @@ import {mountHostNotes} from './host-notes.mjs';
 import {mountHostConsoleHistory} from './host-console-history.mjs';
 import {formatDateTime} from './i18n.mjs';
 import {mountHostAccounts} from './host-accounts.mjs';
-import {mountProfiling} from './profiling.mjs';
+import {mountHostCollection} from './profiling.mjs';
 export function hostManagementUrl(profile,host=null,view='summary') {
   return '/hosts?'+new URLSearchParams({profile,...(host===null?{}:{host,view})});
 }
@@ -74,7 +74,14 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
     setBreadcrumb([{label:l.title,url:listUrl()},{label:host.host_id,url:hostManagementUrl(profile,host.host_id)},{label}]);
     root.innerHTML=`<a class="host-back" href="${e(listUrl())}">← ${e(l.backToHosts)}</a><div class="page-heading host-page-heading"><div><p class="host-eyebrow">${e(l.profile)} · ${e(profile)}</p><h1>${e(host.host_id)}</h1>${host.label?`<p class="intro">${e(host.label)}</p>`:''}</div><span class="host-state ${host.enabled?'is-enabled':'is-disabled'}">${e(host.enabled?l.enabledState:l.disabled)}</span></div><nav class="draft-tabs host-tabs" aria-label="${e(l.hostSections)}">${tabs.map(([id,name])=>`<a href="${e(hostManagementUrl(profile,host.host_id,id))}" ${view===id?'aria-current="page"':''}>${e(name)}</a>`).join('')}</nav><div id="managed-host-detail"></div>`;
     const detail=root.querySelector('#managed-host-detail');
-    if(view==='profiling'){void mountProfiling(detail,{profile,host_id:host.host_id,e,request});return;}
+    if(view==='profiling'){
+      const raw = query.get('data') === 'raw';
+      const base = hostManagementUrl(profile,host.host_id,'profiling');
+      void mountHostCollection(detail,{
+        profile,host_id:host.host_id,e,request,base,raw,selectedId:query.get('collection_id'),
+      });
+      return;
+    }
     if(view==='notes'){void mountHostNotes(detail,{profile,host_id:host.host_id,e,request});return;}
     if(view==='settings'){renderEditor(host,detail);return;}
     if(view==='recipes'){detail.innerHTML=`<section class="panel"><h2>${e(l.recipes)}</h2><p>${e(l.recipesNote)}</p><ul>${host.recipe_references.map(reference=>`<li>${e(reference)}</li>`).join('')}</ul></section>`;return;}

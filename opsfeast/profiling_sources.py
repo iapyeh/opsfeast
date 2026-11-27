@@ -3,6 +3,7 @@ import hashlib
 import json
 
 MISSING = object()
+SAMPLE_PREVIEW_LIMIT = 20
 
 
 def lookup(value, path):
@@ -28,7 +29,7 @@ def latest(records):
     return [item[1] for item in selected.values()]
 
 
-def project(record, provider, spec):
+def project(record, provider, spec, *, sample_limit=SAMPLE_PREVIEW_LIMIT):
     """Return independently scoped evidence entries for one declared property."""
     data = record['data']
     if provider['adapter'] == 'mysql-replication':
@@ -50,7 +51,7 @@ def project(record, provider, spec):
     observed = lookup(data, spec['time_path'])
     if not isinstance(observed, str): observed = record['observed_at']
     samples = []
-    for index, item in enumerate(values[:20]):
+    for index, item in enumerate(values[:sample_limit]):
         keys = {key: item[key] for key in spec.get('keys', []) if isinstance(item, dict) and key in item}
         if not keys and isinstance(value, list): keys = {'source_row': index}
         samples.append(sample(spec['id'], keys, item, observed, record['record_id']))
@@ -75,7 +76,7 @@ def evidence(record, spec, observed, state, samples, count, reasons):
               'definition_sha256': fingerprint(record), 'record_id': record['record_id'],
               'source_id': record['record_id'], 'observed_at': observed, 'state': state,
               'sample_count': count, 'successful_sample_count': count,
-              'reason_codes': sorted(set(reasons)), 'samples': samples, 'samples_truncated': count > 20,
+              'reason_codes': sorted(set(reasons)), 'samples': samples, 'samples_truncated': len(samples) < count,
               'definition': {'contract': record['retention_definition']['contract'],
                   'version': record['retention_definition']['version'], 'unit': spec['unit'],
                   'projection': spec, 'basis': 'current data-only projection of the saved versioned contract'}}
