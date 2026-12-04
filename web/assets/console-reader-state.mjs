@@ -1,13 +1,24 @@
-export function consume(snapshot,event){
+export function consume(snapshot,event,{latest=false,blockId=null}={}){
   if(event.session_id!==snapshot.session.session_id)throw Error('wrong_session');
   if(event.seq<=snapshot.seq)return snapshot;
   if(event.seq!==snapshot.seq+1)throw Error('event_gap');
   let session=Object.hasOwn(event,'activity')?{...snapshot.session,activity:event.activity}:snapshot.session;
   if(Object.hasOwn(event,'target_activities'))session={...session,target_activities:event.target_activities};
-  if(event.type==='activity.updated')return {...snapshot,session,seq:event.seq};
+  const next={...snapshot,session,seq:event.seq};
+  if(!event.block||(blockId&&event.block.id!==blockId))return next;
+  if(snapshot.pagination){
+    const {page,page_size,total_blocks}=snapshot.pagination;
+    const blockPage=Math.ceil(event.block.position/page_size);
+    const total=Math.max(total_blocks,event.block.position);
+    const totalPages=Math.max(1,Math.ceil(total/page_size));
+    const nextPage=latest?totalPages:page;
+    next.pagination={page:nextPage,page_size,total_blocks:total,total_pages:totalPages};
+    if(nextPage!==page)return {...next,blocks:[event.block]};
+    if(blockPage!==page)return next;
+  }
   const blocks=snapshot.blocks.slice(),index=blocks.findIndex(b=>b.id===event.block.id);
   if(index<0)blocks.push(event.block);else blocks[index]=event.block;
-  return {...snapshot,session,seq:event.seq,blocks};
+  return {...next,blocks};
 }
 export function displayText(raw){return raw.replace(/\r\n/g,'\n').split('\n').map(line=>line.split('\r').at(-1)).join('\n').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'');}
 export function preview(block,compact=false){

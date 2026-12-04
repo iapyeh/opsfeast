@@ -43,7 +43,9 @@
               "retention.observation.created",
               "retention.observation.deleted",
               "retention.operation.created",
-              "retention.run.updated"
+              "retention.operation.deleted",
+              "retention.run.updated",
+              "retention.run.deleted"
             ]
           },
           "selector": {
@@ -86,5 +88,5 @@
       "default": "event"
     }
   },
-  "$comment": "Last modified: 2026-10-25 06:40:11"
+  "$comment": "Last modified: 2026-11-30 12:15:00"
 }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {filterRecipes,renderRecipeGroup,mountRecipeCatalog} from '../web/assets/recipe-catalog.mjs';
+import {renderRecipeTable,mountRecipeCatalog} from '../web/assets/recipe-catalog.mjs';
+import {filterRecipes} from '../web/assets/recipe-discovery.mjs';
 import {mountMenuLayout} from '../web/assets/recipe-menu-layout.mjs';
 import {mountRecipeMenu} from '../web/assets/recipe-menu.mjs';
 import {loginDestination} from '../web/assets/login-navigation.mjs';
@@ -31,22 +32,19 @@ test('catalog combines Asset with Action and Topic, with OR within each facet',(
  assert.deepEqual(filterRecipes(entries,{asset:['asset-management']}),[]);
  assert.deepEqual(filterRecipes(entries,{action:['report']}),[summary]);
  assert.deepEqual(filterRecipes(entries,{asset:['hardware'],kind:'meal'}),[overview]);
- assert.match(renderRecipeGroup([overview],{e,profile:'main',runnable:true}),/recipe=system%2Finventory%2Foverview[^"]*"[^]*<td>套餐<\/td>/);
+ assert.match(renderRecipeTable([overview],{e,profile:'main'},'overview'),/recipe=system%2Finventory%2Foverview[^"]*"[^]*<td>套餐<\/td>/);
 });
-test('review list includes drafts and safe exact links without execution controls',()=>{
+test('review list includes drafts and safe exact links with Profile controls',()=>{
  const profile='qa&profile';
- const html=renderRecipeGroup(items.slice(0,1),{e,profile,runnable:true})+renderRecipeGroup(items.slice(1),{e,profile,runnable:false});
- assert.doesNotMatch(html,/草稿/);assert.match(html,/<table/);assert.doesNotMatch(html,/<button|加入執行餐盤/);assert.match(html,/USD &lt;rate&gt;/);
+ const html=renderRecipeTable(items,{e,profile},'fixture-category');
+ assert.doesNotMatch(html,/草稿/);assert.match(html,/<table/);assert.doesNotMatch(html,/加入執行餐盤/);assert.match(html,/popovertarget="fixture-category-actions-0"/);assert.match(html,/data-entry-action="categories"/);assert.match(html,/USD &lt;rate&gt;/);
  assert.match(html,/\/recipes\?recipe=%3Afinance%2Frate&amp;profile=qa%26profile/);
- const tables=html.split('<table').slice(1);
- assert.equal(tables.length,2);
- assert.match(tables[0],/aria-labelledby="recipe-catalog-runnable"[^]*Port check/);
- assert.doesNotMatch(tables[0],/USD &lt;rate&gt;|>狀態<|<td>(?:不)?可執行<\/td>/);
- assert.match(tables[1],/aria-labelledby="recipe-catalog-unavailable"[^]*USD &lt;rate&gt;/);
- assert.doesNotMatch(tables[1],/Port check|>狀態<|<td>(?:不)?可執行<\/td>/);
+ assert.match(html,/aria-labelledby="fixture-category"[^]*Port check/);
+ assert.match(html,/>停用<[^]*USD &lt;rate&gt;[^]*未通過執行檢查/);
+ assert.doesNotMatch(html,/已啟用|已停用/);
  assert.doesNotMatch(html,/add=%3Afinance|add=team|data-host|data-dish|recipe-preview|<unsafe>|<rate>/);
 
- assert.match(renderRecipeGroup([],{e,profile:'main',runnable:true}),/沒有符合條件/);
+ assert.match(renderRecipeTable([],{e,profile:'main'},'overview'),/目前沒有項目/);
 });
 class Element {
  innerHTML='';textContent='';value='';events={};nodes={};
@@ -58,17 +56,26 @@ test('catalog controls switch assets, preserve checked facets and show an empty 
  const root=new Element(),checked={asset:[],category:[],action:[],topic:[]};
  root.querySelectorAll=selector=>(checked[selector.match(/-(asset|category|action|topic) /)?.[1]]||[]).map(value=>({value}));
  await mountRecipeCatalog(root,{e,profiles:{default_profile:'main'},fetchImpl:async()=>({
-  ok:true,json:async()=>({status:'success',items:[disk,summary,overview],preferences:{categories:[]}}),
+  ok:true,json:async()=>({status:'success',items:[disk,summary,overview],sets:[{id:'bundle:inventory-overview',title:'Overview preset',recipes:[disk.reference]}],preferences:{categories:[]}}),
  })});
  const assets=root.querySelector('#recipe-catalog-asset');
- const results=root.querySelector('#recipe-catalog-runnable-group');
+ const results=root.querySelector('#recipe-category-guide');
  assert.equal([...root.innerHTML.matchAll(/type="checkbox"/g)].length,8);
  assert.doesNotMatch(root.innerHTML,/type="radio"|id="recipe-catalog-status"/);
  assert.match(root.innerHTML,/id="recipe-catalog-filter-toggle"[^]*id="recipe-catalog-query"[^]*id="recipe-catalog-asset"/);
  assert.match(root.innerHTML,/id="recipe-catalog-filters"[^>]* hidden/);
  assert.match(root.innerHTML,/分類與標籤/);
- assert.match(root.innerHTML,/清單管理/);
+ assert.doesNotMatch(root.innerHTML,/清單管理/);
+ assert.match(root.innerHTML,/id="recipe-list-heading">Recipe<\/h2>[^]*管理自訂分類/);
+ assert.match(root.innerHTML,/id="recipe-meals-heading">套餐<\/h2>[^]*meal=new[^]*建立套餐/);
+ assert.match(results.innerHTML,/<details[^>]*data-domain="storage" open[^]*Disk and RAID/);
  assert.match(results.innerHTML,/Execution summary/);
+ assert.doesNotMatch(results.innerHTML,/Overview/);
+ const mealList=root.querySelector('#recipe-meals-list');
+ assert.match(mealList.innerHTML,/Overview preset/);
+ assert.doesNotMatch(mealList.innerHTML,/system\/inventory\/overview/);
+ assert.doesNotMatch(mealList.innerHTML,/修改分類/);
+ assert.doesNotMatch(root.innerHTML+results.innerHTML,/recipe-catalog-(runnable|unavailable)|查看此分類的項目/);
  assert.match(root.querySelector('#recipe-catalog-action').innerHTML,/value="check"/);
  checked.category=['storage','network'];
  checked.action=['check'];
@@ -84,7 +91,7 @@ test('catalog controls switch assets, preserve checked facets and show an empty 
  assert.match(results.innerHTML,/Disk and RAID/);
  checked.asset=['asset-management'];
  assets.events.change();
- assert.match(results.innerHTML,/沒有符合條件的可執行項目/);
+ assert.match(results.innerHTML,/沒有符合條件的項目/);
 });
 test('catalog mounts read-only using saved default Profile and refresh preserves filters',async()=>{
  const root=new Element(),calls=[];let updated=false;
@@ -92,27 +99,60 @@ test('catalog mounts read-only using saved default Profile and refresh preserves
   calls.push([path,options]);return {ok:true,json:async()=>({status:'success',items:updated?items.slice(0,1):items,sources:[{name:'repository',status:'available'},{name:'profile',status:'available'}],preferences:{categories:[],revision:'fixture'}})};
  }});
  assert.equal(calls[0][0],'/api/v1/recipe-menu?profile=main');
- const runnable=root.querySelector('#recipe-catalog-runnable-group');
- const unavailable=root.querySelector('#recipe-catalog-unavailable-group');
- const originalUnavailable=unavailable.innerHTML;
- assert.match(originalUnavailable,/USD &lt;rate&gt;[^]*External/);
+ const runnable=root.querySelector('#recipe-category-guide');
  const search=root.querySelector('#recipe-catalog-query'),source=root.querySelector('#recipe-catalog-source');
  search.value='REACHABILITY';
  search.events.input();
  assert.match(runnable.innerHTML,/Port check/);
  source.value='profile';
  source.events.change();
- assert.match(runnable.innerHTML,/沒有符合條件的可執行項目/);
- assert.equal(unavailable.innerHTML,originalUnavailable);
+ assert.match(runnable.innerHTML,/沒有符合條件的項目/);
+ search.value='Monthly quote';
+ search.events.input();
+ assert.match(runnable.innerHTML,/USD &lt;rate&gt;[^]*未通過執行檢查/);
  assert.doesNotMatch(root.innerHTML,/前往執行餐盤|recipe-hosts|recipe-preview/);
  updated=true;await root.querySelector('#recipe-catalog-refresh').events.click({target:{}});
- assert.match(runnable.innerHTML,/沒有符合條件的可執行項目/);
- assert.match(unavailable.innerHTML,/目前沒有不可執行的項目/);
+ assert.match(runnable.innerHTML,/沒有符合條件的項目/);
  assert.ok(calls.every(([,options])=>!options.method));
 });
 test('catalog reports discovery failure instead of an empty list',async()=>{
  const root=new Element();await mountRecipeCatalog(root,{e,profiles:{default_profile:'main'},fetchImpl:async()=>({ok:false,status:401,json:async()=>({})})});
  assert.match(root.innerHTML,/role="alert"/);assert.match(root.innerHTML,/請先登入/);
+});
+test('row switch saves the exact reference only after confirming enable or disable',async()=>{
+ const root=new Element(),calls=[];
+ let preferences={revision:'first',categories:[],assignments:{},disabled:{recipe:[],meal:[]}};
+ const dialog=root.querySelector('#catalog-editor'),content=root.querySelector('#catalog-editor-content');
+ dialog.showModal=()=>{dialog.open=true;};
+ dialog.close=()=>{dialog.open=false;};
+ await mountRecipeCatalog(root,{e,profiles:{default_profile:'main'},fetchImpl:async(path,options)=>{
+  if(!options.method)return {ok:true,json:async()=>({status:'success',items:[disk],preferences})};
+  assert.equal(path,'/api/v1/recipe-menu/preferences');
+  const payload=JSON.parse(options.body);
+  calls.push(payload);
+  preferences={...preferences,revision:String(calls.length),disabled:{recipe:payload.changes.enabled?[]:[disk.reference],meal:[]}};
+  return {ok:true,json:async()=>preferences};
+ }});
+ const guide=root.querySelector('#recipe-category-guide');
+ const button={dataset:{entryAction:'enabled'},closest:()=>({dataset:{entryKind:'recipe',entryRef:disk.reference}})};
+ const open=()=>guide.events.click({target:{closest:()=>button}});
+ const form=content.querySelector('form');
+ for(const [index,enabled] of [false,true].entries()){
+  const action=enabled?'啟用':'停用',revision=preferences.revision;
+  open();
+  assert.equal(dialog.open,true);
+  assert.match(content.innerHTML,new RegExp(`確認${action}[^]*Disk and RAID`));
+  assert.equal(calls.length,index);
+  form.querySelector('[data-editor-cancel]').events.click();
+  assert.equal(dialog.open,false);
+  assert.equal(calls.length,index);
+  open();
+  await form.events.submit({preventDefault(){}});
+  assert.equal(dialog.open,false);
+  assert.deepEqual(calls.at(-1),{profile:'main',expected_revision:revision,action:'recipe.enabled',changes:{reference:disk.reference,enabled}});
+  assert.match(guide.innerHTML,new RegExp(`data-entry-action="enabled">${enabled?"停用":"啟用"}<`));
+  assert.equal(root.querySelector('#recipe-catalog-save-status').textContent,`Disk and RAID 已${action}。`);
+ }
 });
 test('add link merges with restored plate and ignores draft references',()=>{
  let stored=JSON.stringify({recipes:[items[0].reference],hosts:['synthetic-host'],meals:[]});

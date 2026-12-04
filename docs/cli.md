@@ -1081,6 +1081,17 @@ not a new recipes run CLI flag. See [complete Web contracts](web-recipe-menu.md)
 
 ## Independent inventory and meals
 
+Run or inspect a Profile meal with `recipes run bundle:inventory-overview --profile NAME --host HOST --json`
+or `recipes show bundle:inventory-overview --profile NAME --json`. Both the
+canonical ID and `system/inventory/overview` resolve the same Profile meal.
+Other reusable meals accept their exact IDs. The stock Overview uses its grouped
+Recipe runner. Edited meals execute the resolved members and report per-member
+outcomes under `meal` and `results` in JSON. Meal field selections come from the
+Profile settings. For general meals, configure inputs on member Recipes. Meal
+execution does not attach to a saved single-Recipe stage. Saved jobs continue to
+use their fingerprinted Recipe definition.
+
+
 `recipes run system/inventory/overview --profile NAME --host HOST --json` now runs an actual meal, while `recipes run system/inventory/storage-capacity ...` runs one independent recipe. `inventory query/run --recipe REF` supports either form and exact job/property selectors. `inventory latest --recipe system/inventory/overview` reads current child and historical Overview records with boundaries intact. See [routines](recipe-routines.md) for shared connection/permission planning and new retained references. No schedule or migration is enabled by a run.
 
 ## Inventory child consumers and reports
@@ -1172,4 +1183,4 @@ include `river.session_id`, `reader_url`, `history_url`; recording errors are
 explicit and never authorize reruns. Read [workflow rivers](workflow-rivers.md)
 for prerequisites, exact interfaces, streaming limits and verification scope.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-12-03 11:44:27*

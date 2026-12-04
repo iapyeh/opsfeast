@@ -7,6 +7,7 @@ from recipe_reports import result_path, show_result
 from opsfeast import ConfigError
 from opsfeast.inventory import esxi_hardware, esxi_metrics, esxi_storage
 from opsfeast.recipe_command_view import saved_probe_command
+from opsfeast.recipe_command_trace import bounded
 
 
 def excerpt(value):
@@ -17,6 +18,21 @@ def excerpt(value):
     text='\n'.join(selected)
     clipped=len(lines)>4 or len(text)>400
     return {'text':text[:400],'clipped':clipped}
+
+
+def sample_probe_evidence(probe):
+    command = saved_probe_command(probe)
+    if command is None:
+        return {}
+    evidence = {'command': command, 'exitcode': probe.get('exitcode')}
+    for name in ('stdout', 'stderr'):
+        value = probe.get(name)
+        if isinstance(value, str) and (value or name == 'stdout'):
+            text, clipped = bounded(value, 8192)
+            evidence[name] = {'text': text, 'clipped': clipped}
+        if probe.get(name + '_truncated'):
+            evidence[name + '_truncated'] = True
+    return evidence
 
 
 def coverage_gaps(raw):
@@ -245,6 +261,7 @@ def diagnose(root, identifier, *, limit=5, kind=None, sample_offset=None):
     if not isinstance(probes,list):
         probes=(raw.get('collection_process') or {}).get('probes',raw.get('sources',[]))
     probes=[p for p in probes if isinstance(p,dict)]
+    probes_by_id = {probe['id']: probe for probe in probes if probe.get('id')}
     coverage = coverage_gaps(raw)
     unresolved = unresolved_probe_ids(raw, probes, coverage)
     recovered = recovered_inventory_probes(raw, probes) if unresolved is None else set()
@@ -297,7 +314,8 @@ def diagnose(root, identifier, *, limit=5, kind=None, sample_offset=None):
                 key=(sample.get('source_id'),reason)
                 gaps.setdefault(key,set()).add(sample.get('property','unknown'))
     for (source,reason),properties in gaps.items():
-        add('samples',reason or 'value_not_reported',probe_id=source,properties=sorted(properties))
+        add('samples',reason or 'value_not_reported',probe_id=source,properties=sorted(properties),
+            **sample_probe_evidence(probes_by_id.get(source, {})))
     selected=issues[:limit]
     ipv6_empty = next(({'source_id': probe['id'], 'command': probe['command']}
                        for probe in probes if probe.get('id') and probe.get('command')

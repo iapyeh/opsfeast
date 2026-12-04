@@ -87,10 +87,12 @@ def history_labels(profile, service):
             reference = refs[0] if len(refs) == 1 else None
             title = ' · '.join(names) if names else titles.get(reference, reference or 'Recipe plate')
             plates[record['id']] = {
-                'id': record['id'], 'web_run_id': record['id'], 'source': 'recipe',
+                'id': record['id'], 'web_run_id': record['id'], 'source': 'recipe', 'activity_kind': 'plate',
                 'time': record.get('created_at'), 'status': record['state'], 'title': title,
                 'recipe_reference': reference,
                 'recipe_references': refs, 'details': {}, 'result_links': [],
+                'host_lifecycle': plate_host_lifecycle(record),
+                'result_titles': {task['reference']: task['title'] for task in record['tasks'] if task.get('title')},
             }
             for task in record['tasks']:
                 identifier = (task.get('result') or {}).get('observation_run_id')
@@ -115,6 +117,16 @@ def history_labels(profile, service):
     return titles, observations, plates
 
 
+def saved_recipe_summaries(run):
+    return [
+        {'host_id': target['host_id'], 'recipe_reference': result.get('recipe_reference') or run['recipe_reference'],
+         'text': result['activity_summary']}
+        for target in run.get('targets', ())
+        for result in (target, *target.get('children', ()))
+        if 'activity_summary' in result
+    ]
+
+
 def group_web_activity(items, plates, requested_id=None):
     """Use the persisted Web invocation ID as the activity row identity."""
     groups, standalone = {}, []
@@ -126,7 +138,6 @@ def group_web_activity(items, plates, requested_id=None):
             standalone.append(item)
     for parent, members in groups.items():
         entry = members[0].copy()
-        refs = {member['recipe_reference'] for member in members}
         titles = list(dict.fromkeys(title for member in members for title in
                                     [*member['meal_titles'], *member['recipe_titles']]))
         targets = {}
@@ -135,14 +146,16 @@ def group_web_activity(items, plates, requested_id=None):
                 host = target['host_id']
                 if host not in targets or not completed_target(target):
                     targets[host] = target
-        unique_links = {row['result_id']: {**row, **({'recipe_reference': member['recipe_reference']} if len(refs) > 1 else {})}
+        unique_links = {row['result_id']: row
                         for member in members for row in member['result_links']}
         plate = plates[parent]
-        entry.update(id=parent, time=plate['time'] or min(member['time'] for member in members),
+        entry.update(id=parent, activity_kind='plate', time=plate['time'] or min(member['time'] for member in members),
                      title=' · '.join(titles), recipe_reference=plate['recipe_reference'],
                      recipe_references=plate['recipe_references'],
                      status=plate['status'],
+                     host_lifecycle=plate.get('host_lifecycle', {}),
                      details={**entry['details'], 'targets': list(targets.values())},
+                     recipe_summaries=[summary for member in members for summary in member.get('recipe_summaries', ())],
                      result_links=list(unique_links.values()))
         if 'river_url' in plate:
             entry['river_url'] = plate['river_url']
@@ -155,6 +168,32 @@ def group_web_activity(items, plates, requested_id=None):
 
 def completed_target(row):
     return row.get('status') == 'success' and row.get('retention_status') not in ('failed', 'error')
+
+
+def plate_host_lifecycle(record):
+    """Read the saved task lifecycle independently of its collection outcome."""
+    active = record['state'] in ('running', 'stopping')
+    hosts = {}
+    for task in record['tasks']:
+        host = task.get('host_id')
+        if not host:
+            continue
+        if active and task.get('state') == 'running':
+            hosts[host] = 'running'
+        elif active and task.get('state') == 'queued' and hosts.get(host) != 'running':
+            hosts[host] = 'waiting'
+        else:
+            hosts.setdefault(host, 'ended')
+    return hosts
+
+
+def plate_host_counts(entry, hosts, host_id=None):
+    lifecycle = dict(hosts)
+    for row in entry['details'].get('targets', ()):
+        lifecycle.setdefault(row['host_id'], 'ended')
+    states = [state for host, state in lifecycle.items() if host_id is None or host == host_id]
+    return {'total_hosts': len(states), 'completed_hosts': states.count('ended'),
+            'incomplete_hosts': states.count('running'), 'waiting_hosts': states.count('waiting')}
 
 
 def interrupted_task_result(profile, plate, index, *, observation_batches=None, result_rows=None):

@@ -37,6 +37,24 @@ dates and counts. The [profiling guide](../../docs/profiling.md#http) describes
 selection validation, protected observations and partial completion. For full
 retained data, exports and source-ID deletion, use the Core/CLI below.
 
+For authorized whole-execution deletion, use **活動與紀錄 → 刪除** or the
+[activity deletion endpoint](../../docs/web-workspace.md#delete-saved-activity).
+Confirm the Profile, exact kind/UUID selections and the removal of all linked
+host results, raw files, Retention, operation journals and rivers. For a partial receipt, inspect
+the committed IDs and remaining activity before confirming any retry.
+
+For dated activity cleanup, use
+[刪除截止日期（含當天）](../../docs/web-workspace.md#delete-activity-through-a-date).
+Select all activity, plates, standalone Recipe executions or standalone Console
+rivers. Review the Profile, Taipei date and counts by type before confirming.
+Reuse the selected type and preview digest when calling the Web endpoint.
+
+For authorized correction of unfinished standalone observation batches, use
+the [interruption preview and confirmation API](../../docs/web-workspace.md#mark-unfinished-observation-batches-as-interrupted).
+Review the exact Profile, date, batch count and worker evidence before confirming.
+The observation receives an interruption timestamp while saved results remain
+available. A later deletion requires its own preview and confirmation.
+
 For incomplete collection, use [saved-result diagnosis](../../docs/result-diagnostics.md):
 `observation result ID --profile NAME --limit 50 --json`, or the same Web diagnosis
 linked from host summaries/Recipe history. Coverage gaps include unsupported and
@@ -449,4 +467,4 @@ finalization must preserve provenance and replay identity. Existing top-level
 workflow evidence still contributes to its original digest; do not remove it,
 rewrite history or rerun a host operation to obtain a receipt.
 
-*Last modified: 2026-11-26 22:11:50*
+*Last modified: 2026-12-01 10:49:23*

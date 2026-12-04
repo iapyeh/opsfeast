@@ -71,7 +71,7 @@ subscriptions:
 ```
 
 The five illustrated top-level fields are required. Optional delivery selects event
-(the default) or batch; other fields and delivery values fail validation. `entrypoint` names a relative `.py` file. `subscriptions` is a nonempty list. Each subscription requires `event` and `selector`; permitted events are `retention.observation.created`, `retention.observation.deleted`, `retention.operation.created` and `retention.run.updated`. The selector permits only `recipe_reference`, `contract` and `version`, each an exact nonempty string. Contract/version must appear together. `{}` selects all events of that type. Conditions within a subscription are AND; multiple subscriptions are OR and do not duplicate a delivery. Operation events have null contract/version and can be selected by recipe reference or an empty selector.
+(the default) or batch; other fields and delivery values fail validation. `entrypoint` names a relative `.py` file. `subscriptions` is a nonempty list. Each subscription requires `event` and `selector`; permitted events are `retention.observation.created`, `retention.observation.deleted`, `retention.operation.created`, `retention.operation.deleted`, `retention.run.updated` and `retention.run.deleted`. The selector permits only `recipe_reference`, `contract` and `version`, each an exact nonempty string. Contract/version must appear together. `{}` selects all events of that type. Conditions within a subscription are AND; multiple subscriptions are OR and do not duplicate a delivery. Operation events have null contract/version and can be selected by recipe reference or an empty selector.
 
 The selected Python must be 3.11+ with the normal OpsFeast initialization dependencies. Declare any consumer-specific dependencies and supported data versions in its README and verify availability in the selected environment; the dispatcher does not install packages. For delivery: event it imports the registered entrypoint and invokes:
 
@@ -150,7 +150,7 @@ history pruning, credential access or host connection is needed.
 
 ## Durable event and delivery semantics
 
-Record insertion and its event are committed together in the same authoritative annual SQLite database. Data projections and consumer outputs are subsequent phases. Identical record replay does not create a new event. Deletion writes a metadata tombstone in the same transaction that removes each observation; protected write/unknown and operation evidence remains protected. Reinsert after deletion creates a new event ID even for the same record ID.
+Record insertion and its event are committed together in the same authoritative annual SQLite database. Data projections and consumer outputs are subsequent phases. Identical record replay does not create a new event. Deletion writes a metadata tombstone in the same transaction that removes each record. Confirmed Web activity deletion includes owned write/unknown observations and operation journals. Source-ID deletion retains its read-only scope. Reinsert after deletion creates a new event ID even for the same record ID.
 
 The [event schema](../schemas/retention-event.schema.json) includes contract version, UUID event ID, event name, emission time, record ID, namespace, host ID, exact recipe reference, data contract/version and original observation time. Contract/version are null for records without a declaration. Events carry metadata only; they are change hints, not data snapshots. A queued creation event can refer to an already-deleted record. Consumers must query current state or handle a missing record explicitly; do not reconstruct deleted business data from the journal.
 
@@ -206,4 +206,12 @@ The opt-in bundled [backup-check](../consumers/backup-check/README.md) demonstra
 
 Imported observation/retention packages preserve historical context without enqueuing live consumer events or activating providers. Optional consumer source can travel inside a recipe package, but installation into the profile's consumer directory and explicit registration are separate reviewed operations. A portable retention declaration can use an arbitrary named contract/version without product registry edits; consumers subscribe to that declared contract/version. Archive preserves selected event/delivery context in the package and removes corresponding active rows without invoking arbitrary consumers. Bundled views are repaired through data-only paths; custom applications need a separately authorized refresh. See [transfer and recovery](portability.md).
 
-*Last modified: 2026-11-10 16:49:25*
+
+For [whole-execution deletion](web-workspace.md#delete-saved-activity),
+`retention.run.deleted` is committed with removal of the batch and its outcome
+receipts. It carries the same run identity fields as `retention.run.updated`.
+Subscribers can use `retention.runs()` to reconcile derived content. The deleted
+UUID is absent from current state, including when processing an older update
+hint. The bundled Vault subscribes to the deletion event.
+
+*Last modified: 2026-12-01 10:49:23*

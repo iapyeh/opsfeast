@@ -74,7 +74,10 @@ def install(app, *, product, root, require_admin, json_body):
         if set(body)!={'profile','expected_revision','action','changes'}:raise HTTPException(422,'invalid_menu_mutation')
         from opsfeast.menu_preferences import mutate
         from starlette.concurrency import run_in_threadpool
-        return await run_in_threadpool(mutate,product,**body)
+        def save():
+            with runs.lock:
+                return mutate(product,**body)
+        return await run_in_threadpool(save)
 
     @app.get('/api/v1/recipe-detail')
     def detail(request: Request,profile: str,reference: str,offset: int=Query(0,ge=0),limit: int=Query(5,ge=1,le=20),host: str|None=None):
@@ -86,8 +89,12 @@ def install(app, *, product, root, require_admin, json_body):
     def recipe_content(request: Request, profile: str, reference: str):
         require_admin(request)
         from opsfeast.recipe_authoring import inspect
+        from opsfeast.menu_preferences import inspect as menu_preferences
         from management_view import masked
-        return masked(inspect(Instance.open(product).profile(profile), reference))
+        selected = Instance.open(product).profile(profile)
+        result = inspect(selected, reference)
+        result['plate_enabled'] = result['reference'] not in menu_preferences(selected)['disabled']['recipe']
+        return masked(result)
 
     @app.post('/api/v1/recipe-detail/defaults')
     async def defaults(request: Request):

@@ -1,4 +1,4 @@
-import {agentMeal} from '../recipe-launch.mjs';
+import {plateEnabled} from '../recipe-launch.mjs';
 import {formatDateTime} from '../i18n.mjs';
 export const recipeTags = {
  asset: {
@@ -72,7 +72,7 @@ export {renderRun} from '../recipe-run-view.mjs';
 export const copy = {
  loading:'正在準備菜單…',
  unauthorized:'請先登入管理帳號。',
- failure:detail=>(detail==='preflight_inputs_changed_retry'?'驗證期間設定或菜色檔案已變更，請返回選菜後重新檢閱。':detail==='invalid_recipe_threads'?'同時執行數必須是大於零的整數。':`無法完成操作（${detail}）。請檢查選擇、必要參數與私有設定；不會自動重試。`),
+ failure:detail=>(detail==='preflight_inputs_changed_retry'?'驗證期間設定或菜色檔案已變更，請返回選菜後重新檢閱。':detail==='recipe_disabled_on_plate'||detail==='meal_disabled_on_plate'?'選取項目或套餐成員已在此 Profile 的網頁餐盤停用。請重新載入餐盤並檢查選擇。':detail==='invalid_recipe_threads'?'同時執行數必須是大於零的整數。':`無法完成操作（${detail}）。請檢查選擇、必要參數與私有設定；不會自動重試。`),
  jsonError:(name,type)=>`${name}：請使用 ${type} 的 JSON 格式。`,
  typeError:(name,type)=>`${name}：資料型別需為 ${type}。`,
  selected:count=>`已選 ${count} 道菜色`,
@@ -82,18 +82,40 @@ export const copy = {
  inventoryEmpty:'請至少勾選一組工作或一個欄位；若要沿用一般工作，請選擇預設模式。',
 };
 
-export function renderRecipeChoice(item,e,profile) {
- const target='/recipes?'+new URLSearchParams({...(profile?{profile}:{}),recipe:item.reference});
- return `<div class="menu-recipe"><input type="checkbox" aria-label="挑選 ${e(item.title)}" data-dish="${e(item.reference)}" ${item.runnable&&item.launch?.mode!=='agent'?'':'disabled'}><span><a class="menu-recipe-title" target="_blank" rel="noopener" href="${e(target)}">${e(item.title)}</a><span class="menu-recipe-purpose">${e(item.purpose||'')}</span><small>${e(item.reference)}${item.launch?.mode==='agent'?' · 請到專頁複製 agent prompt':item.runnable?'':' · 不可執行'}</small></span></div>`;
+export function renderRecipeChoice(item,e,profile,{selected=false,configure=false}={}) {
+ const meal=item.entry_kind==='meal';
+ const target='/recipes?'+new URLSearchParams({...(profile?{profile}:{}),[meal?'meal':'recipe']:item.reference});
+ const needsAgent=item.launch?.mode==='agent';
+ const status=item.plate_enabled===false?'餐盤已停用':item.has_disabled_member?'含餐盤已停用項目':needsAgent?'請到專頁複製 agent prompt':item.runnable?'':'不可執行';
+ const selectable=item.runnable&&(configure||plateEnabled(item)&&!needsAgent);
+ return `<div class="menu-recipe${selected?' is-selected':''}" data-choice><input type="checkbox" aria-label="挑選 ${e(item.title)}" ${meal?'data-set':'data-dish'}="${e(item.reference)}"${selected?' checked':''}${selectable||selected?'':' disabled'}><span><a class="menu-recipe-title" target="_blank" rel="noopener" href="${e(target)}">${e(item.title)}</a>${item.is_meal||meal?' <small class="menu-meal-label">套餐</small>':''}<small><code>${e(item.reference)}</code></small>${item.purpose?`<span class="menu-recipe-purpose">${e(item.purpose)}</span>`:''}${status?`<small>${e(status)}</small>`:''}</span></div>`;
+}
+export function renderCategoryGuide(categories,blueprint,e,renderItems,closed) {
+ return categories.map(category=>{
+  const scope=(blueprint?.capabilities||[]).filter(cap=>cap.domain===category.id);
+  const heading=`recipe-category-${category.id}`;
+  return `<details class="panel menu-domain" data-domain="${e(category.id)}"${closed.has(category.id)?'':' open'}><summary><h2 id="${e(heading)}">${e(category.title)}</h2></summary>
+  ${category.description?`<p>${e(category.description)}</p>`:''}${scope.length?`<h3>涵蓋範圍</h3><ul class="menu-capabilities">${scope.map(cap=>`<li><div><strong>${e(capabilities[cap.id]||cap.title)}</strong></div><p class="menu-capability-scope">${e(cap.scope_note)}</p></li>`).join('')}</ul>`:''}
+  ${renderItems(category.id,heading)}</details>`;
+ }).join('');
 }
 export function renderActiveRunLink(profile,run,e) {
  if(!run)return '';
  const title=run.state==='stopping'?'開啟停止中的餐盤河道':'開啟執行中的餐盤河道';
  return `<a class="button primary" href="${e(url('/recipe-plate',profile,{run:run.id}))}">${title}</a>`;
 }
-export function renderLayout(data,groups,profiles,profile,e) {
- const list=(items,empty)=>items.length?items.map(i=>renderRecipeChoice(i,e,profile)).join(''):`<p class="field-hint">${e(empty)}</p>`;
- return `<div class="page-heading"><div><p class="eyebrow">組合這一次要執行的工作</p><h1>執行餐盤</h1>${profile?`<span id="menu-active-run"></span>`:''}</div>${profile?'<button class="button" id="menu-categories">管理自訂分類</button>':''}</div>${data.status!=='success'?'<p role="status" class="detail-note">部分 Recipe 來源未能讀取，以下僅列出可用菜色。</p>':''}<div id="recipe-categories">${groups.map(group=>`<details class="panel menu-domain" data-domain="${e(group.id)}"><summary><h2>${e(group.title)}</h2></summary>${group.capabilities.length?`<h3>Scopes</h3><ul class="menu-capabilities">${group.capabilities.map(cap=>`<li><div><strong>${e(capabilities[cap.id]||cap.title)}</strong><span> · ${e(kinds[cap.observation_kind]||cap.observation_kind)} · ${cap.integration==='partial'?'部分供應':'尚未整合'}</span></div><p class="menu-capability-scope">${e(cap.scope_note)}</p></li>`).join('')}</ul>`:`<p class="field-hint">${e(group.description||(group.id==='reports'?'將已有資料整理為報告與成果。':group.user_defined?'使用者自訂分類。':'尚未指定或無法辨識分類的 recipes，可從專頁設定類別。'))}</p>`}<div class="menu-source-columns"><section><h3>Bundle recipes <span>${group.bundle.length}</span></h3>${list(group.bundle,'尚無此類 Bundle recipes。')}</section>${group.user.length?`<section><h3>User recipes <span>${group.user.length}</span></h3>${list(group.user,'')}</section>`:''}</div></details>`).join('')}</div><section class="panel menu-stage" id="recipe-sets"><h2>套餐（建議組合）</h2><div class="menu-set-grid">${data.sets.map(set=>renderSet(set,data,false,e,profile)).join('')}</div><h3>使用者套餐</h3><div class="menu-set-grid">${(data.user_sets||[]).map(set=>renderSet(set,data,true,e,profile)).join('')||'<p class="field-hint">尚無使用者套餐；挑選餐盤後即可儲存。</p>'}</div><p id="menu-set-notice" role="status"></p></section><section class="panel menu-stage" id="recipe-hosts"><h2>主機挑選</h2><p class="field-hint">預設 Profile：${e(profile||'尚未設定')} · <a href="/settings/profiles">管理 Profiles</a></p><div class="menu-host-all"><label><input type="checkbox" data-all-hosts ${data.hosts.some(h=>h.enabled!==false)?'':'disabled'}> All · 全部啟用主機</label></div><h3>Group · 群組</h3><div class="menu-host-grid">${(data.groups||[]).map(g=>`<label><input type="checkbox" data-group="${e(g.id)}" ${g.host_ids.some(id=>data.hosts.some(h=>h.host_id===id&&h.enabled!==false))?'':'disabled'}> ${e(g.title)} <small>${e(g.host_ids.filter(id=>data.hosts.some(h=>h.host_id===id&&h.enabled!==false)).length)} 台</small></label>`).join('')||'<p class="field-hint">尚無群組。</p>'}</div><h3>個別主機</h3><div class="menu-host-grid">${data.hosts.map(h=>`<label><input type="checkbox" data-host="${e(h.host_id)}"> ${e(h.title)}${h.title!==h.host_id?`<small>${e(h.host_id)}</small>`:''}${h.enabled===false?'<small>已停用</small>':''}</label>`).join('')||'<p class="field-hint">尚無可選主機。</p>'}</div><p class="field-hint">Group／All 只挑選啟用的主機；勾選只更新餐盤，不會開始執行。</p></section><section class="panel menu-stage" id="recipe-plate"><div class="panel-heading"><h2>餐盤</h2><button class="button" type="button" id="menu-reset-plate">Reset · 清空餐盤</button>${profile?'<button class="button" id="menu-save-plate">存成使用者套餐</button>':''}</div><div id="recipe-plate-content" aria-live="polite"></div>${profile?'<button class="button primary" id="recipe-preview">檢閱並執行餐盤</button>':''}</section><dialog id="menu-editor-dialog"><div id="menu-editor-content"></div></dialog>`;
+export function renderRecipePicker(items,categories,profile,e,{configure=false,refs=new Set()}={}) {
+ return ` <div class="recipe-catalog-toolbar"><input type="search" id="recipe-plate-query" aria-label="搜尋" placeholder="搜尋名稱、用途或路徑">
+ ${configure?'':`<div><label for="recipe-plate-kind">類型</label><select id="recipe-plate-kind"><option value="meal">套餐</option><option value="recipe">Recipe</option><option value="">全部</option></select></div>`}
+ <div><label for="recipe-plate-category">分類</label><select id="recipe-plate-category"><option value="">全部分類</option>${categories.map(({id,title})=>`<option value="${e(id)}">${e(title)}</option>`).join('')}</select></div></div>
+ <p id="recipe-choices-empty" class="field-hint" role="status" ${items.length?'hidden':''}>${configure?'沒有符合條件的 Recipe。':'沒有符合條件的 Recipe 或套餐。'}</p>
+ <div class="menu-choice-list">${items.map(item=>renderRecipeChoice(item,e,profile,{selected:refs.has(item.reference),configure})).join('')}</div>`;
+}
+export function renderLayout(data,items,categories,profile,e) {
+ return `<div class="page-heading"><div><p class="eyebrow">組合這一次要執行的工作</p><h1>執行餐盤</h1>${profile?'<span id="menu-active-run"></span>':''}</div></div>
+ ${data.status!=='success'?'<p role="status" class="detail-note">部分 Recipe 來源未能讀取，以下列出已讀取的項目。</p>':''}
+ <section class="panel menu-stage" id="recipe-choices"><h2>挑選 Recipe 與套餐</h2>
+ ${renderRecipePicker(items,categories,profile,e)}</section><section class="panel menu-stage" id="recipe-hosts"><h2>主機挑選</h2><p class="field-hint">預設 Profile：${e(profile||'尚未設定')} · <a href="/settings/profiles">管理 Profiles</a></p><div class="menu-host-all"><label><input type="checkbox" data-all-hosts ${data.hosts.some(h=>h.enabled!==false)?'':'disabled'}> All · 全部啟用主機</label></div><h3>Group · 群組</h3><div class="menu-host-grid">${(data.groups||[]).map(g=>`<label><input type="checkbox" data-group="${e(g.id)}" ${g.host_ids.some(id=>data.hosts.some(h=>h.host_id===id&&h.enabled!==false))?'':'disabled'}> ${e(g.title)} <small>${e(g.host_ids.filter(id=>data.hosts.some(h=>h.host_id===id&&h.enabled!==false)).length)} 台</small></label>`).join('')||'<p class="field-hint">尚無群組。</p>'}</div><h3>個別主機</h3><div class="menu-host-grid">${data.hosts.map(h=>`<label><input type="checkbox" data-host="${e(h.host_id)}"> ${e(h.title)}${h.title!==h.host_id?`<small>${e(h.host_id)}</small>`:''}${h.enabled===false?'<small>已停用</small>':''}</label>`).join('')||'<p class="field-hint">尚無可選主機。</p>'}</div><p class="field-hint">Group／All 只挑選啟用的主機；勾選只更新餐盤，不會開始執行。</p></section><section class="panel menu-stage" id="recipe-plate"><div class="panel-heading"><h2>餐盤</h2><button class="button" type="button" id="menu-reset-plate">Reset · 清空餐盤</button>${profile?'<button class="button" id="menu-save-plate">存成使用者套餐</button>':''}</div><div id="recipe-plate-content" aria-live="polite"></div><p id="recipe-plate-disabled" role="status" hidden></p><p id="recipe-plate-save-hint" class="field-hint" hidden>存成套餐前，請先從餐盤移出套餐，改為勾選各道 Recipe。</p>${profile?'<button class="button primary" id="recipe-preview">檢閱並執行餐盤</button>':''}</section><dialog id="menu-editor-dialog"><div id="menu-editor-content"></div></dialog>`;
 }
 export function mealTree(set,data,e,profile) {
  const catalog=new Map([...(data.sets||[]),...(data.user_sets||[])].map(s=>[s.id,s]));
@@ -113,23 +135,39 @@ export function renderPlate(data,hosts,recipes,e,scopes={},meals=new Set(),profi
  const selectedHosts=data.hosts.filter(h=>hosts.has(h.host_id));
  const selectedRecipes=data.items.filter(i=>recipes.has(i.reference));
  const catalog=new Map([...(data.sets||[]),...(data.user_sets||[])].map(s=>[s.id,s]));
- return `<div class="menu-plate-columns"><section><h3>主機 <span>${selectedHosts.length}</span></h3>${selectedHosts.length?`<ul>${selectedHosts.map(h=>`<li><strong>${e(h.title)}</strong>${h.title!==h.host_id?`<small>${e(h.host_id)}</small>`:''}</li>`).join('')}</ul>`:'<p class="field-hint">尚未挑選主機。</p>'}</section><section><h3>Recipes <span>${selectedRecipes.length}</span> · 套餐 <span>${meals.size}</span></h3>${selectedRecipes.length||meals.size?`<ul>${[...meals].map(id=>{const set=catalog.get(id);return `<li>${set?`<details><summary><strong>${e(set.title)}</strong> · 套餐</summary><ul>${mealTree(set,data,e,profile)}</ul></details>`:`${e(id)} · 套餐目前不可用`}<button class="button" type="button" data-remove-meal="${e(id)}">移出餐盤</button></li>`;}).join('')}${selectedRecipes.map(i=>`<li><strong>${e(i.title)}</strong><small>${e(i.reference)}</small>${i.inventory_catalog?`<button class="button" type="button" data-scope="${e(i.reference)}">採集欄位${scopes[i.reference]?'（已自選）':''}</button>`:''}</li>`).join('')}</ul><p class="field-hint">執行時展開套餐；同一道 recipe 每台主機執行一次，採集欄位取聯集。</p>`:'<p class="field-hint">尚未挑選 Recipes 或套餐。</p>'}</section></div>`;
+ return `<div class="menu-plate-columns"><section><h3>主機 <span>${selectedHosts.length}</span></h3>${selectedHosts.length?`<ul>${selectedHosts.map(h=>`<li><strong>${e(h.title)}</strong>${h.title!==h.host_id?`<small>${e(h.host_id)}</small>`:''}</li>`).join('')}</ul>`:'<p class="field-hint">尚未挑選主機。</p>'}</section><section><h3>Recipes <span>${selectedRecipes.length}</span> · 套餐 <span>${meals.size}</span></h3>${selectedRecipes.length||meals.size?`<ul>${[...meals].map(id=>{const set=catalog.get(id);return `<li>${set?`<details><summary><strong>${e(set.title)}</strong> · 套餐</summary><ul>${mealTree(set,data,e,profile)}</ul></details>`:`${e(id)} · 套餐目前不可用`}<button class="button" type="button" data-remove-meal="${e(id)}">移出餐盤</button></li>`;}).join('')}${selectedRecipes.map(i=>`<li><strong>${e(i.title)}</strong><small>${e(i.reference)}</small>${!plateEnabled(i)?`<button class="button" type="button" data-remove-dish="${e(i.reference)}">移出餐盤</button>`:i.inventory_catalog?`<button class="button" type="button" data-scope="${e(i.reference)}">採集欄位${scopes[i.reference]?'（已自選）':''}</button>`:''}</li>`).join('')}</ul><p class="field-hint">執行時展開套餐；同一道 recipe 每台主機執行一次，採集欄位取聯集。</p>`:'<p class="field-hint">尚未挑選 Recipes 或套餐。</p>'}</section></div>`;
 }
 
-export function renderSet(set,data,user,e,profile) {
- const count=(set.recipes||set.references||[]).length+(set.meals||[]).length;
- return `<article><h3>${e(set.title)}</h3><p>${e(set.description)}</p><details><summary>${count?`包含 ${count} 個項目`:'空套餐'}</summary><ul>${mealTree(set,data,e,profile)}</ul></details><div class="recipe-actions"><button type="button" class="button" data-set="${e(set.id)}" ${count&&!agentMeal(set,data)?'':'disabled'}>加入此套餐</button><a class="button" href="${e(url('/recipes',profile,{meal:set.id}))}">${user?'管理套餐':'檢視套餐'}</a></div></article>`;
+export function setEditorRecipes(data,saved) {
+ const refs=new Set(saved.recipes);
+ const items=data.items.filter(i=>refs.has(i.reference)||!i.is_meal&&i.reference!=='system/inventory/overview');
+ const known=new Set(items.map(item=>item.reference));
+ return [...items,...[...refs].filter(ref=>!known.has(ref)).map(reference=>({
+  reference,title:reference,purpose:'此 Recipe 已不可用，請取消勾選後再儲存。',runnable:false
+ }))].sort((a,b)=>a.reference.localeCompare(b.reference));
 }
-export function renderSetEditor(data,saved,e,{heading="儲存餐盤為套餐"}={}) {
- const refs=new Set(saved.recipes),meals=new Set(saved.meals||[]),catalog=[...(data.sets||[]),...(data.user_sets||[])].filter(set=>set.id!==saved.id);
- return `<form id="menu-set-form"><h2>${e(heading)}</h2><label>名稱<input name="title" required maxlength="120" value="${e(saved.title||'')}"></label><label>說明<textarea name="description" maxlength="2000">${e(saved.description||'')}</textarea></label><h3>套餐</h3><div class="menu-editor-checks">${catalog.map(set=>`<label><input type="checkbox" data-set-meal value="${e(set.id)}" ${meals.has(set.id)?'checked':''}> ${e(set.title)}</label>`).join('')}${[...meals].filter(id=>!catalog.some(s=>s.id===id)).map(id=>`<label><input type="checkbox" data-set-meal value="${e(id)}" checked> ${e(id)} · 已不可用，請移除後儲存</label>`).join('')}</div><h3>Recipes</h3><div class="menu-editor-checks">${data.items.filter(i=>i.runnable||refs.has(i.reference)).map(i=>`<label><input type="checkbox" data-set-recipe value="${e(i.reference)}" ${refs.has(i.reference)?'checked':''}> ${e(i.title)} <small>${e(i.reference)}</small></label>`).join('')}${[...refs].filter(ref=>!data.items.some(i=>i.reference===ref)).map(ref=>`<label><input type="checkbox" data-set-recipe value="${e(ref)}" checked> ${e(ref)} · 已不可用，請移除後儲存</label>`).join('')}</div><h3>各道 Recipe 的採集欄位</h3>${data.items.filter(i=>i.inventory_catalog).map(i=>`<details data-set-scope="${e(i.reference)}" ${refs.has(i.reference)?'':'hidden'}><summary>${e(i.title)}</summary>${renderScopeEditor(i,saved.selections?.[i.reference],e)}</details>`).join('')}<p class="field-hint">只保存 recipes、套餐引用與採集欄位，不包含主機。修改套餐會影響之後引用它的執行；已保存的執行紀錄不變。</p><p id="menu-editor-error" role="alert"></p><div class="recipe-actions"><button class="button" type="submit">儲存套餐</button><button class="button" type="button" data-editor-cancel>取消</button></div></form>`;
+
+export function renderSetEditor(data,saved,e,{heading="儲存餐盤為套餐",profile=data.profile,items=setEditorRecipes(data,saved)}={}) {
+ const refs=new Set(saved.recipes);
+ const categories=[...Object.entries(domains).map(([id,title])=>({id,title})),...(data.custom_categories||data.preferences?.categories||[])];
+ const nested=saved.meals||[];
+ return `<form id="menu-set-form" class="meal-editor-form">
+ <section class="panel"><h2>${e(heading)}</h2><div class="meal-editor-fields">
+ <label>名稱<input name="title" required maxlength="120" value="${e(saved.title||'')}"></label>
+ <label>說明<textarea name="description" rows="3" maxlength="2000">${e(saved.description||'')}</textarea></label>
+ </div></section>
+ <section class="panel"><h3>挑選 Recipe</h3>${renderRecipePicker(items,categories,profile,e,{configure:true,refs})}
+ ${nested.length?'<p class="field-hint">儲存時會保留此套餐現有的套餐引用。</p>':''}</section>
+ <section class="panel" data-set-scopes ${items.some(i=>i.inventory_catalog&&refs.has(i.reference))?'':'hidden'}><h3>各道 Recipe 的採集欄位</h3>
+ ${items.filter(i=>i.inventory_catalog).map(i=>`<details data-set-scope="${e(i.reference)}" ${refs.has(i.reference)?'':'hidden'}><summary>${e(i.title)}</summary>${renderScopeEditor(i,saved.selections?.[i.reference],e)}</details>`).join('')}</section>
+ <p id="menu-editor-error" role="alert"></p><div class="recipe-actions"><button class="button primary" type="submit">儲存套餐</button><button class="button" type="button" data-editor-cancel>取消</button></div></form>`;
 }
 export function renderCategoryEditor(categories,e) {
  return `<form id="menu-category-form"><h2>管理自訂分類</h2><p>Bundle 類別固定；你的 recipe 可以使用 Bundle 類別或自訂類別。</p><label>新增／修改<select name="id"><option value="">新增分類</option>${categories.map(c=>`<option value="${e(c.id)}">${e(c.title)}</option>`).join('')}</select></label><label>名稱<input name="title" required maxlength="120"></label><label>概要說明<textarea name="description" maxlength="2000"></textarea></label><p id="menu-editor-error" role="alert"></p><div class="recipe-actions"><button class="button" type="submit">儲存分類</button><button class="button" type="button" data-editor-cancel>取消</button></div></form>`;
 }
 export function renderSetDelete(saved,e,data={}) {
- const parents=(data.user_sets||[]).filter(s=>(s.meals||[]).includes(saved.id));
- return `<h2>刪除使用者套餐</h2><p>確認刪除「${e(saved.title)}」？只移除套餐定義，不刪除 recipe、主機或觀測資料。</p>${parents.length?`<p>將同時從以下套餐移除引用：${parents.map(s=>e(s.title)).join('、')}。因此變空的套餐會保留並標示。</p>`:''}<p id="menu-editor-error" role="alert"></p><div class="recipe-actions"><button type="button" class="button" id="menu-delete-confirm">確認刪除套餐</button><button type="button" class="button" data-editor-cancel>取消</button></div>`;
+ const parents=[...(data.sets||[]),...(data.user_sets||[])].filter(s=>(s.meals||[]).includes(saved.id)||saved.id==='bundle:inventory-overview'&&(s.recipes||[]).includes('system/inventory/overview'));
+ return `<h2>刪除套餐</h2><p>確認從此 Profile 刪除「${e(saved.title)}」？只移除此套餐及其引用。Recipe、主機與觀測資料會保留。</p>${parents.length?`<p>將同時從以下套餐移除引用：${parents.map(s=>e(s.title)).join('、')}。因此變空的套餐會保留並標示。</p>`:''}<p id="menu-editor-error" role="alert"></p><div class="recipe-actions"><button type="button" class="button" id="menu-delete-confirm">確認刪除套餐</button><button type="button" class="button" data-editor-cancel>取消</button></div>`;
 }
 
 export function renderScopeEditor(item,scope,e,{set=false}={}) {

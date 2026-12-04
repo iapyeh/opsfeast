@@ -105,7 +105,7 @@ class WebSettingsTests(unittest.TestCase):
         state=menu_preferences.mutate(self.root,profile=profile_name,expected_revision=state['revision'],action='recipe.categories',changes={'reference':user_reference,'categories':[state['categories'][0]['id']]})
         defaults=recipe_defaults.inspect(self.root,profile=profile_name,reference='system/account/inventory/local-users')
         recipe_defaults.update(self.root,profile=profile_name,reference='system/account/inventory/local-users',expected_revision=defaults['revision'],changes={'max_items':808},remove=[])
-        menu_preferences.mutate(self.root,profile=profile_name,expected_revision=state['revision'],action='set.create',changes={'title':'Synthetic meal','description':'Keep unchanged','recipes':[reference,user_reference],'meals':['bundle:inventory-overview'],'selections':{reference:{'properties':['hardware.vendor']}}})
+        menu_preferences.mutate(self.root,profile=profile_name,expected_revision=state['revision'],action='set.create',changes={'title':'Synthetic meal','description':'Keep unchanged','recipes':[reference,user_reference],'meals':[],'selections':{reference:{'properties':['hardware.vendor']}}})
         admin.configure(self.data,username='owner',password='synthetic password',expected_revision=0)
         execution_settings.save(self.data,threads=3,expected_revision=execution_settings.inspect(self.data)['revision'])
         configure_port(self.root,18741)

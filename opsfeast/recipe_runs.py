@@ -200,6 +200,11 @@ def prepare_pair(root, reference, host, variables, inputs, selection=None):
 
 
 @cached(watch=lambda path: [path])
+def _disabled_pair(pair, disabled):
+    members = (pair.get('composition') or {}).get('members', ())
+    return pair['reference'] in disabled or any(member['reference'] in disabled for member in members)
+
+
 def _file_digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -270,17 +275,22 @@ class RecipeRuns:
             seen.add(choice['reference'])
         meal_binding=None
         original_recipes=copy.deepcopy(recipes)
-        if 'meals' in body:
-            from .menu_preferences import expand
-            recipes,meal_binding=expand(profile,recipes,body['meals'])
+        from .menu_preferences import expand, inspect as menu_preferences, is_overview
+        if 'meals' in body or any(is_overview(choice['reference']) for choice in recipes):
+            recipes,meal_binding=expand(profile,recipes,body.get('meals',[]))
+        disabled = set(menu_preferences(profile)['disabled']['recipe'])
         for choice in recipes:
             from recipe_catalog import choose
             item = choose(profile.root, choice['reference'])
+            if disabled and item['reference'] in disabled:
+                raise RecipeRunError('recipe_disabled_on_plate')
             targets = [None] if item['kind'] == 'report' else hosts
             if not targets:
                 raise RecipeRunError('select_hosts_for_operations')
             for host in targets:
                 pair, _ = prepare_pair(profile.root, choice['reference'], host, choice['vars'], choice['inputs'], choice.get('inventory_selection'))
+                if disabled and _disabled_pair(pair, disabled):
+                    raise RecipeRunError('recipe_disabled_on_plate')
                 if not pair.get('skip_reason'):
                     pair['invocation'].extend(['--profile', profile.name, '--timeout', str(timeout)])
                 pairs.append(pair)
@@ -384,10 +394,19 @@ class RecipeRuns:
                 raise RecipeRunError('recipe_selection_already_running')
             if self._profile_binding(plan['public']['profile']) != plan['public']['profile_binding']:
                 raise RecipeRunError('recipe_preview_changed_review_again')
+            from .menu_preferences import MenuError, expand, inspect as menu_preferences
+            profile = Instance.open(self.product).profile(plan['public']['profile'])
             if plan.get('meal_binding'):
-                from .menu_preferences import expand
-                _,binding=expand(Instance.open(self.product).profile(plan['public']['profile']),plan['meal_choices'],plan['meals'])
+                try:
+                    _,binding=expand(profile,plan['meal_choices'],plan['meals'])
+                except MenuError as exc:
+                    if str(exc) not in ('recipe_disabled_on_plate', 'meal_disabled_on_plate', 'unknown_meal_reference'):
+                        raise
+                    raise RecipeRunError('recipe_preview_changed_review_again') from exc
                 if binding!=plan['meal_binding']:raise RecipeRunError('recipe_preview_changed_review_again')
+            disabled = set(menu_preferences(profile)['disabled']['recipe'])
+            if disabled and any(_disabled_pair(pair, disabled) for pair in plan['public']['pairs']):
+                raise RecipeRunError('recipe_preview_changed_review_again')
             from .execution_settings import inspect as execution_defaults, validate_threads
             if threads is None:threads=execution_defaults(self.data_root)['threads']
             try:validate_threads(threads)
@@ -541,7 +560,7 @@ class RecipeRuns:
                     self._save(record)
                 except (OSError, ValueError):
                     continue
-            self._publication_river(record, 'failed' if status == 'failed' else 'completed', message[status])
+                self._publication_river(record, 'failed' if status == 'failed' else 'completed', message[status])
 
     def _work(self, record, plan):
         lanes={}

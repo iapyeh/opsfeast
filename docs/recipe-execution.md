@@ -93,7 +93,7 @@ The timeout controls connection stages and is supplied as the per-command budget
 
 ## Results, failure states and storage
 
-execute returns four required fields and may add `assessment` (label/severity/summary) as described in [results and accounts](recipe-results-and-accounts.md):
+execute returns four required fields and may add `assessment` (label/severity/summary) as described in [results and accounts](recipe-results-and-accounts.md), or an `activity_summary`:
 
 | Field | Contract |
 | --- | --- |
@@ -101,6 +101,15 @@ execute returns four required fields and may add `assessment` (label/severity/su
 | reason_code | Nonempty machine-readable string, defined by the recipe |
 | message | Nonempty human-readable explanation |
 | data | Object of finite plain JSON data with string object keys, defined and tested by the recipe |
+| activity_summary | Optional nonblank plain text of at most 512 characters for the Web activity list. Include only information suitable for the activity log. |
+
+For example, a Recipe returning `status: "partial"` can also return
+`activity_summary: "The report was written, but delivery could not be verified."`
+when its own evidence supports that statement. OpsFeast saves this field with
+the host result and its observation receipt, including child Recipe receipts
+from meals. The Web displays the saved text alongside the status. Omit the
+field when the Recipe has no explanation to publish. It has no effect on status,
+exit code or Retention classification.
 
 A successful diagnostic may observe an unhealthy service. For system/network/check/port, a refused connection is a completed check with status success, data.reachable false and reason_code port_refused; read the observation as well as execution status. Timeout/network errors remain failed with reachable null. Each recipe must document how to interpret its outcomes.
 
@@ -218,4 +227,4 @@ failure/result contracts. This is reviewed Python, not an interpreter for virtua
 plans. An active browser-capable agent is required for browser steps; Web does not
 automatically supply or wake one. Execution remains separately authorized.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-12-01 10:37:47*

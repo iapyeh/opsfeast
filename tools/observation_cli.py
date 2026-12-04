@@ -34,7 +34,8 @@ def summary(run, short_id):
     counts=Counter(t['status'] for t in run['targets'])
     return {'observation_id':run['run_id'],'short_id':short_id,'recipe_reference':run['recipe_reference'],
             'trigger':run['trigger'],'selection':run.get('selection'),'started_at':run['started_at'],
-            'completed_at':completed,'execution_status':execution['status'] if execution else 'running' if run['status']=='running' else None,
+            'completed_at':completed,'execution_status':execution['status'] if execution else run['status'] if run['status'] in ('running','interrupted') else None,
+            **({'interrupted_at': run['interrupted_at']} if 'interrupted_at' in run else {}),
             'collection_status':run['status'],'duration_seconds':max(0,int((datetime.fromisoformat(completed)-datetime.fromisoformat(run['started_at'])).total_seconds())) if completed else None,
             'counts':{state:counts[state] for state in STATES},'host_count':len(run['targets'])}
 

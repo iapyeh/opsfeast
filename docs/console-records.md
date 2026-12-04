@@ -133,6 +133,14 @@ preview (each at most 1024 bytes), form definition, response and optional expire
 A trailing partial line counts toward bytes, not newline count. Previews may omit
 partial characters at boundaries; content range requests recover exact text.
 
+Console loads up to 2,000 block summaries per page, with stable 1-based page
+numbers in creation order. The live and history readers open the latest page by
+default. Select a page with the page number field or the previous and next
+buttons. A live reader following the latest page switches when the first block
+on the next page is saved. A reader looking at a selected page stays there until
+it uses **回到最新** to resume following. Links to individual blocks work
+regardless of page.
+
 Kinds: command, stdout, stderr, identity, analysis, authorization, error, status,
 form. Commands/output/identity/analysis/authorization are writer reports, not proof
 of execution or authenticated human decisions. Source-time support is not supplied
@@ -154,8 +162,8 @@ Do not mark a truncated or interrupted source completed. Finish ends a block, no
 an SSH connection. A new block may follow a finished block; there is no session-close
 operation in this version. Add a final analysis/status block to describe completion.
 
-Limits: 32 MiB per block, 64 MiB total text per session, 2,000 blocks and 100,000
-mutation events. Each create/append text is at most 32 KiB UTF-8, and each HTTP body
+Limits: 32 MiB per block, 64 MiB total text per session and 100,000 mutation
+events. Each create/append text is at most 32 KiB UTF-8, and each HTTP body
 at most 64 KiB (so heavily escaped JSON may need smaller appends). Title max 500 bytes.
 Limits reject writes explicitly, never silently truncate existing data. Metadata is
 bounded separately by typed form/title limits. HTTP mutations notify waiting SSE readers after commit, so ordinary delivery does not wait for the 250 ms cross-process recheck. SSE responses disable intermediary caching/buffering. Each mutation is a SQLite transaction;
@@ -167,7 +175,7 @@ reads committed events, so delivery cannot precede durable acceptance.
 | Method / path | Purpose |
 | --- | --- |
 | POST `/api/v1/console-sessions` | Idempotent metadata creation, no execution |
-| GET `/api/v1/console-sessions/{sid}` | Snapshot of bounded summaries and seq |
+| GET `/api/v1/console-sessions/{sid}` | Latest page, or a specific page with `?page=N`. Use `?block_id=BID` alone for one block. |
 | POST `.../{sid}/blocks` | Create one block |
 | POST `.../{sid}/activity` | Report thinking/idle with a bounded lease; no execution |
 | POST `.../{sid}/blocks/{bid}/append` | Append exact text at byte offset |
@@ -385,7 +393,9 @@ renderers remain future block types, not arbitrary HTML accepted by this API.
 - activity: `--session SID`, `{event_id, state, lease_seconds}` JSON stdin.
 - block: `--session SID`, block JSON stdin.
 - append / finish: `--session SID --block BID`, matching JSON stdin.
-- show: `--session SID`, snapshot summaries only.
+- show: `--session SID [--page N]`, one page of block summaries. The response
+  includes the session-wide `seq` and `pagination` with `page`, `page_size`,
+  `total_pages` and `total_blocks`. A page outside the current range returns 404.
 - content: `--session SID --block BID --offset N --limit N`.
 - stream: `--session SID --after N`, JSON event lines until interrupted.
 - responses: `--session SID --after N`, immediate durable replies.
@@ -415,4 +425,4 @@ saved result link. Registered Profile/host associations make it discoverable fro
 host Console history. This is distinct from a persistent interactive shell worker
 and does not add a new command input/cancellation API to the reader.
 
-*Last modified: 2026-11-18 15:18:55*
+*Last modified: 2026-12-01 12:14:46*

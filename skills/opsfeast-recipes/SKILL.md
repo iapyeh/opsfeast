@@ -146,7 +146,7 @@ Use the selected CLI command's `--help` to first read its purpose, whether it re
 
 Read [recipe taxonomy and relocation](../../docs/recipe-taxonomy.md) for the variable-depth domain/subdomain/action/name location convention. User-specific code goes in the selected profile-root/recipes/, selected by :classified/path. Shared code uses a registered external source. Review configuration, saved jobs and exact consumer/report references before moving paths. Preserve historical raw/retention/event references and saved normalizer/schema digest bindings.
 
-For [Asset, Action and Topic discovery](../../docs/web-recipe-menu.md#browse-by-asset-action-and-topic), use Categories and tags on the Recipes index or read `items[].tags` from authenticated GET `/api/v1/recipe-menu?profile=NAME`. This release uses product-owned Bundle tags. Clear tag selections to include Profile and external recipes and saved or suggested meals. Search and filtering in the Web index apply to runnable entries. Review the returned exact reference and recipe scope before planning execution.
+For [Asset, Action and Topic discovery](../../docs/web-recipe-menu.md#browse-by-asset-action-and-topic), use Categories and tags on the Recipes index or read `items[].tags` from authenticated GET `/api/v1/recipe-menu?profile=NAME`. This release uses product-owned Bundle tags. Clear tag selections to include Profile and external recipes and saved or suggested meals. Search and filters refine the entries shown within each category. Review the returned exact reference and recipe scope before planning execution.
 
 For collection account, missing-value diagnosis and source commands, first read optional envelope collection_evidence 0.1.0 through profile.retention.query/show or retention show RECORD_ID --profile NAME --json. It contains the actual actor and per-query command/state/reason/exit code/time, not login guesses or command output. Old observations can lack it; report missing evidence explicitly and inspect selected original raw only when diagnosis is authorized. A content rebuild cannot recollect missing values. New inventory 0.3.2 collection fixes CRLF trailer parsing and produces this metadata. Base success covers seven fields, not every extended query. Local envelope schema changed optionally; normalized inventory/exchange contracts and saved normalizer digests did not. See [local evidence and producer helpers](../../docs/retention.md#local-collection-evidence).
 
@@ -199,7 +199,7 @@ For readable Recipe review, use [purpose/metadata/composition and execution-gap 
 Use [unified Recipe definition authoring](../../docs/recipe-definition-authoring.md): every recipe uses descriptor 0.3.0 and the same detail/content interface, with blank fields allowed. Reuse `opsfeast.recipe_authoring.new_definition/inspect/save` and its always-JSON module CLI; save milestones with the descriptor digest. No separate draft lifecycle/page, promotion or automatic placeholder exists. A valid real entrypoint and its existing runner contract enable execution actions. Preserve private bindings; authoring never authorizes execution.
 
 
-Use the [simple Recipes/meal index and dedicated pages](../../docs/web-recipe-menu.md#recipes-review-and-execution-plate): `/recipes` only lists entries and necessary global actions. Recipe operations belong at `?recipe=REF`; meal CRUD at `?meal=ID` or `?meal=new`. Reuse `opsfeast.menu_preferences.mutate(..., action="set.update", changes={id,title,description,recipes,meals,selections})` with the current preferences revision; the authenticated preferences POST exposes the same action. Bundle meals remain read-only. Stable-ID edits affect future expansion and invalidate old previews without altering saved executions. Status labels describe static readiness, never enabled flags or execution authority.
+Use the [Recipes and meal index](../../docs/web-recipe-menu.md#recipes-review-and-execution-plate) to review entries, assign Recipe categories, and enable or disable entries in this Profile's Web plate. Category and enabled writes use `recipe.categories`, `recipe.enabled`, or `meal.enabled` with the exact reference and current preferences revision. Meal availability also applies to CLI meal execution. Use `opsfeast.py recipes show bundle:inventory-overview --profile NAME --json` to review the same Profile definition used by Web, then run it only with authorized targets. The old `system/inventory/overview` selector resolves the same Profile meal. Static readiness and execution authorization remain separate. Meals appear in their own section and have no categories. Meal content CRUD stays at `?meal=ID` or `?meal=new`. Reuse `opsfeast.menu_preferences.mutate(..., action="set.update", changes={id,title,description,recipes,meals,selections})` with the current revision and an existing user meal or Bundle preset ID. Bundle preset updates and removals apply to the selected Profile. Create meals with direct Recipe references and an empty meals list. Edits may retain or remove existing nested members. Stable-ID edits affect future expansion and invalidate old previews without altering saved executions.
 
 
 Use [separate review and execution entrances](../../docs/web-recipe-menu.md#recipes-review-and-execution-plate): `/recipes` lists/reviews all recipes, including incomplete definitions; `/recipe-plate` composes and runs a reviewed selection. Exact recipe links keep `?recipe=`, while execution/report links use the plate path. Adding via `?add=EXACT_REFERENCE` preserves existing selections and never grants execution authority. Do not direct a recipe-creation review to the host/execution picker.
@@ -409,6 +409,13 @@ Read [the Python-session capability contract](../../docs/recipe-execution.md) be
 Use `python -B tools/opsfeast.py recipes run system/network/check/port --host HOST --var port=8888` for the bundled [host-origin TCP check](../../recipes/system/network/check/port/README.md), or use the selected compatible recipe's own input names. --vars-file accepts a JSON object; --var uses literal strings or JSON for other declared types. Preparation merges defaults → source → resolved default/group/host recipe vars → invocation values, with nested mappings merged and lists replaced. --var replaces the same variable from --vars-file before that merge. Invalid effective inputs fail before that host's Session is created. Read the canonical contract for batch independence, disabled skips, parsing and secret handling.
 
 Author execute(session, *, context, timeout), with literal VERSION matching recipe.yaml, accepted inputs.variables and required status/reason_code/message/data plus optional assessment returned. Reuse the borrowed Session and context.vars rather than implementing another hosts.yaml CLI or closing/reconnecting the Session. Apply finite budgets and clean up recipe-owned resources. The general contract has one entrypoint and no automatic platform discovery/dispatch; target dependency checks belong to the reviewed recipe. Other tools may run through reviewed code, but this is not an independent backend loader.
+
+For a Recipe-authored explanation in Web activity, return optional
+`activity_summary` as nonblank plain text of at most 512 characters alongside
+the common result fields. Use execution evidence, such as which outcome could
+not be verified for a partial result. Omit the field without a supported
+explanation, and keep secrets out of activity text. See the
+[Recipe result contract](../../docs/recipe-execution.md#results-failure-states-and-storage).
 
 Interpret the operation's data separately from execution status. Port-refused is a completed check with reachable false; timeout/network failure is unknown. Report raw result_path, execution/cleanup errors and verification limits. Generic results without a declared retention contract are saved with no_retention_adapter; generic scalar retention does not run inventory identity/sudo probes; inventory result storage/export does not accept them. See [public contract tests](../../tests/test_general_recipes.py) for synthetic evidence; real SSH remains unverified. New result adapters/backends need versioned contracts, tests and linked guidance, not inferred support.
 
@@ -823,24 +830,19 @@ HTML is sandboxed, text stays inert, and original downloads are attachments. Use
 the canonical byte/error/format limits; never bypass path/hash checks or run a
 recipe to recover a missing artifact without new applicable execution scope.
 
-## Current category-first layout preview
+## Recipe categories and plate selection
 
-Read the [current layout entrypoint](../../docs/web-recipe-menu.md#current-category-first-selection-preview-2026-11-10)
-before teaching Web operations. The main page currently shows only domain scope,
-Bundle/User recipes, sets, host choices and the two-column plate. Search, parameters,
-history/report-index controls remain outside the main layout. The plate supports field scopes and explicit review/confirmation; compatible inventory recipes share one host connection and guarded login/root phases.
-Use **Reset · 清空餐盤** to clear the current plate’s hosts, recipes, meals and
-field scopes, including its restored tab-local draft. Saved meals/defaults and other
-Profiles’ drafts remain intact; reset makes no API request or host connection.
-Picking items is temporary browser state, never execution authorization. Existing
-worker APIs and saved run/report URLs remain usable within the human's existing
-scope. Group/All picks enabled configured hosts; individual explicit choices can
-include a visibly disabled host. Cross-domain recipe duplicates stay synchronized.
-
+Read the [Web layout guide](../../docs/web-recipe-menu.md#recipe-categories-and-plate-selection).
+Use **Recipes** for category coverage, tags and custom category management.
+In **執行餐盤**, use search and the category filter to find recipes and meals.
+Filtering keeps the Profile-scoped tab draft. **Reset · 清空餐盤** clears
+hosts, recipes, meals and field scopes from that draft. Group/All picks enabled
+hosts; an individual choice can explicitly include a visibly disabled host.
+Use field scopes and execution review to confirm the actual work.
 
 ## Recipe-specific pages and saved meals
 
-Use [recipe pages/defaults/menu preferences](../../docs/web-recipe-menu.md#recipe-pages-defaults-categories-and-user-meals) for declared fields, saved records, typed Profile defaults, user/external category assignments and reusable nested meals (create/update/delete). Defaults use the existing hosts.yaml precedence; categories/meals use Profile-local recipe-menu.json 0.2.0. Read exact references and revisions before authorized writes; meals store recipe/meal references and field scopes. Hosts and threads belong to a particular execution. Saving does not grant execution authority.
+Use [recipe pages/defaults/menu preferences](../../docs/web-recipe-menu.md#recipe-pages-defaults-categories-and-user-meals) for declared fields, saved records, typed Profile defaults, category assignments, Web plate enablement and reusable nested meals (create/update/delete). Defaults use the existing hosts.yaml precedence; categories/meals use Profile-local recipe-menu.json 0.2.0. Read exact references and revisions before authorized writes; meals store recipe/meal references and field scopes. Hosts and threads belong to a particular execution. Saving does not grant execution authority.
 
 
 ## Field navigation and inventory split
@@ -877,6 +879,13 @@ Use [execution throttle](../../docs/web-recipe-menu.md#execution-throttle-and-de
 
 
 Execution defaults are discoverable through Settings → Execution and `opsfeast.execution_settings.inspect/save`, with GET/PUT `/api/v1/recipe-execution/settings` and `python -B -m opsfeast.execution_settings show/set`. Pass a positive integer `threads` with the confirmed start API for a temporary execution override. Default 8 is read without writes, defaults live in external installation data, and per-run overrides do not alter them. Threads changes do not require another preview; the plate confirmation still authorizes only the reviewed targets/recipes. Stop ends active owned workers and leaves queued hosts skipped; synthetic concurrency tests do not prove native SSH or remote cleanup. See [the full service/storage/CLI contract](../../docs/web-recipe-menu.md#execution-throttle-and-defaults-010).
+
+For confirmed cleanup of completed executions, use
+[activity deletion](../../docs/web-workspace.md#delete-saved-activity) with the
+exact Profile and activity kind/UUID. Its cascade uses saved receipts and can
+include every host and stage of the execution. Retention or consumer receipts
+explain partial outcomes. Recipe runners should not implement deletion by
+scanning host folders or comparing timestamps.
 
 From **Activity and logs**, follow a Web plate entry’s timestamp to its original
 execution page (`web_run_id`, scoped to the selected Profile). One row tracks the
@@ -1058,4 +1067,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-11-25 22:09:07*
+*Last modified: 2026-12-03 11:56:21*

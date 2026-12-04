@@ -1026,10 +1026,10 @@ def run_pages(root, runtime, history_names, records):
             name=base+'-'+str(ordinal)+'.md'
         occupied.add(name)
         execution=run.get('execution')
-        status=execution['status'] if execution else 'running' if run['status']=='running' else 'Not recorded'
+        status=execution['status'] if execution else run['status'] if run['status'] in ('running','interrupted') else 'Not recorded'
         selection=selection_text(run.get('selection'))
         completed=execution['completed_at'] if execution else run['completed_at']
-        duration='In progress'
+        duration='Unknown' if status == 'interrupted' else 'In progress'
         if completed:
             seconds=max(0,int((datetime.fromisoformat(completed)-datetime.fromisoformat(run['started_at'])).total_seconds()))
             duration=str(seconds)+(' second' if seconds==1 else ' seconds')
@@ -1039,6 +1039,8 @@ def run_pages(root, runtime, history_names, records):
                'Started: '+format_time(run['started_at']),'',
                'Completed: '+format_time(completed) if completed else 'Execution has not completed.','',
                'Duration: '+duration,'']
+        if 'interrupted_at' in run:
+            lines += ['Marked interrupted: '+format_time(run['interrupted_at']),'']
         warnings=[]
         for target in run['targets']:
             if target['retention_status']=='failed':

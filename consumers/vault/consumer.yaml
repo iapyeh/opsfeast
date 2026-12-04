@@ -10,6 +10,10 @@ subscriptions:
     selector: {}
   - event: retention.operation.created
     selector: {}
+  - event: retention.operation.deleted
+    selector: {}
   - event: retention.run.updated
     selector: {}
-# Last modified: 2026-10-25 06:40:11
+  - event: retention.run.deleted
+    selector: {}
+# Last modified: 2026-12-01 10:49:23

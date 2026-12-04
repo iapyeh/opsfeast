@@ -44,7 +44,8 @@ def inspect(product,*,profile,reference,offset=0,limit=5,host=None):
               for r in operations['results'] if r['recipe_reference']==reference][:10]}
     return {'schema_version':'0.1.0','profile':selected.name,'recipe':card,'declarations':declared,
             'defaults':defaults(product,profile=profile,reference=reference),'preferences':preferences(selected),
-            'saved':saved,'reports':reports,'attempts':attempts,'content':masked(content(selected,reference))}
+            'saved':saved,'reports':reports,'attempts':attempts,
+            'content':masked({**content(selected,reference),'plate_enabled':card['plate_enabled']})}
 
 
 def record(product,*,profile,reference,record_id):

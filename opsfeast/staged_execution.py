@@ -71,7 +71,10 @@ class Executions:
         path = self.path(execution_id)
         if not path.is_file() or path.is_symlink():
             raise ConfigError('Recipe execution not found')
-        return json.loads(path.read_text(encoding='utf-8'))
+        state = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(state, dict) or state.get('id') != execution_id:
+            raise ConfigError('Recipe execution storage disagrees with identity')
+        return state
 
     def _save(self, state):
         from retention_store import atomic
@@ -247,9 +250,16 @@ class PythonStage:
         self.store.progress(self.id, self.stage_id, 'python', message, host=host)
 
     def result(self, host, report, path=None):
+        result_id = Path(path).resolve().relative_to(self.store.profile.root.resolve()).as_posix() if path else None
+        if result_id:
+            with _locked(self.store.path(self.id)):
+                state = self.store.read(self.id)
+                stage = self.store._stage(state, self.stage_id, 'python', 'running')
+                stage.setdefault('result_ids', []).append(result_id)
+                self.store._save(state)
         self.progress(host, json.dumps({
             'status': report['status'], 'reason_code': report.get('reason_code'),
-            'result_id': Path(path).resolve().relative_to(self.store.profile.root.resolve()).as_posix() if path else None,
+            'result_id': result_id,
         }))
 
     def finish(self, reports, exit_code):

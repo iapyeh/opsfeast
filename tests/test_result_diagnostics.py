@@ -44,7 +44,9 @@ class DiagnosisTests(unittest.TestCase):
             for device in ['disk0', 'disk1', 'disk2']
         ]}]
         identifier = self.save(status='partial', platform='macos', groups=groups, probes=[
-            {'id': 'list', 'command': 'diskutil list -plist', 'status': 'success'},
+            {'id': 'other', 'command': 'df -Pk', 'status': 'success', 'stdout': 'unrelated'},
+            {'id': 'list', 'command': 'diskutil list -plist', 'status': 'success', 'exitcode': 0,
+             'stdout': 'disk fixture\n' * 120, 'stderr': ''},
         ])
         result = diagnostics.diagnose(self.root, identifier)
         rows = {row['properties'][0]: row for row in result['coverage_gaps']}
@@ -53,6 +55,11 @@ class DiagnosisTests(unittest.TestCase):
         self.assertEqual(mount['device_coverage'], {'collected': 1, 'missing': 2})
         self.assertEqual(mount['devices'], ['disk0', 'disk1'])
         self.assertTrue(mount['has_source_command'])
+        issue, = result['issues']
+        self.assertEqual((issue['stage'], issue['probe_id'], issue['command'], issue['exitcode']),
+                         ('samples', 'list', 'diskutil list -plist', 0))
+        self.assertEqual(issue['stdout'], {'text': 'disk fixture\n' * 120, 'clipped': False})
+        self.assertNotIn('stderr', issue)
         self.assertIn('1 collected, 2 missing', diagnostics.format_diagnosis(result))
 
     def invoke(self,*arguments):

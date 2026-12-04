@@ -28,6 +28,7 @@ class Element{
   querySelectorAll(selector){return elements(this).slice(1).filter(el=>el.tagName===selector.toUpperCase());}
   click(){this.events.click?.();}
   append(el){el.parentNode=this;this.childNodes.push(el);}
+  remove(){if(this.parentNode){this.parentNode.childNodes.splice(this.parentNode.childNodes.indexOf(this),1);this.parentNode=null;}}
   insertBefore(el,before){if(el.parentNode){if(el.contains(document.activeElement))document.activeElement=null;const old=el.parentNode.childNodes;old.splice(old.indexOf(el),1);}el.parentNode=this;this.childNodes.splice(this.childNodes.indexOf(before),0,el);}
   replaceChildren(...els){this.childNodes=els;this.textContent='';}
   setAttribute(key,value){this[key]=value;}
@@ -61,6 +62,34 @@ function setup(history,secretRequest=false){
   };
   return {ids,calls,cleanup,snapshot,streams};
 }
+test('Console history jumps directly to a page and drops the previous page cards',async()=>{
+  const {ids,calls,cleanup,snapshot}=setup(true);
+  for(const id of ['console-pages','console-prev','console-next','console-page','console-jump','console-page-count']){
+    ids.set(id,new Element());
+  }
+  const fetchFixture=globalThis.fetch;
+  globalThis.fetch=async(url,options)=>{
+    const response=await fetchFixture(url,options);
+    if(!/^\/api\/v1\/console-sessions\/fixture(?:\?|$)/.test(url))return response;
+    const page=Number(new URL(url,'http://localhost').searchParams.get('page')||'2');
+    return {ok:true,json:async()=>({...snapshot,blocks:page===1?[snapshot.blocks[0]]:[snapshot.blocks[2]],
+      pagination:{page,page_size:2000,total_pages:2,total_blocks:2001}})};
+  };
+  try{
+    await import('../web/assets/console-reader.mjs?history-paging');
+    await new Promise(resolve=>setImmediate(resolve));
+    const visible=()=>elements(ids.get('transcript')).map(el=>el.dataset.blockId).filter(Boolean);
+    assert.deepEqual(visible(),['output']);
+    ids.get('console-page').value='1';
+    await ids.get('console-jump').onsubmit({preventDefault(){}});
+    assert.equal(calls.at(-1).url,'/api/v1/console-sessions/fixture?page=1');
+    assert.equal(ids.get('console-page-count').textContent,'第 1 / 2 頁');
+    assert.deepEqual(visible(),['command']);
+    assert.equal(ids.get('console-prev').disabled,true);
+    await ids.get('latest').onclick();
+    assert.deepEqual(visible(),['output']);
+  }finally{cleanup.forEach(fn=>fn());}
+});
 test('history page never streams, animates or submits forms; expansion stops at loaded byte size',async()=>{
   const {ids,calls,cleanup}=setup(true);
   await import('../web/assets/console-reader.mjs?history-fixture');

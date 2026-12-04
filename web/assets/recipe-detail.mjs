@@ -1,6 +1,6 @@
 import {copy as c,renderDetail,renderRecords} from './locales/recipe-detail-zh-TW.mjs';
 import {domains} from './locales/recipe-menu-zh-TW.mjs';
-import {recipeDomains} from './recipe-menu-layout.mjs';
+import {recipeDomains} from './recipe-discovery.mjs';
 import {mountContent} from './recipe-content.mjs';
 export {renderDetail,renderRecords};
 export function defaultChanges(root,variables) {

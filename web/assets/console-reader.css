@@ -3,6 +3,9 @@
 .event h2{font:600 18px/1.5 system-ui;margin:8px 0}.block-stats{font:13px system-ui;color:#b5c8bc}.event .actions{margin:10px 0}.event .actions a{color:#c5e6dc}.event button{font-size:15px}.event .full-content{max-height:65vh;overflow:auto;background:#111b15;padding:14px}.reply-form{background:#eef3e9;color:#223c2c;border-radius:7px;padding:0 16px}.reply-form:empty{display:none}.reply-form form{padding:12px 0}.reply-form input,.reply-form select,.reply-form textarea{padding:9px;font:inherit;max-width:100%;color:#223c2c;background:white}.reply-form input[type=checkbox]{width:22px;height:22px}.reply-form button{margin:5px 12px 5px 0}.reply-form pre{color:#223c2c}
 
 .block-page #transcript{height:auto;min-height:0}.block-page .full-content{max-height:none}
+#console-pages{margin:0 0 12px}
+#console-jump label{display:inline;margin:0}
+#console-page{width:7em}
 
 /* River Console output keeps small block gaps; metadata remains on the dedicated page. */
 .event .text-control{font:inherit;font-size:16px;line-height:1.6;padding:0 2px;min-width:1em;border:0;border-radius:0;background:none;color:#a9c7b7;text-decoration:none;cursor:pointer}

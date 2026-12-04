@@ -46,7 +46,7 @@ export async function mountRecipeMenu(root,{e,profile=null,profiles=null,search=
     if(query.get('history'))return mountRecipeRunHistory(root,{profile,e,api});
     if(query.get('run'))return mountRecipeRun(root,{profile,id:query.get('run'),e,api});
     const data=await api('/api/v1/recipe-menu'+(profile?'?'+new URLSearchParams({profile}):''));
-    const setActiveRun=mountMenuLayout(root,{data,profiles,profile,initialRecipe:query.get('add'),initialMeal:query.get('meal'),e,api,onExecute:selection=>reviewPlate(root,{profile,selection,e,api,catalog:data,onEdit:()=>mountRecipeMenu(root,{e,profile,profiles,search:'',fetchImpl}),onStarted:run=>{location.href=url('/recipe-plate',profile,{run:run.id});}}),onProfile:name=>{location.href=url('/recipe-plate',name);}});
+    const setActiveRun=mountMenuLayout(root,{data,profile,initialRecipe:query.get('add'),initialMeal:query.get('meal'),e,onExecute:selection=>reviewPlate(root,{profile,selection,e,api,catalog:data,onEdit:()=>mountRecipeMenu(root,{e,profile,profiles,search:'',fetchImpl}),onStarted:run=>{location.href=url('/recipe-plate',profile,{run:run.id});}})});
     // Consume the add request once: resetting/reloading must keep an empty plate.
     if((query.has('add')||query.has('meal'))&&typeof window!=='undefined')window.history.replaceState(null,'',url('/recipe-plate',profile));
     if(profile){

@@ -56,7 +56,7 @@ class RecipeLaunchTests(unittest.TestCase):
         metadata=read_yaml(descriptor);metadata['launch']={'mode':'agent','prompt':'Synthetic agent task.'};metadata['execution']['stages'][0]['executor']='agent'
         descriptor.write_text(json.dumps(metadata))
         child=fixture.change('set.create',fixture.meal([fixture.reference]))['sets'][-1]
-        parent=fixture.change('set.create',fixture.meal(meals=[child['id']]))['sets'][-1]
+        parent=fixture.legacy_meal([child['id']])
         service=RecipeRuns(fixture.product,fixture.product);self.addCleanup(service.close)
         body={'profile':'main','hosts':['node'],'recipes':[],'meals':[parent['id']],'timeout':30}
         with patch('subprocess.Popen') as process,patch('recipe_runner.preflight') as preflight:

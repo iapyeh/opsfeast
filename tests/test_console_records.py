@@ -110,6 +110,29 @@ class RecordsTests(unittest.TestCase):
         self.assertEqual(recovered,'前言\n'+raw.decode())
         with self.assertRaisesRegex(RecordError,'invalid_utf8_offset'):self.records.content(self.sid,bid,1)
         self.assertEqual(self.records.create(self.body)['seq'],2)
+
+    def test_console_page_boundary_keeps_old_blocks_addressable(self):
+        first = self.add('first page')
+        with self.records.db() as db:
+            db.executemany('INSERT INTO block VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', (
+                (self.sid, uid(), pos, 'stdout', 'synthetic', 'completed', 1, b'', 0, None, None,
+                 '2026-01-01T00:00:00.000+00:00') for pos in range(2, 2000)
+            ))
+        self.add('last on page one')
+        latest = self.add('first on page two')
+        first_page = self.records.snapshot(self.sid, 1)
+        self.assertEqual(len(first_page['blocks']), 2000)
+        self.assertEqual([first_page['blocks'][0]['position'], first_page['blocks'][-1]['position']], [1, 2000])
+        second_page = self.records.snapshot(self.sid)
+        self.assertEqual(second_page['pagination'],
+                         {'page': 2, 'page_size': 2000, 'total_pages': 2, 'total_blocks': 2001})
+        self.assertEqual([row['id'] for row in second_page['blocks']], [latest])
+        self.assertEqual(self.records.snapshot(self.sid, block_id=first)['blocks'][0]['id'], first)
+        with self.assertRaisesRegex(RecordError, 'unknown_page'):
+            self.records.snapshot(self.sid, 3)
+        self.records.append(self.sid, first, {'event_id': uid(), 'offset': 10, 'text': ' updated'})
+        self.assertEqual(self.records.snapshot(self.sid)['blocks'], second_page['blocks'])
+        self.assertEqual(self.records.snapshot(self.sid, block_id=first)['blocks'][0]['head'], 'first page updated')
     def test_exact_retries_offset_conflict_and_finish(self):
         body=block('a');bid=body['block_id'];first=self.records.add_block(self.sid,body)
         self.assertEqual(self.records.add_block(self.sid,body),first)

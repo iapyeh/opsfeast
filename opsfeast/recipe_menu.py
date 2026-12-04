@@ -80,15 +80,17 @@ def menu(profile=None):
         item['capabilities'] = [c['id'] for c in blueprint['capabilities'] if any(p['provider_id'] in providers or p['provider_id']=='system-inventory' and p['id'] in selected for p in c['properties'])]
     order = {ref: i for i, ref in enumerate(GUIDANCE)}
     items.sort(key=lambda i: (i['source'] == 'repository', i['kind'] == 'report', order.get(i['reference'], len(order)), i['reference']))
-    from .menu_preferences import inspect as preferences
+    from .menu_preferences import inspect as preferences, meal_catalog
     saved=preferences(profile) if profile else {'schema_version':'0.2.0','revision':None,'categories':[],'assignments':{},'sets':[]}
     for item in items:
         if item['reference'] in saved['assignments']:item['category_ids']=saved['assignments'][item['reference']]
-    sets=bundle_sets()
+        item['plate_enabled'] = item['reference'] not in saved.get('disabled', {}).get('recipe', ())
+    meals=meal_catalog(saved['sets'],saved.get('removed_bundle_meals', ()))
+    sets=[meal for identifier,meal in meals.items() if identifier.startswith('bundle:')]
     return {'schema_version': VERSION, 'profile': profile.name if profile else None,
             'items': items, 'sets': sets, 'sources': [{key: s[key] for key in ('name', 'enabled', 'status')} for s in data['sources']],
             'status': data['status'], 'blueprint': blueprint,'preferences':saved,
-            'custom_categories':saved['categories'],'user_sets':saved['sets']}
+            'custom_categories':saved['categories'],'user_sets':[meal for identifier,meal in meals.items() if not identifier.startswith('bundle:')]}
 
 
 def bundle_sets():

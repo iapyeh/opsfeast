@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recipeDomains,groupRecipes,applyUserSet} from '../web/assets/recipe-menu-layout.mjs';
-import {renderRecipeChoice,renderSet,renderSetEditor,renderSetDelete} from '../web/assets/locales/recipe-menu-zh-TW.mjs';
+import {recipeDomains,mealEntries} from '../web/assets/recipe-discovery.mjs';
+import {applyUserSet} from '../web/assets/recipe-menu-layout.mjs';
+import {renderRecipeChoice,renderSetEditor,renderSetDelete} from '../web/assets/locales/recipe-menu-zh-TW.mjs';
 import {declaredFields,renderDeclarations,fieldTree,renderDetail} from '../web/assets/locales/recipe-detail-zh-TW.mjs';
 import {defaultChanges,renderRecords} from '../web/assets/recipe-detail.mjs';
 const e=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -15,7 +16,6 @@ test('recipe title is an independent exact-reference page link with a labelled c
 test('manual classifications override path inference including explicit uncategorized',()=>{
  assert.deepEqual(recipeDomains({...item,category_ids:['user-a','hardware']}),['user-a','hardware']);
  assert.deepEqual(recipeDomains({...item,category_ids:[]}),['custom']);
- const groups=groupRecipes({...data,items:[{...item,category_ids:['user-a']}]});assert.equal(groups.find(g=>g.id==='user-a').user.length,1);
 });
 test('draft restores direct recipes and preserves meal references separately',()=>{
  const applied=applyUserSet(data,{recipes:[item.reference,item.reference,':gone'],hosts:['node','node','gone'],meals:['bundle:foundation']});
@@ -25,10 +25,10 @@ test('meal cards and creation preserve nested references without host or edit co
  const child={id:'child',title:'Inner',description:'',recipes:[item.reference],meals:[]};
  const saved={id:'a',title:'<Meal>',description:'Scope',recipes:[],meals:['child'],selections:{}};
  const catalog={...data,sets:[],user_sets:[child,saved]};
- const html=renderSet(saved,catalog,true,e,'main');assert.match(html,/<details/);assert.doesNotMatch(html,/data-edit-set=/);assert.doesNotMatch(html,/data-delete-set=/);assert.match(html,/meal=a/);assert.match(html,/Inner/);assert.match(html,/&lt;Meal&gt;/);
- const editor=renderSetEditor(catalog,{...saved,recipes:[':gone',item.reference]},e);assert.match(editor,/:gone/);assert.match(editor,/請移除後儲存/);assert.doesNotMatch(editor,/data-set-host/);assert.match(editor,/data-set-meal/);
+ const html=renderRecipeChoice(mealEntries(catalog).find(meal=>meal.id==='a'),e,'main');
+ assert.match(html,/data-set="a"/);assert.match(html,/meal=a/);assert.match(html,/&lt;Meal&gt;/);
+ const editor=renderSetEditor(catalog,{...saved,recipes:[':gone',item.reference]},e);assert.match(editor,/:gone/);assert.match(editor,/請取消勾選後再儲存/);assert.doesNotMatch(editor,/data-set-host/);assert.doesNotMatch(editor,/data-set-meal/);assert.match(editor,/保留此套餐現有的套餐引用/);
  assert.match(renderSetDelete(child,e,catalog),/將同時從以下套餐移除引用：&lt;Meal&gt;/);
- assert.match(renderSet({...saved,meals:[]},catalog,true,e,'main'),/空套餐/);
 });
 test('default changes parse typed values, keep strings literal, remove overrides and skip protected inputs',()=>{
  const rows=[['count',true,'7'],['text',true,'raw'],['reset',false,'9']].map(([name,checked,value])=>({dataset:{option:name},querySelector:s=>s==='[data-override]'?{checked}:{value}}));
@@ -80,5 +80,5 @@ test('agent-only recipes remain reviewable but cannot be picked or restored to a
  const applied=applyUserSet({...data,items:[agent]},{recipes:[agent.reference],hosts:[],meals:[]});
  assert.equal(applied.recipes.size,0);
  const meal={id:'agent-meal',title:'Agent meal',description:'',recipes:[agent.reference],meals:[]};
- assert.match(renderSet(meal,{...data,items:[agent]},true,e,'main'),/data-set="agent-meal" disabled/);
+ assert.match(renderRecipeChoice({...meal,reference:meal.id,entry_kind:'meal',runnable:true,launch:agent.launch},e,'main'),/data-set="agent-meal" disabled/);
 });

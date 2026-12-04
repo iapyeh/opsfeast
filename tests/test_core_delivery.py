@@ -299,9 +299,10 @@ assert record['data']['inventory']['hardware']['memory_total_bytes'] is not None
 assert inspect_one(REPOSITORY_RECIPES/'system/inventory/hardware', [])['retention']['schema_path'].endswith('inventory-routine.schema.json')
 assert inspect_one(REPOSITORY_RECIPES/'system/inventory/overview', [])['runner_contract']=='valid-recipe-meal'
 from opsfeast.menu_preferences import inspect as menu_preferences, mutate as menu_mutate, expand as menu_expand
+from opsfeast.recipe_menu import bundle_sets
 state=menu_preferences(profile)
 assert state['schema_version']=='0.2.0'
-state=menu_mutate(root,profile='smoke',expected_revision=state['revision'],action='set.create',changes={'title':'Installed nested meal','description':'','recipes':[],'meals':['bundle:inventory-overview'],'selections':{}})
+state=menu_mutate(root,profile='smoke',expected_revision=state['revision'],action='set.create',changes={'title':'Installed meal','description':'','recipes':bundle_sets()[0]['recipes'],'meals':[],'selections':{}})
 expanded,_=menu_expand(profile,[],[state['sets'][0]['id']])
 assert len(expanded)==10
 assert 'hosts' not in state['sets'][0]

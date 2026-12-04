@@ -1,5 +1,6 @@
 // Launch guidance is independent of static runner readiness.
 export const directRecipe=item=>!!item?.runnable&&item.launch?.mode!=='agent';
+export const plateEnabled=item=>item.plate_enabled!==false&&!item.has_disabled_member;
 export function agentMeal(set,data,path=new Set()) {
  if(path.has(set.id))return false;
  const items=new Map((data.items||[]).map(item=>[item.reference,item]));

@@ -7,6 +7,8 @@ const $=id=>document.getElementById(id),{sid,bid,history}=readerLocation(locatio
 const labels={command:'輸入',stdout:'輸出',stderr:'錯誤輸出',identity:'身分回報',analysis:'分析',authorization:'授權回報',error:'錯誤',status:'狀態回報',form:'等待你的回覆'};
 const statuses={streaming:'接收中',completed:'完成',failed:'失敗',interrupted:'中斷',cancelled:'已取消',waiting:'等待回覆',answered:'已回覆'};
 let snapshot=null,controller=null,follow=!bid,closedHosts=new Set(),readerAnnounced=false;
+const pageParameter=Number(new URLSearchParams(location.search).get('page'));
+let selectedPage=!bid&&Number.isSafeInteger(pageParameter)&&pageParameter>0?pageParameter:null;
 const cards=new Map(),drafts=new Map(),blockClosed=new Map();
 const tabsRoot=document.createElement('nav');tabsRoot.id='host-tabs';$('toolbar').append(tabsRoot);
 const hostTabs=mountHostTabs(tabsRoot,target=>{
@@ -46,7 +48,7 @@ function sourceView(card,block){
 }
 
 function add(parent,tag,text,cls){const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;parent.append(el);return el;}
-async function request(path='',body){const response=await fetch(api+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{})});if(response.status===401){location.assign('/login?next='+encodeURIComponent(location.pathname+location.search));throw Error('請先登入');}const data=await response.json();if(!response.ok)throw Error(data.detail||'讀取失敗');return data;}
+async function request(path='',body,signal){const response=await fetch(api+path,{signal,method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{})});if(response.status===401){location.assign('/login?next='+encodeURIComponent(location.pathname+location.search));throw Error('請先登入');}const data=await response.json();if(!response.ok)throw Error(data.detail||'讀取失敗');return data;}
 function navigation(){
   const session=snapshot.session,scope=readerScope(session,location.search),crumb=$('breadcrumb');
   const mode=history?'Console 紀錄（唯讀）':'互動河道';
@@ -108,7 +110,62 @@ function update(block){
   }
   card.head.textContent=`#${block.position} · ${labels[block.kind]||block.kind} · ${formatDateTime(block.created_at)}`;card.title.textContent=block.title;card.stats.textContent=`${statuses[block.status]||block.status} · ${block.size.toLocaleString()} bytes · ${block.lines} 個換行 · v${block.revision}${block.expired?' · 已逾期':''}`;const shown=preview(block,!bid);card.truncated=!!block.tail||shown!==block.head;card.pre.textContent=blockDisplayText(block,shown);card.copy.hidden=block.size===0;card.copy.onclick=()=>copyBlock(card,block);if(!bid&&!card.loaded)card.expand.hidden=!card.truncated;if(card.loaded)card.more.hidden=card.offset>=block.size;const processing=!history&&['command','analysis','status'].includes(block.kind)&&block.status==='streaming';card.progress.hidden=!processing;card.progress.textContent=processing?'處理中…':'';card.progress.classList.toggle('processing',processing);card.el.setAttribute('aria-busy',String(processing));responseUI(card,block);sourceView(card,block);
 }
-async function refresh(){const data=await request();snapshot=data;meta();if(bid&&!snapshot.blocks.some(b=>b.id===bid))throw Error('找不到此區塊');for(const b of snapshot.blocks)update(b);if(bid){const card=cards.get(bid);if(!card.loaded)await card.load();}bottom();}
+function renderPages(){
+  const paging=snapshot.pagination,nav=$('console-pages');
+  if(!nav||!paging)return;
+  const {page,total_pages}=paging,input=$('console-page');
+  nav.hidden=total_pages<2;
+  $('console-prev').disabled=page===1;
+  $('console-next').disabled=page===total_pages;
+  input.max=total_pages;
+  if(document.activeElement!==input)input.value=page;
+  const label=`第 ${page} / ${total_pages} 頁`;
+  if($('console-page-count').textContent!==label)$('console-page-count').textContent=label;
+}
+function clearCards(){
+  for(const card of cards.values())card.el.remove();
+  cards.clear();
+}
+async function refresh(c){
+  const query=new URLSearchParams();
+  if(bid)query.set('block_id',bid);
+  else if(selectedPage!==null)query.set('page',selectedPage);
+  const data=await request(query.size?'?'+query:'',undefined,c.signal);
+  if(c.signal.aborted)return;
+  if(snapshot?.pagination?.page!==data.pagination?.page){
+    clearCards();
+    if(!follow)$('transcript').scrollTop=0;
+  }
+  snapshot=data;
+  meta();
+  renderPages();
+  if(bid&&!snapshot.blocks.some(b=>b.id===bid))throw Error('找不到此區塊');
+  for(const block of snapshot.blocks)update(block);
+  if(bid){
+    const card=cards.get(bid);
+    if(!card.loaded)await card.load();
+  }
+  bottom();
+}
+function goToPage(page){
+  const paging=snapshot?.pagination;
+  if(!paging||page!==null&&(!Number.isSafeInteger(page)||page<1||page>paging.total_pages))return;
+  selectedPage=page;
+  follow=page===null;
+  const search=new URLSearchParams(location.search);
+  if(page===null)search.delete('page');else search.set('page',page);
+  if(window.history)window.history.replaceState(null,'',location.pathname+(search.size?'?'+search:''));
+  $('follow').textContent=follow?'跟隨最新內容':'已暫停自動捲動';
+  return restore();
+}
+if($('console-pages')){
+  $('console-prev').onclick=()=>goToPage(snapshot.pagination.page-1);
+  $('console-next').onclick=()=>goToPage(snapshot.pagination.page+1);
+  $('console-jump').onsubmit=event=>{
+    event.preventDefault();
+    return goToPage(Number($('console-page').value));
+  };
+}
 function announceReader(){
   if(readerAnnounced)return;readerAnnounced=true;
   // A readiness notice is ephemeral metadata, not a durable form or host action.
@@ -116,10 +173,66 @@ function announceReader(){
     body:JSON.stringify({view:history?(bid?'history_block':'history'):(bid?'block':'live'),block_id:bid||null,seen_seq:snapshot.seq})})
     .catch(()=>{});
 }
-async function restore(){controller?.abort();const c=new AbortController();controller=c;try{await refresh();if(c.signal.aborted)return;announceReader();$('connection').textContent=history?`唯讀紀錄已載入 · 保存進度 #${snapshot.seq}；不自動更新。`:'已載入此 session；持續接收區塊更新。';if(!history)await listen(c);}catch(error){if(!c.signal.aborted)$('connection').textContent=error.message;}}
-async function listen(c){try{const response=await fetch(api+'/stream?after='+snapshot.seq,{signal:c.signal});if(response.status===401){location.assign('/login?next='+encodeURIComponent(location.pathname+location.search));return;}if(!response.ok)throw Error('stream_failed');const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';while(true){const {value,done}=await reader.read();if(done)throw Error('stream_closed');buffer+=decoder.decode(value,{stream:true});let end;while((end=buffer.indexOf('\n\n'))>=0){const raw=buffer.slice(0,end);buffer=buffer.slice(end+2);const line=raw.split('\n').find(l=>l.startsWith('data: '));if(!line)continue;const event=JSON.parse(line.slice(6)),next=consume(snapshot,event);if(next!==snapshot){snapshot=next;if(event.block)update(event.block);meta();bottom();}}}}catch(error){if(c.signal.aborted)return;$('connection').textContent='更新中斷，正在補回保存的狀態…';setTimeout(()=>{if(controller===c&&!c.signal.aborted)restore();},1500);}}
+async function restore(){
+  controller?.abort();
+  const current=new AbortController();
+  controller=current;
+  try{
+    await refresh(current);
+    if(current.signal.aborted)return;
+    announceReader();
+    $('connection').textContent=history
+      ?`唯讀紀錄已載入 · 保存進度 #${snapshot.seq}；不自動更新。`
+      :'已載入此 session；持續接收區塊更新。';
+    if(!history)await listen(current);
+  }catch(error){
+    if(!current.signal.aborted)$('connection').textContent=error.message;
+  }
+}
+async function listen(current){
+  try{
+    const response=await fetch(api+'/stream?after='+snapshot.seq,{signal:current.signal});
+    if(response.status===401){
+      location.assign('/login?next='+encodeURIComponent(location.pathname+location.search));
+      return;
+    }
+    if(!response.ok)throw Error('stream_failed');
+    const reader=response.body.getReader(),decoder=new TextDecoder();
+    let buffer='';
+    while(!current.signal.aborted){
+      const {value,done}=await reader.read();
+      if(current.signal.aborted)return;
+      if(done)throw Error('stream_closed');
+      buffer+=decoder.decode(value,{stream:true});
+      let end;
+      while((end=buffer.indexOf('\n\n'))>=0){
+        const raw=buffer.slice(0,end);
+        buffer=buffer.slice(end+2);
+        const line=raw.split('\n').find(value=>value.startsWith('data: '));
+        if(!line)continue;
+        const event=JSON.parse(line.slice(6));
+        const next=consume(snapshot,event,{latest:selectedPage===null,blockId:bid});
+        if(next===snapshot)continue;
+        if(next.pagination?.page!==snapshot.pagination?.page)clearCards();
+        snapshot=next;
+        if(event.block&&snapshot.blocks.includes(event.block))update(event.block);
+        meta();
+        renderPages();
+        bottom();
+      }
+    }
+  }catch(error){
+    if(current.signal.aborted)return;
+    $('connection').textContent='更新中斷，正在補回保存的狀態…';
+    setTimeout(()=>{if(controller===current&&!current.signal.aborted)restore();},1500);
+  }
+}
 $('transcript').addEventListener('scroll',()=>{const el=$('transcript');follow=el.scrollHeight-el.scrollTop-el.clientHeight<45;$('follow').textContent=follow?'跟隨最新內容':'已暫停自動捲動';});
-$('latest').onclick=()=>{follow=true;bottom();$('follow').textContent='跟隨最新內容';};
+$('latest').onclick=()=>{
+  if(snapshot?.pagination&&(selectedPage!==null||snapshot.pagination.page!==snapshot.pagination.total_pages))
+    return goToPage(null);
+  follow=true;bottom();$('follow').textContent='跟隨最新內容';
+};
 if(bid)$('follow').textContent='逐頁閱讀';
 const activityTimer=history?null:setInterval(updateActivity,1000);
 // Historical readers never enumerate or submit live secrets.

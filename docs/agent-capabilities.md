@@ -758,6 +758,12 @@ limits and synthetic versus native verification.
 Prefer the [menu/execution service 0.1.0](web-recipe-menu.md) for human Web selection
 or an authorized agent using the existing owner controller. Discover with
 `opsfeast.recipe_menu.menu(profile)` or GET `/api/v1/recipe-menu?profile=NAME`;
+Update Profile-local Recipe and meal category assignments or Web plate
+enablement or edit and delete meals, including Profile-local changes to Bundle presets, through the [revision-checked preferences API](web-recipe-menu.md#profile-local-menu-preferences-020).
+Use the exact reference/meal ID and a freshly read revision. This setting gates
+future Web plate selections, including nested members. CLI meal execution uses
+the same Profile definition and availability by exact meal ID. Standalone Recipe
+execution and schedules retain their own eligibility settings.
 POST preview/start only within the user's actual target/effect grant. Exact
 references, typed overrides, configured identity, dependency/effect evidence and
 all 39 blueprint capabilities remain discoverable. The POSIX worker delegates to
@@ -781,12 +787,12 @@ Requirements, exact inputs, byte limits, errors, profile/path/hash checks, stati
 HTML sandbox and extension rules are in the canonical guide. These are read-only
 consumers; viewing never authorizes collection or consumer redispatch.
 
-## Category-first recipe selection preview
+## Recipe discovery and plate selection
 
-The [current menu layout](web-recipe-menu.md#current-category-first-selection-preview-2026-11-10)
-now presents domain scope summaries, separate Bundle/User selections, suggested
-sets, individual/group/All host selection and a two-column plate. Main-page search/history/report-index controls stay hidden; the plate now has
-scope selection and explicit review/confirmation. **Reset · 清空餐盤** clears hosts,
+The [Web layout](web-recipe-menu.md#recipe-categories-and-plate-selection)
+places capability descriptions, tag filters and custom category management in
+Recipes. The execution plate provides a searchable category-filtered list of
+Recipes and meals, host choices, field scope and explicit execution review. **Reset · 清空餐盤** clears hosts,
 recipes, meals and field scopes in the current Profile’s tab-local draft, including
 restored choices; saved meals/defaults and other Profiles remain unchanged. Saved run/report URLs and
 existing authenticated APIs remain implemented. GET recipe-menu now returns safe
@@ -907,6 +913,26 @@ existing workspace logs API; reads never reconnect, retry or rewrite observation
 Web date/time rendering uses the shared `formatDateTime`/`formatTime` helpers with
 Asia/Taipei, seconds and the 00–23 hour cycle, including execution and Console views.
 
+For [whole-execution activity deletion](web-workspace.md#delete-saved-activity),
+reuse the administrator-authorized workspace logs endpoint with the human-approved
+Profile and exact kind/UUID pairs returned by the listing. Review committed IDs
+and downstream receipts after the operation. Confirmed deletion includes owned
+operation journals. Active, shared or cross-Profile selections are rejected
+before data removal. The Web endpoint is a local
+history operation and does not start recipes or managed-host sessions.
+
+For date-based cleanup, use the [date preview and confirmation](web-workspace.md#delete-activity-through-a-date).
+Choose all activity, Web plates, standalone Recipe executions or standalone
+Console rivers. Review the inclusive Taipei date and counts by type. Carry the
+type and selection digest into the confirmed request and refresh the preview if
+membership changes.
+
+To record a human-confirmed interruption for eligible standalone observation
+batches, use the [activity interruption preview and confirmation](web-workspace.md#mark-unfinished-observation-batches-as-interrupted).
+The local worker checks and exact selection apply before status changes.
+Run metadata and its event are updated, while raw results and retained records
+remain available for a separately confirmed deletion.
+
 ## Manual Web launch and process discovery
 
 Reuse `tools/start_web.sh` and the ordinary `opsfeast.web` CLI for an authorized
@@ -1004,4 +1030,4 @@ grouped routine workers. Reuse existing recipe-runs reads for that selection; it
 not an installable Recipe or a CLI resume reference. Report Agent/multiple stages
 remain unsupported. Preserve user/external Recipes and historical data.
 
-*Last modified: 2026-11-26 22:11:50*
+*Last modified: 2026-12-03 11:44:27*

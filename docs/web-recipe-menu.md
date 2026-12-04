@@ -9,27 +9,43 @@ Read [bundle coverage](profiling-coverage.md), [execution](recipe-execution.md),
 
 ## Recipes review and execution plate
 
-`/recipes` is the simple Recipe and meal index. The runnable table appears first,
-followed by the unavailable group. Both tables show name, type, source and purpose.
-Search and filters apply to the runnable table. The unavailable table shows all
-unavailable entries from the loaded catalog and updates on a catalog refresh.
-Names open dedicated pages. The index has no per-row
-edit/delete/add-to-plate controls. Search/filter and refresh stay on the index,
-along with **Create meal** and global category management. All recipes share the same descriptor and detail page.
-States are **可執行 / 不可執行** (runnable / not runnable): these
-represent static recipe checks or current meal expansion, not the Profile's
-`enabled` flags, connectivity, privileges or permission to start work. Meal
-readiness requires nonempty reachable contents and runnable leaf recipes; missing,
-cyclic, entrypoint-free or empty contents remain not runnable. Refresh rereads sources
-without clearing filters; discovery failures are distinct from empty results.
+The system inventory meal appears once as `bundle:inventory-overview`. Web and
+`opsfeast.py recipes run bundle:inventory-overview --profile NAME --host HOST`
+read the same Profile meal definition, including edited members, saved field
+scopes and availability. `recipes show` displays that profile's definition. The
+legacy `system/inventory/overview` name resolves to the same meal in these
+commands and when building a Web plate. The bundled Recipe still supplies the
+stock members and optimized CLI execution. The stock meal uses its ten general
+members by default. An explicit inventory scope can include its opt-in sensor
+Recipe. Edited meals use their saved membership and field scopes. Disabling or
+removing the meal gates both names. Existing saved jobs continue to run their
+fingerprinted Recipe.
+
+
+`/recipes` is the Recipe and meal index. Each Recipe category shows its capability descriptions and its entries. Bundled
+and user meals appear in a separate Meals section. **Create meal** is in its
+header. Each row has a management menu for its available actions. Tables show name, type,
+source, purpose, and controls to enable or disable the entry on this Profile's
+Web plate and change its categories. Search and filters apply to all entries.
+Names open dedicated pages. The category guide displays coverage descriptions.
+The switch asks for confirmation before saving either enablement or disablement.
+It controls future Web plate selection and confirmation, including
+recipes and meals reached through a selected meal. If a draft contains disabled
+entries, remove them or enable them before previewing. A switch change does not
+grant execution authority or alter running work, CLI defaults, or schedules.
+Static readiness is shown separately for entries that cannot run. Meal readiness
+requires nonempty reachable contents and runnable leaf recipes. Refresh rereads
+sources without clearing filters.
 
 `/recipes?recipe=REFERENCE` owns recipe review/defaults/categories and **Add to
 execution plate**. Recipe previews continue updating at the same stable URL and
 have no add/run action. See [definition authoring](recipe-definition-authoring.md).
 
 `/recipes?meal=ID` owns meal contents, incoming user-meal references, modification,
-confirmed deletion and **Add to execution plate**. `/recipes?meal=new` opens its
-creation page. Bundle meals are read-only; a user meal can reference them. User
+confirmed deletion and **Add to execution plate**. The Meals list provides direct
+access to the editor and the same Profile-scoped deletion confirmation. `/recipes?meal=new` opens its
+creation page. The management menu edits Bundle presets in the current Profile.
+Executable Recipe definitions are edited through their own authoring workflow. User
 meal edits retain their ID and validate the entire reference graph, available
 recipe members and field scopes before a revision-checked atomic write. Saved
 parents retain their child IDs and expand the current child definition. Empty
@@ -117,33 +133,24 @@ Bundle reference. Empty arrays represent an unassigned dimension. Profile and
 external recipes, suggested sets and saved user meals have no discovery tag
 assignments in this release and appear in All. The descriptor-defined system
 inventory Overview has its own Asset tags and retains its exact recipe review
-link. Existing custom category assignments and the execution plate's domain
-groups continue to work. See the [vocabulary and Bundle trial](recipe-tag-design.md).
+link. Existing custom category assignments and the execution plate's category
+filter use the same assignments. See the [vocabulary and Bundle trial](recipe-tag-design.md).
 
-## Current category-first selection preview (2026-11-10)
+## Recipe categories and plate selection
 
-The main `/recipe-plate` page is currently a layout/selection preview, following the
-owner's requested order. It presents these sections, with scope/execution review available from the plate:
+In **Recipes**, each category opens by default with its capability coverage and
+matching entries. Search and tag filters refine the entries shown within each
+category. Manage custom category names and descriptions under **清單管理**.
 
-1. Initially closed, independently expandable domain panels: hardware/environment, storage/filesystems, OS/software,
-   network, workloads, identity, observability and analysis. Each expanded panel starts
-   with a **Scopes** heading at the same level as **Bundle recipes** and **User recipes**, followed by capability summaries (inventory/configuration/state/metrics/events,
-   partial/not-integrated labels) and directly visible scope descriptions, then
-   **Bundle recipes** above **User recipes**, each with selectable rows. Empty
-   User sections are omitted. Reports
-   and uncategorized recipes get additional panels when present. Empty domains and
-   empty Bundle lists remain explicit rather than hiding missing capability.
-2. Suggested combinations, which add a meal reference to the plate without flattening it.
-3. Host selection: individual configured hosts, resolved groups and All. The login
-   account is not displayed. Profile selection, when needed, belongs in this area.
-4. A plate with two columns: selected hosts and selected recipes/meals, with counts.
-
-Recipes spanning several capability domains appear in each relevant category;
-all checkboxes for the same exact reference stay synchronized, and the plate
-lists the recipe once. User/external recipe paths infer a category from their
-existing domain/subdomain taxonomy when no provider capability map exists;
-unknown paths stay uncategorized. Classification is discovery guidance, not a
-claim of native applicability or a newly integrated profiling provider.
+In **執行餐盤**, the type filter defaults to **套餐** (meals). Choose **Recipe**
+or **全部** (all) to broaden or change the list. Search descriptions, names or
+Recipe paths and optionally filter by category. Each item has a single row,
+ordered by exact Recipe path or meal reference, shown below its title.
+The category filter applies to Recipes. The Meals view uses search without a category filter.
+Titles open the definition or meal review; checkboxes update the current draft.
+Filtering keeps existing selections, including items outside the current view.
+Below the list, choose hosts and review the assembled plate. Category membership
+is discovery guidance and does not establish native applicability.
 
 Group and All are selection shortcuts over **enabled** configured hosts. Individual
 selection can include a disabled host explicitly; that state remains visible.
@@ -160,9 +167,8 @@ drafts. **Reset · 清空餐盤** clears the current plate’s hosts, direct rec
 field scopes, synchronizes all selection checkboxes and replaces only this Profile’s
 tab-local draft with an empty selection. Reloading keeps it empty. Saved meals,
 recipe defaults and other Profiles’ drafts are preserved; no server request or
-execution is triggered. The draft ends with the browser session and is not a saved user meal. Search, the category
-filter, global blueprint panel, source dump, global parameter/timeout panels, report index and run-history sections remain
-separate. The plate now offers field selection and explicit execution review. Existing data and execution/report APIs are retained.
+execution is triggered. The draft ends with the browser session. The plate offers field selection and
+explicit execution review. Report and run-history views have separate URLs.
 Saved `/recipe-plate?profile=NAME&run=UUID` and report/artifact URLs still open their
 separate result views; reading a result never retries it. The prior parameter and
 confirmation templates remain available for a later reviewed layout iteration,
@@ -214,19 +220,19 @@ are refused. Source
 and code revisions are checked before save; stale saves return 409 without discarding
 form text. Original entry bytes go to private `.recipe-default-backups/UUID.yaml`.
 
-**Other / uncategorized** means no identified/selected category, not all user or
-external recipes. Their recipe pages can assign multiple builtin or user categories,
-clear all to place in Other, or restore automatic classification. Bundle recipe
-assignments and builtin category names stay fixed. **Manage custom categories**
-on the menu creates a category or edits its title/description while preserving its
-ID and memberships. Creation/renaming belongs only on the Recipes page. Recipe pages contain assignment
-controls plus a link to the menu manager, without a category-creation form.
+Choose **Change categories** in a Recipe row's management menu to assign one or more
+builtin or custom categories. Clear all to place it under Other / uncategorized,
+or restore automatic classification. Restoring automatic classification removes
+the manual assignment and returns to the inferred categories. This applies to Bundle, Profile and external
+Recipes. Meals have no category control and do not inherit member categories. **Manage custom categories** creates categories or edits their titles
+and descriptions while preserving their IDs and memberships. Recipe details
+also expose the assignment form.
 
-Suggested and user meals expand/collapse to show recipes and nested meals. **Join this meal** adds the meal itself to the plate and preserves existing recipes, meals and host selections. The plate displays each selected meal with expandable contents and a remove-from-plate button. It does not replace selections or copy a meal's recipes into direct selections. Empty user meals remain labelled and cannot be added alone for execution. Missing recipe/meal references remain visible; preview fails instead of silently executing only the available subset. Rendering is bounded to 200 meal nodes per tree; the execution review shows the fully resolved distinct recipes.
+Check a suggested or user meal in the plate list to add its reference alongside existing recipes, meals and host selections. The plate displays each selected meal with expandable contents and a remove-from-plate button. It does not replace selections or copy a meal's recipes into direct selections. Empty user meals remain labelled and cannot be added alone for execution. Missing recipe/meal references remain visible; preview fails instead of silently executing only the available subset. Rendering is bounded to 200 meal nodes per tree; the execution review shows the fully resolved distinct recipes.
 
-**Save plate as user meal** creates a definition with a name, description, direct recipes, nested meal IDs and direct recipe field scopes. It saves no hosts, groups, variables, credentials, identities, jobs, schedules or execution authority. Host choices belong to this run's tab-local draft only. The dedicated creation/edit page allows reviewing members and their fields. Saved user meals support **Modify** and confirmed **Delete** on their own page; modification preserves the existing ID. Names are display labels, never reference identities.
+**Save plate as user meal** creates a definition with a name, description, selected Recipes and their field scopes. A plate containing a meal must first be changed to direct Recipe selections. It saves no hosts, groups, variables, credentials, identities, jobs, schedules or execution authority. Host choices belong to this run's tab-local draft only. The creation and edit forms use the plate’s search, category filter and Recipe checklist. They preserve existing nested references when editing, and new references cannot be added. Saved user meals support **Modify** and confirmed **Delete** on their own page; modification preserves the existing ID. Names are display labels, never reference identities.
 
-Meals reference current definitions, not snapshots: Bundle updates change the effective contents of outer meals. User IDs are UUIDs; product-owned IDs have a `bundle:` prefix. Validate the complete graph on reads and writes and before preview; reject cycles and unknown IDs. Deleting a user meal atomically removes its incoming references from every user meal. Confirmation lists directly affected parents; transitive outer meals naturally see the resulting contents. Empty parents are retained, never cascade-deleted. Historical execution records and recipe/retention data are unchanged. Stale revisions fail with 409, including when another tab changes parents before deletion.
+Meals reference current definitions, not snapshots: Bundle updates change the effective contents of outer meals. User IDs are UUIDs; product-owned IDs have a `bundle:` prefix. Validate the complete graph on reads and writes and before preview; reject cycles and unknown IDs. Deleting a meal atomically removes its incoming references from Profile meal definitions. Deleting a Bundle preset stores a Profile-local removal, while editing it stores a replacement under the same exact Bundle ID. Confirmation lists directly affected parents; transitive outer meals naturally see the resulting contents. Empty parents are retained, never cascade-deleted. Historical execution records and recipe/retention data are unchanged. Stale revisions fail with 409, including when another tab changes parents before deletion.
 
 Execution preview resolves nested references on the server and executes each exact recipe reference once per selected host (reports once locally). Explicit property scopes, job scopes and recipe default scopes resolve to property sets whose union is collected. A default scope contributes its actual default fields, not every optional field. Different references remain distinct even if they collect related data. Conflicting variables/report inputs for the same reference are rejected rather than arbitrarily selected. Empty resolved selections and unavailable recipes fail. The 32-distinct-recipe limit applies after expansion; there is no separate host or invocation count cap. Review displays the effective fields and target/permission plan before confirmation. Meal definitions are fingerprinted; changed definitions require a new review before starting. Once started, the confirmed expanded work remains fixed.
 
@@ -241,9 +247,17 @@ A host task whose descriptor declares Linux as its only implemented platform is 
   "schema_version": "0.2.0",
   "categories": [{"id": "user-UUID", "title": "Owner checks", "description": "Scope"}],
   "assignments": {":system/network/check/local": ["network", "user-UUID"]},
+  "disabled": {"recipe": [], "meal": ["bundle:foundation"]},
+  "removed_bundle_meals": [],
   "sets": [{"id": "UUID", "title": "Daily checks", "description": "Scope", "recipes": [":system/network/check/local"], "meals": ["bundle:inventory-overview"], "selections": {}}]
 }
 ```
+
+`disabled` is optional and defaults to enabled entries. Disabled recipes and
+meals are stored separately by exact catalog reference or meal ID. Existing
+`meal_assignments` values are accepted for reading and ignored by the catalog.
+`removed_bundle_meals` is optional. `sets` stores user meals and any Profile
+replacements for existing Bundle presets.
 
 Every meal requires exactly `id`, `title`, `description`, `recipes`, `meals`, `selections`. `selections` maps direct exact recipe references to either `{"properties":["FIELD"]}` or `{"jobs":["JOB"]}`. Omission of a recipe key uses that recipe's defaults. Creation requires at least one direct recipe or meal reference; update/deletion may leave an empty existing definition, which cannot execute. All member IDs are unique within each list. Builtin category IDs: hardware, storage, software, network, workloads, identity, observability, analysis, reports, custom (Other). Reference keys must be exact: bare Bundle path, `:path` for Profile recipes, or `source:path` for registered external sources. Limits: 64 custom categories, 1,000 assignments, 100 user meals, 100 direct recipes and 100 meal references per meal, 1 MiB document. An empty assignment is explicit Other; deleting an assignment restores inference. Symlinks, malformed documents, unknown versions and duplicate IDs are refused, never silently overwritten. Writes are locked, revision checked and atomic; prior bytes remain privately in `.recipe-menu-backups/UUID.json` without automatic expiry.
 
@@ -264,9 +278,12 @@ do not scrape UI data or invent a separate settings store.
   `expected_revision`, `changes` (typed variables object), `remove` (variable names).
 - POST `/api/v1/recipe-menu/preferences` with exact keys `profile`, `expected_revision`,
   `action`, `changes`. Actions: category.create/update (title, description; update
-  includes id), recipe.categories (reference, categories list or null to reset),
-  set.create (title, description, recipes, meals, selections),
-  set.update (the same fields plus id; Bundle IDs are rejected), set.delete (id only). Successful writes return the new preferences/revision.
+  includes id), recipe.categories (reference, categories list
+  or null to reset), recipe.enabled and meal.enabled (reference, boolean enabled),
+  set.create (title, description, recipes, meals, selections; meals must be empty),
+  set.update (the same fields plus id), set.delete (id only). Both accept an
+  existing user meal or Bundle preset in the selected Profile. Updates may retain
+  or remove existing nested members. Successful writes return the new preferences/revision.
 
 For an authorized local meal edit, reuse the shared facade instead of editing
 `recipe-menu.json` by hand:
@@ -902,4 +919,4 @@ Meals retain static readiness but suppress Web launch when a nested recipe needs
 an agent. See [launch guidance 0.1.0](python-workflows.md#agent-conversation-as-the-launch-surface)
 for fields, API readiness semantics, errors and authorization limits.
 
-*Last modified: 2026-11-25 22:19:18*
+*Last modified: 2026-12-04 16:01:03*

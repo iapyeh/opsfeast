@@ -48,7 +48,7 @@ groups:
     def change(self,action,changes,revision=None):
         return preferences.mutate(self.product,profile='main',expected_revision=revision or preferences.inspect(self.profile)['revision'],action=action,changes=changes)
 
-    def test_preferences_reads_are_no_write_and_categories_are_editable_for_users_only(self):
+    def test_preferences_reads_are_no_write_and_categories_apply_to_bundle_and_user_items(self):
         before={str(p):p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
         with patch('subprocess.Popen',side_effect=AssertionError('no execution')):
             state=preferences.inspect(self.profile)
@@ -65,17 +65,118 @@ groups:
         self.assertEqual(preferences.inspect(self.profile)['assignments'][self.reference],[])
         self.change('recipe.categories',{'reference':self.reference,'categories':None})
         self.assertNotIn(self.reference,preferences.inspect(self.profile)['assignments'])
-        with self.assertRaises(preferences.MenuError):self.change('recipe.categories',{'reference':'system/network/check/port','categories':['hardware']})
+        bundle='system/network/check/port'
+        self.change('recipe.categories',{'reference':bundle,'categories':['hardware']})
+        card=next(i for i in menu(self.profile)['items'] if i['reference']==bundle)
+        self.assertEqual(card['category_ids'],['hardware'])
+        meal='bundle:foundation'
+        with self.assertRaisesRegex(preferences.MenuError,'invalid_menu_action'):
+            self.change('meal.categories',{'reference':meal,'categories':['hardware']})
         with self.assertRaises(preferences.MenuError):self.change('category.create',{'title':'硬體與環境','description':''})
 
     def meal(self, recipes=None, meals=None, selections=None):
         return {'title':'Synthetic meal','description':'','recipes':recipes or [],'meals':meals or [],'selections':selections or {}}
 
+    def legacy_meal(self, meals):
+        from uuid import uuid4
+        path=self.root/preferences.FILENAME
+        data=json.loads(path.read_text()) if path.exists() else {
+            'schema_version':preferences.VERSION,'categories':[],'assignments':{},'sets':[]}
+        saved={'id':str(uuid4()),**self.meal(meals=meals)}
+        data['sets'].append(saved)
+        path.write_text(json.dumps(data))
+        return saved
+
+    def test_new_nested_members_are_refused_but_existing_links_survive_edits(self):
+        child=self.change('set.create',self.meal([self.reference]))['sets'][0]
+        with self.assertRaisesRegex(ConfigError,'nested_meal_members_not_supported'):
+            self.change('set.create',self.meal(meals=[child['id']]))
+        with self.assertRaisesRegex(ConfigError,'nested_meal_members_not_supported'):
+            self.change('set.create',self.meal(['system/inventory/overview']))
+        parent=self.legacy_meal([child['id']])
+        with self.assertRaisesRegex(ConfigError,'nested_meal_members_not_supported'):
+            self.change('set.update',{**parent,'meals':[child['id'],'bundle:foundation']})
+        updated=self.change('set.update',{**parent,'title':'Renamed existing meal'})
+        self.assertEqual(updated['sets'][-1]['meals'],[child['id']])
+
+    def test_plate_toggle_checks_nested_members_and_keeps_descriptor_and_hosts_unchanged(self):
+        original_hosts=self.entry.read_bytes()
+        child=self.change('set.create',self.meal([self.reference]))['sets'][0]['id']
+        parent=self.legacy_meal([child])['id']
+        self.change('recipe.enabled',{'reference':self.reference,'enabled':False})
+        with self.assertRaisesRegex(ConfigError,'recipe_disabled_on_plate'):
+            preferences.expand(self.profile,[],[parent])
+        self.change('recipe.enabled',{'reference':self.reference,'enabled':True})
+        self.change('meal.enabled',{'reference':child,'enabled':False})
+        with self.assertRaisesRegex(ConfigError,'meal_disabled_on_plate'):
+            preferences.expand(self.profile,[],[parent])
+        self.change('meal.enabled',{'reference':child,'enabled':True})
+        self.assertEqual(preferences.expand(self.profile,[],[parent])[0][0]['reference'],self.reference)
+        self.assertEqual(self.entry.read_bytes(),original_hosts)
+
+    def test_bundle_meal_changes_are_profile_local_and_delete_cleans_references(self):
+        from opsfeast.recipe_menu import menu
+        identifier='bundle:foundation'
+        original=preferences.meal_catalog([])[identifier]
+        parent=self.legacy_meal([identifier])
+        changes={'id':identifier,**self.meal([self.reference]),'title':'Profile foundation'}
+        self.change('set.update',changes)
+        projection=menu(self.profile)
+        self.assertEqual(next(m for m in projection['sets'] if m['id']==identifier),changes)
+        self.assertEqual([m['id'] for m in projection['user_sets']],[parent['id']])
+        self.assertEqual(preferences.expand(self.profile,[],[parent['id']])[0][0]['reference'],self.reference)
+        state=self.change('set.delete',{'id':identifier})
+        self.assertEqual(state['removed_bundle_meals'],[identifier])
+        self.assertEqual(state['sets'][0]['meals'],[])
+        self.assertNotIn(identifier,[meal['id'] for meal in menu(self.profile)['sets']])
+        self.assertEqual(next(m for m in menu()['sets'] if m['id']==identifier),original)
+        with self.assertRaisesRegex(ConfigError,'unknown_meal_reference'):
+            preferences.expand(self.profile,[],[identifier])
+        with self.assertRaisesRegex(ConfigError,'unknown_meal_reference'):
+            self.change('set.update',changes)
+
+    def test_overview_aliases_share_cli_and_web_meal_edits(self):
+        from recipe_cli import execute
+        from opsfeast.recipe_runs import RecipeRuns
+        inv={'targets':[('host','node')],'all':False,'exclude':[],'threads':None,
+             'timeout':30,'assignments':[],'vars_file':None,'inputs':[],
+             'verbose':False,'quiet':True}
+        references=('system/inventory/overview','bundle:inventory-overview')
+        with patch('recipe_runner.execute_hosts',return_value=0) as runner:
+            for reference in references:
+                execute(self.root,{'recipe':reference,'invocation':inv},json_output=True)
+                self.assertEqual(runner.call_args.args[1],references[0])
+                scope={'properties':['sensors.fans']}
+                execute(self.root,{'recipe':reference,'invocation':inv},json_output=True,inventory_selection=scope)
+                self.assertEqual(runner.call_args.kwargs['inventory_selection'],scope)
+        choices={'id':references[1],**self.meal(['system/inventory/hardware-sensors'],
+                 selections={'system/inventory/hardware-sensors':{'properties':['sensors.fans']}})}
+        self.change('set.update',choices)
+        runs=RecipeRuns(self.product,self.product)
+        self.addCleanup(runs.close)
+        for reference in references:
+            with patch('recipe_runner.execute_hosts',side_effect=lambda *a,**kw: print('{}') or 0) as runner:
+                with contextlib.redirect_stdout(io.StringIO()) as stream:
+                    execute(self.root,{'recipe':reference,'invocation':inv},json_output=True)
+                self.assertEqual(runner.call_args.args[1],'system/inventory/hardware-sensors')
+                self.assertEqual(runner.call_args.kwargs['inventory_selection'],{'properties':['sensors.fans']})
+                self.assertEqual(json.loads(stream.getvalue())['meal'],references[1])
+            body={'profile':'main','hosts':['node'],'recipes':[],'timeout':30}
+            if reference==references[1]:body['meals']=[reference]
+            else:body['recipes']=[{'reference':reference,'vars':{},'inputs':[]}]
+            pair=runs.preview(body)['pairs'][0]
+            self.assertEqual(pair['reference'],'system/inventory/hardware-sensors')
+            self.assertEqual(pair['inventory_selection']['properties'],['sensors.fans'])
+        self.change('set.delete',{'id':references[1]})
+        for reference in references:
+            with self.assertRaisesRegex(ConfigError,'unknown_meal_reference'):
+                execute(self.root,{'recipe':reference,'invocation':inv},json_output=True)
+
     def test_nested_meals_keep_identity_on_update_and_delete_cleans_parents(self):
         before_hosts=self.entry.read_bytes()
         child=self.change('set.create',self.meal([self.reference]))['sets'][0]
-        parent=self.change('set.create',self.meal(meals=[child['id']]))['sets'][1]
-        grand=self.change('set.create',self.meal(meals=[parent['id']]))['sets'][2]
+        parent=self.legacy_meal([child['id']])
+        grand=self.legacy_meal([parent['id']])
         self.change('set.update',{**child,'title':'Updated child'})
         self.assertEqual(preferences.inspect(self.profile)['sets'][1]['meals'],[child['id']])
         with self.assertRaises(ConfigError):self.change('set.create',{**self.meal([self.reference]),'hosts':['node']})
@@ -92,7 +193,7 @@ groups:
         reference='system/inventory/hardware-sensors'
         fans=self.change('set.create',self.meal([reference],selections={reference:{'properties':['sensors.fans']}}))['sets'][-1]
         temperatures=self.change('set.create',self.meal([reference],selections={reference:{'properties':['sensors.temperatures']}}))['sets'][-1]
-        outer=self.change('set.create',self.meal(meals=[fans['id'],temperatures['id']]))['sets'][-1]
+        outer=self.legacy_meal([fans['id'],temperatures['id']])
         choices,_=preferences.expand(self.profile,[],[outer['id'],fans['id']])
         self.assertEqual(len(choices),1)
         self.assertEqual(set(choices[0]['inventory_selection']['properties']),{'sensors.fans','sensors.temperatures'})
@@ -106,7 +207,7 @@ groups:
 
     def test_meal_updates_preserve_parent_links_validate_graph_and_change_expansion(self):
         child=self.change('set.create',self.meal([self.reference]))['sets'][0]
-        parent=self.change('set.create',self.meal(meals=[child['id']]))['sets'][1]
+        parent=self.legacy_meal([child['id']])
         before,binding=preferences.expand(self.profile,[],[parent['id']])
         previous=preferences.inspect(self.profile)['revision']
         ref='system/inventory/hardware-sensors'
@@ -120,7 +221,7 @@ groups:
         self.assertEqual(choices[0]['inventory_selection'],{'properties':['sensors.fans']})
         with self.assertRaises(SiteConflict):self.change('set.update',updated,previous)
         path=self.root/preferences.FILENAME;original=path.read_bytes()
-        invalid=[{**updated,'meals':[parent['id']]},{**updated,'id':'bundle:foundation'},
+        invalid=[{**updated,'meals':[parent['id']]},{**updated,'id':'bundle:not-a-preset'},
                  {**updated,'recipes':[':missing'],'selections':{}},{**updated,'hosts':['node']},
                  {**updated,'selections':{ref:{'properties':['missing.field']}}}]
         for candidate in invalid:
@@ -132,10 +233,10 @@ groups:
     def test_graph_cycles_unknown_references_and_bundle_changes(self):
         a={'id':'a',**self.meal(meals=['b'])};b={'id':'b',**self.meal(meals=['a'])}
         with self.assertRaisesRegex(ConfigError,'cyclic'):preferences.validate_graph([a,b])
-        with self.assertRaisesRegex(ConfigError,'unknown'):self.change('set.create',self.meal(meals=['absent']))
+        with self.assertRaisesRegex(ConfigError,'unknown'):preferences.validate_graph([{'id':'legacy',**self.meal(meals=['absent'])}])
         from opsfeast.recipe_menu import bundle_sets
         bundle=bundle_sets()[0]
-        saved=self.change('set.create',self.meal(meals=[bundle['id']]))['sets'][0]
+        saved=self.legacy_meal([bundle['id']])
         choices,binding=preferences.expand(self.profile,[],[saved['id']])
         self.assertEqual(len(choices),10)
         changed={**bundle,'recipes':['system/account/inventory/local-users']}
@@ -273,6 +374,11 @@ class RecipeLibraryHTTPTests(unittest.IsolatedAsyncioTestCase):
         ref='system/inventory/hardware-sensors'
         saved=self.fixture.change('set.create',self.fixture.meal([ref],selections={ref:{'properties':['sensors.fans']}}))['sets'][0]
         selection={'profile':'main','hosts':['node'],'recipes':[],'meals':[saved['id']],'timeout':30}
+        nested={'profile':'main','expected_revision':preferences.inspect(self.fixture.profile)['revision'],
+                'action':'set.create','changes':self.fixture.meal(meals=[saved['id']])}
+        status,_,body=await self.request('/api/v1/recipe-menu/preferences','POST',body=json.dumps(nested).encode(),headers=json_headers,app=app)
+        self.assertEqual(status,422)
+        self.assertIn(b'nested_meal_members_not_supported',body)
         status,_,body=await self.request('/api/v1/recipe-runs/preview','POST',body=json.dumps(selection).encode(),headers=json_headers,app=app)
         self.assertEqual(status,200)
         self.assertEqual(json.loads(body)['pairs'][0]['inventory_selection']['properties'],['sensors.fans'])
@@ -286,3 +392,21 @@ class RecipeLibraryHTTPTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status,409)
         self.assertIn(b'recipe_preview_changed_review_again',body)
         self.assertFalse(app.state.recipe_runs.directory.exists())
+
+        for action,changes in (
+            ('meal.enabled',{'reference':saved['id'],'enabled':False}),
+            ('meal.enabled',{'reference':saved['id'],'enabled':True}),
+            ('recipe.enabled',{'reference':ref,'enabled':False}),
+        ):
+            mutation={'profile':'main','expected_revision':preferences.inspect(self.fixture.profile)['revision'],
+                      'action':action,'changes':changes}
+            status,_,_=await self.request('/api/v1/recipe-menu/preferences','POST',body=json.dumps(mutation).encode(),headers=json_headers,app=app)
+            self.assertEqual(status,200)
+        status,_,body=await self.request('/api/v1/recipe-menu?profile=main',headers=auth,app=app)
+        self.assertEqual(status,200)
+        catalog=json.loads(body)
+        self.assertFalse(next(item for item in catalog['items'] if item['reference']==ref)['plate_enabled'])
+        self.assertNotIn(saved['id'],catalog['preferences']['disabled']['meal'])
+        status,_,body=await self.request('/api/v1/recipe-runs/preview','POST',body=json.dumps(selection).encode(),headers=json_headers,app=app)
+        self.assertEqual(status,422)
+        self.assertIn(b'recipe_disabled_on_plate',body)

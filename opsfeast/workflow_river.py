@@ -1,5 +1,6 @@
 """Workflow river 0.1.0 over Console blocks 0.2.0; no command retries."""
 import json
+import os
 from pathlib import Path
 import shlex
 import sqlite3
@@ -31,11 +32,13 @@ class WorkflowRiver:
         self.phase = None
         self.reference = reference
         self.plate_trace = plate_trace
+        self.owns_session = session_id is None
         self.command_recording_incomplete = False
         if session_id is None:
             self.records.create({'session_id': self.session_id, 'title': title,
                 'host_id': self.target_id, 'work_id': None,
-                'targets': [{'profile': profile, 'host_id': host_id, 'icon': '🖥'}]})
+                'targets': [{'profile': profile, 'host_id': host_id, 'icon': '🖥'}]},
+                worker_pid=os.getpid())
         self.text('status', 'Recipe execution', json.dumps({'reference': reference,
             'source_observation_id': run_id, 'host': host_id, 'profile': profile}, ensure_ascii=False))
 
@@ -200,6 +203,10 @@ class WorkflowRiver:
             'cleanup_error': report.get('cleanup_error'),
             **details}, ensure_ascii=False),
             'failed' if report['status'] == 'failed' else 'completed')
+
+    def release_worker(self):
+        if self.owns_session:
+            self._write(self.records.release_worker, self.session_id, os.getpid())
 
 
 def create(installation, config, *, host_id, title, reference, run_id):

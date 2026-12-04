@@ -530,6 +530,16 @@ class WebPreviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await report())[0],409)
         records.add_block(sid,{'event_id':str(uuid.uuid4()),'block_id':str(uuid.uuid4()),'kind':'command','title':'input','text':'pwd','form':None})
         self.assertEqual(records.snapshot(sid)['session']['activity']['state'],'idle')
+        reader_headers=[(b'authorization',b'Bearer r')]
+        code, _, raw=await self.request(path+'?page=1',headers=reader_headers,app=app)
+        self.assertEqual(code,200)
+        page=json.loads(raw)
+        self.assertEqual(page['pagination'],{'page':1,'page_size':2000,'total_pages':1,'total_blocks':1})
+        bid=page['blocks'][0]['id']
+        code, _, raw=await self.request(path+'?block_id='+bid,headers=reader_headers,app=app)
+        self.assertEqual(code,200)
+        self.assertEqual([row['id'] for row in json.loads(raw)['blocks']],[bid])
+        self.assertEqual((await self.request(path+'?page=2',headers=reader_headers,app=app))[0],404)
 
     async def test_console_sse_covers_snapshot_to_stream_race_and_new_delta(self):
         import uuid

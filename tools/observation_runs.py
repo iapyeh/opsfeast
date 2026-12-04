@@ -4,13 +4,45 @@ A run is anchored in its first target's annual retention archive. The anchor is
 storage routing only; membership is the explicit targets list, never a time window.
 """
 import copy
+from contextlib import contextmanager
 import json
+import os
 import shlex
 from uuid import uuid4
 from opsfeast import ConfigError
+from recipe_contract import validate_activity_summary
 from retention_store import archives, archive_path, canonical, database, locked, now, settings
 
 VERSION = '0.1.0'
+
+
+@contextmanager
+def publication_lock(root, *, deleting=False):
+    """Prevent deletion between collection completion and final receipt writes."""
+    import fcntl
+    from retention_store import checked
+    path = checked(root, '.observation-publication.lock')
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as stream:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB if deleting else fcntl.LOCK_SH)
+        except BlockingIOError:
+            raise ConfigError('activity_execution_in_progress') from None
+        yield
+
+
+def delete_saved(root, run, *, worker_exited=False):
+    """Under the archive lock, remove batch metadata and queue its tombstone."""
+    from retention_consumers import enqueue
+    if run['status'] == 'running' and not worker_exited:
+        raise ConfigError('activity_execution_in_progress')
+    with database(path_for(root, run), True) as connection:
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE name='observation_run_executions'").fetchone():
+            connection.execute('DELETE FROM observation_run_executions WHERE run_id=?', (run['run_id'],))
+        connection.execute('DELETE FROM observation_runs WHERE run_id=?', (run['run_id'],))
+        enqueue(connection, {'kind': 'run', 'record_id': run['run_id'], 'namespace': run['namespace'],
+            'host_id': run['anchor_host'], 'recipe_reference': run['recipe_reference'], 'observed_at': run['started_at'],
+            'retention_definition': {'contract': 'observation-run', 'version': VERSION}}, 'deleted')
 
 
 def validate_selection(selection):
@@ -70,7 +102,8 @@ def validate(run):
     try:
         fields = {'contract_version','run_id','namespace','anchor_host','recipe_reference','started_at',
                   'completed_at','status','trigger','targets'}
-        if not isinstance(run, dict) or not fields.issubset(run) or set(run)-fields-{'selection','execution','web_run_id'} or run['contract_version'] != VERSION:
+        if not isinstance(run, dict) or not fields.issubset(run) or set(run)-fields-{
+                'selection','execution','web_run_id','worker_pid','interrupted_at'} or run['contract_version'] != VERSION:
             raise ConfigError('invalid observation run contract')
         validate_selection(run.get('selection'))
         if 'execution' in run:
@@ -78,10 +111,17 @@ def validate(run):
         uuid_text(run['run_id'])
         if 'web_run_id' in run:
             uuid_text(run['web_run_id'])
-        if timestamp(run['started_at']) != run['started_at'] or run['status'] not in ('running','success','partial','failed'):
+        if timestamp(run['started_at']) != run['started_at'] or run['status'] not in ('running','success','partial','failed','interrupted'):
             raise ConfigError('invalid observation run time/status')
-        if (run['status']=='running') != (run['completed_at'] is None):
+        if (run['status'] in ('running','interrupted')) != (run['completed_at'] is None):
             raise ConfigError('observation run completion disagrees with status')
+        if (run['status']=='interrupted') != ('interrupted_at' in run):
+            raise ConfigError('observation run interruption disagrees with status')
+        if 'interrupted_at' in run and (timestamp(run['interrupted_at']) != run['interrupted_at']
+                                       or run['interrupted_at'] < run['started_at']):
+            raise ConfigError('invalid observation run interruption time')
+        if 'worker_pid' in run and (type(run['worker_pid']) is not int or not 0 < run['worker_pid'] < 2**31):
+            raise ConfigError('invalid observation run worker PID')
         if run['completed_at'] is not None and (timestamp(run['completed_at']) != run['completed_at'] or run['completed_at'] < run['started_at']):
             raise ConfigError('invalid observation run completion')
         for name in ('namespace','anchor_host','recipe_reference','trigger'):
@@ -95,12 +135,16 @@ def validate(run):
         target_fields = {'host_id','icon','jobs','requested_jobs','status','record_id','retention_status',
                          'reason_code','attention','baseline_record_ids','recipe_reference'}
         for target in targets:
-            if not target_fields <= set(target) or set(target) - target_fields - {'assessment', 'execution_identity','children'} or not isinstance(target['host_id'],str) or not target['host_id']:
+            if not target_fields <= set(target) or set(target) - target_fields - {'assessment', 'execution_identity','children','activity_summary'} or not isinstance(target['host_id'],str) or not target['host_id']:
                 raise ConfigError('invalid observation run target')
+            if 'activity_summary' in target:
+                validate_activity_summary(target['activity_summary'])
             if 'children' in target:
                 if not isinstance(target['children'],list) or len(target['children'])>32:raise ConfigError('invalid child recipe receipts')
                 for child in target['children']:
-                    if not isinstance(child,dict) or set(child)-{'attention'}!={'recipe_reference','record_id','status','retention_status'} or any(not isinstance(child[k],str) or not child[k] for k in ('recipe_reference','status','retention_status')) or child['record_id'] is not None and not isinstance(child['record_id'],str):raise ConfigError('invalid child recipe receipt')
+                    if not isinstance(child,dict) or set(child)-{'attention','activity_summary'}!={'recipe_reference','record_id','status','retention_status'} or any(not isinstance(child[k],str) or not child[k] for k in ('recipe_reference','status','retention_status')) or child['record_id'] is not None and not isinstance(child['record_id'],str):raise ConfigError('invalid child recipe receipt')
+                    if 'activity_summary' in child:
+                        validate_activity_summary(child['activity_summary'])
             if 'assessment' in target:
                 from opsfeast.recipe_assessment import validate as validate_assessment
                 validate_assessment(target['assessment'])
@@ -188,7 +232,8 @@ def start(root, targets, reference, *, trigger='manual', selection=None, web_run
         raise ConfigError('observation runs require initialized retention')
     run={'contract_version':VERSION,'run_id':str(uuid4()),'namespace':config['namespace'],
          'anchor_host':targets[0]['host_id'],'recipe_reference':reference,'started_at':now(),
-         'completed_at':None,'status':'running','trigger':trigger,'targets':[], 'selection':copy.deepcopy(selection)}
+         'completed_at':None,'status':'running','trigger':trigger,'targets':[],
+         'selection':copy.deepcopy(selection),'worker_pid':os.getpid()}
     if web_run_id is not None:
         run['web_run_id'] = web_run_id
     for target in targets:
@@ -229,7 +274,7 @@ def record_result(root, run_id, host, result):
         status=result.get('status','failed')
         target['status']=status if status in ('success','partial','failed','skipped') else 'failed'
         target['reason_code']=result.get('reason_code') or result.get('error_type')
-        for field in ('assessment','execution_identity'):
+        for field in ('assessment','execution_identity','activity_summary'):
             if field in result:
                 target[field]=copy.deepcopy(result[field])
         receipt=result.get('retention',{})
@@ -250,7 +295,12 @@ def record_result(root, run_id, host, result):
         if 'attention_policy' in result:
             target['attention'] = evaluate({'data':{}},result['attention_policy'])
         if children:
-            target['children']=[{'recipe_reference':c['recipe']['reference'],'record_id':c.get('retention',{}).get('record_id'),'status':c['status'],'retention_status':c.get('retention',{}).get('status','not_stored')} for c in children]
+            target['children'] = [
+                {'recipe_reference': child['recipe']['reference'], 'record_id': child.get('retention', {}).get('record_id'),
+                 'status': child['status'], 'retention_status': child.get('retention', {}).get('status', 'not_stored'),
+                 **({'activity_summary': child['activity_summary']} if 'activity_summary' in child else {})}
+                for child in children
+            ]
             target['jobs']=[{'id':g['id'],'title':g['title'],'status':g['status']} for g in result.get('groups',[])]
             observations = []
             for child in target['children']:
@@ -288,6 +338,19 @@ def finish(root, run_id):
         run['status']='success' if all(s in ('success','skipped') for s in states) else 'partial' if any(s in ('success','partial') for s in states) else 'failed'
         run['completed_at']=now()
         _save(root,run)
+    return run
+
+
+def mark_interrupted(root, run):
+    """Record a human-confirmed interruption under the caller's archive lock."""
+    if run['status'] != 'running':
+        raise ConfigError('observation run is already terminal')
+    run = copy.deepcopy(run)
+    for target in run['targets']:
+        if target['status'] == 'pending':
+            target.update(status='failed', reason_code='execution_marked_interrupted', retention_status='not_stored')
+    run.update(status='interrupted', interrupted_at=now())
+    _save(root, run)
     return run
 
 

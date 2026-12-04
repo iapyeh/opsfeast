@@ -197,7 +197,7 @@ def preflight(root, host, recipe, cli_vars=None, assignments=(), *, explicit_hos
         raise ConfigError('observations must be a real directory within management root')
     return config, directory, digest, output_dir
 
-def run_general(config, host, directory, digest, output_dir, timeout, session_class, runtime, *, code_directory=None, stage_run=None):
+def run_general(config, host, directory, digest, output_dir, timeout, session_class, runtime, *, code_directory=None, stage_run=None, observation_run_id=None):
     info = config.execution_recipe
     metadata = info['metadata']
     code_directory = code_directory or directory
@@ -227,6 +227,10 @@ def run_general(config, host, directory, digest, output_dir, timeout, session_cl
     from opsfeast.identity import read_identity
     report['producer_instance_id'] = read_identity(REPOSITORY_ROOT)['id']
     report['execution_access_mode'] = metadata.get('access_mode', 'unknown')
+    if observation_run_id:
+        report['observation_run_id'] = observation_run_id
+    if stage_run:
+        report['execution_id'] = stage_run.id
     report['retention_snapshot'] = snapshot(metadata, code_directory)
     if metadata.get('execution'):
         if stage_run is None:
@@ -236,7 +240,8 @@ def run_general(config, host, directory, digest, output_dir, timeout, session_cl
     from retention_store import operation_intent, operation_result
     intent = operation_intent(config.root, host, metadata, report['recipe']['descriptor_sha256'], info['effective_vars'],
                               reference=info['reference'], implementation_digest=report['recipe']['implementation_sha256'],
-                              source_observation_id=report['source_observation_id'])
+                              source_observation_id=report['source_observation_id'],
+                              observation_run_id=observation_run_id, execution_id=report.get('execution_id'))
     if intent is not None:
         report['operation_intent_id'] = intent['record_id']
     stage = 'connection'
@@ -384,6 +389,8 @@ def run_general(config, host, directory, digest, output_dir, timeout, session_cl
             report.update(status='failed', reason_code='river_recording_failed',
                           message='Execution ended but river recording failed; do not automatically repeat.')
     save_receipt(path, report)
+    if river is not None:
+        river.release_worker()
     return report, path
 
 def run(root, host, timeout=30, session_class=None, runtime=None, *, recipe, cli_vars=None, assignments=(), explicit_host=True, observation_run_id=None, inventory_selection=None, stage_run=None):
@@ -430,16 +437,19 @@ def run(root, host, timeout=30, session_class=None, runtime=None, *, recipe, cli
             with PythonStage.start(root, item, [host], trigger='api') as owned_stage:
                 with reporting(False, 'recipe', host, sink=owned_stage.progress):
                     report, path = run_general(config, host, directory, digest, output_dir, timeout,
-                        session_class, runtime, code_directory=pinned, stage_run=owned_stage)
+                        session_class, runtime, code_directory=pinned, stage_run=owned_stage, observation_run_id=observation_run_id)
                 owned_stage.link_observation(observation_run_id)
-                owned_stage.result(host, report, path)
-                state = owned_stage.finish([report], execution_exit_code([report]))
-                receipt = {'execution_id': owned_stage.id, 'execution_status': state['status'], 'river': state['river']}
-                report['execution_receipt'] = {'schema_version': '0.1.0', **receipt}
-                if path:
-                    save_receipt(path, report)
-                return {**report, **receipt}, path
-        return run_general(config, host, directory, digest, output_dir, timeout, session_class, runtime, code_directory=pinned, stage_run=stage_run)
+                from observation_runs import publication_lock
+                with publication_lock(root):
+                    owned_stage.result(host, report, path)
+                    state = owned_stage.finish([report], execution_exit_code([report]))
+                    receipt = {'execution_id': owned_stage.id, 'execution_status': state['status'], 'river': state['river']}
+                    report['execution_receipt'] = {'schema_version': '0.1.0', **receipt}
+                    if path:
+                        save_receipt(path, report)
+                    return {**report, **receipt}, path
+        return run_general(config, host, directory, digest, output_dir, timeout, session_class, runtime,
+                           code_directory=pinned, stage_run=stage_run, observation_run_id=observation_run_id)
 
 
 def finalize_content(root, report):
@@ -601,30 +611,32 @@ def _execute_hosts(root, recipe, inv, hosts, excluded, values, json_output, inve
         tail_progress(f'recording {len(results)} host results')
         for host, (report, _) in zip(hosts, results):
             record_result(root, run_id, host, report)
-        finish(root, run_id)
-        content = deferred_web_publication(root)
-        if content is not None:
-            tail_progress('recording execution outcome for background publication')
-            record_execution(root, run_id, execution_exit_code([r for r, _ in results]), content['status'])
-        else:
-            tail_progress('publishing retained content')
-            content = refresh_content(root)
-            tail_progress('recording and publishing command outcome')
-            _,content = publish_execution(root,run_id,execution_exit_code([r for r,_ in results],content),content)
-        for report, path in results:
-            # A later batch refresh must not erase an earlier per-host failure.
-            if report.get('content_update',{}).get('status') != 'failed':
-                report['content_update'] = content
-            if path:
-                if report.get('children'):
-                    from opsfeast.routine_execution import update_children_content
-                    update_children_content(root,report,content)
-                save_receipt(path,report)
-        tail_progress(f'finished in {time.monotonic() - tail_started:.2f}s')
+        from observation_runs import publication_lock
+        with publication_lock(root):
+            finish(root, run_id)
+            content = deferred_web_publication(root)
+            if content is not None:
+                tail_progress('recording execution outcome for background publication')
+                record_execution(root, run_id, execution_exit_code([r for r, _ in results]), content['status'])
+            else:
+                tail_progress('publishing retained content')
+                content = refresh_content(root)
+                tail_progress('recording and publishing command outcome')
+                _,content = publish_execution(root,run_id,execution_exit_code([r for r,_ in results],content),content)
+            for report, path in results:
+                # A later batch refresh must not erase an earlier per-host failure.
+                if report.get('content_update',{}).get('status') != 'failed':
+                    report['content_update'] = content
+                if path:
+                    if report.get('children'):
+                        from opsfeast.routine_execution import update_children_content
+                        update_children_content(root,report,content)
+                    save_receipt(path,report)
+            tail_progress(f'finished in {time.monotonic() - tail_started:.2f}s')
     summaries = []
     from console_output import execution_identities, replication_health
     for host, (report, path) in zip(hosts, results):
-        summary = {key: report[key] for key in ('status', 'reason_code', 'message', 'data', 'retention', 'content_update', 'reference_ips_update', 'access', 'actor', 'assessment', 'execution_identity','children','meal_run_id','connection_evidence','reports','river','river_recording') if key in report}
+        summary = {key: report[key] for key in ('status', 'reason_code', 'message', 'activity_summary', 'data', 'retention', 'content_update', 'reference_ips_update', 'access', 'actor', 'assessment', 'execution_identity','children','meal_run_id','connection_evidence','reports','river','river_recording') if key in report}
         if 'summary' in report:
             summary['data']=report['summary'];summary['data_is_summary']=True
         if isinstance(report.get('error'), dict) and 'environment' in report['error']:

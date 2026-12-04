@@ -1,6 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {consume,displayText,preview,blockDisplayText,readBlockText,visibleInRiver,identityLabel,processingState,activityState} from '../web/assets/console-reader-state.mjs';
+
+test('the latest Console page rolls over at block 2001 and explicitly selected pages stay put',()=>{
+  const initial={session:{session_id:'river'},seq:20,blocks:[{id:'last',position:2000}],
+    pagination:{page:1,page_size:2000,total_blocks:2000,total_pages:1}};
+  const created={session_id:'river',seq:21,type:'block.created',block:{id:'new',position:2001}};
+  const live=consume(initial,created,{latest:true});
+  assert.equal(live.pagination.page,2);
+  assert.deepEqual(live.blocks,[created.block]);
+  const pinned=consume(initial,created);
+  assert.equal(pinned.pagination.total_pages,2);
+  assert.deepEqual(pinned.blocks,initial.blocks);
+  const previous={...created,seq:22,type:'block.finished',block:{id:'last',position:2000,status:'completed'}};
+  assert.deepEqual(consume(live,previous,{latest:true}).blocks,live.blocks);
+  assert.deepEqual(consume(pinned,previous).blocks,[previous.block]);
+  const single={...initial,pagination:undefined};
+  assert.deepEqual(consume(single,created,{blockId:'last'}).blocks,initial.blocks);
+});
 test('stream updates one block without retaining every text chunk in browser history',()=>{
   const original={session:{session_id:'one'},seq:0,blocks:[]};
   const e={session_id:'one',seq:1,block:{id:'b',revision:1,head:'first',tail:'',size:5}};

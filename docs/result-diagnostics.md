@@ -80,7 +80,10 @@ The administrator/owner-protected Web adapters are:
 
 Unauthorized reads return 401; invalid arguments/IDs/configuration return 422;
 diagnosis storage failures return 503. Web links retain the Profile. Command output
-is escaped and bounded by the existing diagnosis excerpts; it is not executed as
+is escaped and bounded by the diagnosis excerpts. When an incomplete sample
+points to a recorded command, the diagnosis shows that command, its exit code
+and any saved output, even when the command exited successfully. Sample output
+is bounded to 8 KiB per stream. Command evidence is not executed as
 HTML. The result's collection, retention and content outcomes remain distinct.
 
 ## ESXi source interpretation
@@ -97,4 +100,4 @@ inventory complete. Public tests use synthetic platform output and saved evidenc
 Offline diagnosis/recovery of real saved observations is not a new SSH execution
 or verification of current host condition.
 
-*Last modified: 2026-11-26 09:54:08*
+*Last modified: 2026-12-01 13:35:21*

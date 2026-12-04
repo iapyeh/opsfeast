@@ -34,8 +34,10 @@ On narrow screens, navigation is above the page.
   [Services interfaces](services.md); no issue-tracking service is implied.
 - `/logs`: saved Recipe observation runs and Console sessions for hosts currently
   configured in the selected Profile. Shared sessions appear once. Console links
-  open read-only `/console/{sid}/history`; they never reconnect or replay commands.
-  `?entry=ID` selects a saved entry. This is not a general system log or chat archive.
+  open read-only `/console/{sid}/history`. Timestamp links open the saved run,
+  observation summary or Console river in a separate browser tab. Viewing
+  these pages does not reconnect or replay commands.
+  `?entry=ID` selects a saved entry. For removal, see [delete saved activity](#delete-saved-activity).
 - `/skills`: actual bundled Markdown sources and references under `skills/`.
   This does not enumerate agent-loaded copies or private Profile skills, or prove
   that an agent used a skill. `/learn` lists local textbook sources; `/docs` lists
@@ -64,7 +66,7 @@ are the checkout-level interfaces documented in the [capability map](agent-capab
 [Retention](retention.md). The Web adapter adds presentation summaries and pagination,
 not another authoritative store or a new recipe execution service.
 
-Authenticated HTTP clients may use these GET-only adapters:
+Authenticated HTTP clients may use these read adapters:
 
 | Route | Output |
 | --- | --- |
@@ -101,20 +103,174 @@ component failures and missing recipe history in the log view yield a partial
 response, with available evidence preserved. Raw exception strings and private
 filesystem paths are not used as storage-error messages.
 
+## Delete saved activity
+
+Open **活動與紀錄** at `/logs`, leave the cutoff date blank, select the rows to
+remove and choose **刪除**. Filling the date switches this action to the
+cross-page date preview, regardless of the checked rows.
+**全選** selects rows on the current page of the filtered list. Review the Profile
+and row count in the confirmation. Deletion applies to the whole execution, so
+linked tasks, hosts, batches or rivers can be removed even when they are outside
+the current page. After a deletion the list discards the selection and keeps the
+search. If the last page is emptied, it opens the last available page.
+
+The administrator-authorized endpoint is
+`POST /api/v1/workspace/logs/delete?profile=NAME` with `Content-Type: application/json`.
+Read `GET /api/v1/workspace/logs?profile=NAME` for each exact `activity_kind` and
+`id`. After the human confirms the Profile and whole-execution scope, send a
+list of 1–250 distinct kind/UUID pairs. The supported kinds are `plate`,
+`observation`, `staged` and `console`.
+
+```json
+{"confirmed": true, "items": [{"kind": "observation", "id": "5807f8a4-ad81-4a35-87b4-dde4dfacba88"}]}
+```
+
+The server follows saved IDs, task receipts, batch membership and river
+associations. It removes linked host results, raw JSON (including recipe meal
+wrappers), owned offline report artifacts, linked scheduler error files,
+authoritative Retention, owned operation intent/outcome journals and Console history. A scheduled batch can span multiple
+staged rows. Attention baseline references, other executions, human notes and
+scheduler attempt state are preserved. Older scheduler errors without a saved
+batch ID remain in history.
+
+The server validates the entire selection before deleting evidence. HTTP 409
+reports an active execution or publication, evidence shared with an unselected
+execution, or an out-of-scope or inconsistent selection. Write and unknown
+execution modes can be deleted when their membership is established. A Console shared across Profiles is protected from this action.
+Managed Console worker processes and pending interactions are checked before
+their rivers can be removed. Missing confirmation and malformed selections return 422.
+
+The Web server accepts one activity deletion at a time through receipt and
+consumer delivery. During that interval a second deletion or date preview
+returns HTTP 409 with `activity_delete_busy`. Read the administrator-authorized
+`GET /api/v1/workspace/logs/delete/status` for the installation-wide `busy`
+flag. On entry, the activity list checks this flag before loading rows or
+offering deletion controls. Closing the page or disconnecting the browser
+does not cancel a server-side deletion. A new tab or browser waits for the flag
+to clear, reads the current list, and requires a fresh selection or date preview.
+Only the initiating request receives the deletion receipt. A rejection for an active execution
+ends only the current request and leaves its data intact. The response keeps
+`detail: activity_execution_in_progress` and includes `blocker_count` and up to
+12 `blockers`. Each blocker has a `reason` and can include the saved activity
+kind, ID, start time, recipe reference, stage or owning plate. The page shows
+links for identifiable records. A missing completion receipt describes the
+saved state and cannot establish whether a worker is still alive. A terminal Web
+plate receipt written after worker joins can establish that its owned Python
+stages and explicitly linked observation batches have stopped, even when their
+completion receipts are missing. Current Web workers, queued publication and
+unknown local worker termination still block deletion. Standalone executions
+without completion evidence and stages that can still receive human input
+remain protected. This check verifies local execution ownership and does not
+establish remote cleanup.
+
+A 200 receipt returns `status` and the committed IDs in `records` (Retention),
+`runs` (observation batches), `raw_results`, `scheduler_errors`,
+`console_sessions`, `staged_executions` and `plates`. A storage failure partway
+through returns `partial`. Review the receipt and refresh before confirming a
+retry for entries that remain. Retention projection rebuild and consumer delivery
+are reported separately in `projection_repair_needed` and `content_update_failed`.
+Retention tombstones preserve event identity without the deleted payload. The
+operation performs no managed-host connections. The Web backend must be running
+the revision that includes the deletion endpoint.
+
+Executions whose raw results were cleared under the previous Web workflow
+can be selected for full deletion. Their saved WorkflowRiver identity can
+identify the owned operation journal after the raw file is gone.
+
+### Delete activity through a date
+
+Choose **刪除截止日期（含當天）**, set **類型**, and click **刪除** to review the preview. The
+default **全部** includes all three types. **餐盤** selects Web plate executions.
+**Recipe** selects standalone observation batches and staged Recipe executions,
+both shown as **Recipe** in the list. Interrupted records display **已中斷**
+next to their type. Standalone staged Recipe activity displays the title and
+overall status saved with the execution. Follow the activity link to the
+execution history for individual outcomes.
+
+When operational Recipes return an optional `activity_summary`, the logs API
+exposes the exact saved text with its host and Recipe reference in
+`recipe_summaries`. The list renders it as plain text. Existing runs and
+results without this field have no Recipe-authored explanation. This text is
+part of the activity receipt and is removed with the activity. See the [Recipe result contract](recipe-execution.md).
+**Console** selects standalone rivers. Saved records linked to the same
+execution are counted together and are removed with the execution. A plate uses
+its saved start time, a standalone Recipe uses the earliest linked batch or
+stage start, and a standalone Console uses its saved creation time. The cutoff
+includes the entire selected date in Asia/Taipei and covers all pages and
+search results in the Profile.
+
+**Recipe** and **全部** also include old host collections whose saved evidence
+has no execution or river association. These entries use the saved collection
+time, and the preview lists them separately as **舊蒐集資料** (`counts.legacy`).
+Confirmation removes the local read-only Retention and raw results matched by
+saved IDs, including collections for which only one of those remains. A date
+alone cannot establish that a collection has no associated execution. Evidence
+claimed by another execution, an operation journal or a retained baseline is
+excluded from this cleanup.
+
+The preview shows counts by type and reports groups excluded for unfinished
+work, shared evidence, out-of-scope associations or unchecked interrupted
+batches. Confirmation revalidates current membership and ownership before removing data.
+
+Read `GET /api/v1/workspace/logs/delete/preview?profile=NAME&through_date=YYYY-MM-DD&kind=all`.
+The supported kinds are `all`, `plate`, `recipe` and `console`. The response
+contains `count`, `counts` by type, `skipped` by reason and `selection_digest`.
+Review the Profile, inclusive date, kind, counts and cascade with the human,
+then POST to the deletion endpoint with `confirmed: true`, the same
+`through_date` and `kind`, and the returned `selection_digest` in place of
+`items`. **含已中斷** is unchecked by default. Set `include_interrupted=true`
+on preview and send the JSON Boolean `include_interrupted: true` on
+confirmation to include administrator-marked interrupted observation batches
+alongside other activity covered by **Recipe** or **全部**. Date
+selection is resolved server-side and can exceed 250 activities.
+A change in selection or its saved associations returns HTTP 409 with
+`activity_date_selection_changed`. The deletion receipt reports the committed
+IDs. The logs listing advertises support with `activity_date_delete: true`.
+
+### Mark unfinished observation batches as interrupted
+
+The administrator API can record an interruption for eligible standalone
+observation runs. Review the Profile, batch count and start-time range before
+confirming. The **活動與紀錄** list displays the resulting state beside
+**Recipe**. The server checks saved worker PIDs or checks standard
+local Recipe and inventory launcher processes for historical batches that
+lack a PID. It excludes batches owned by plates, staged executions, scheduled
+dispatch or linked Console rivers. Unavailable process inspection prevents
+marking legacy batches. A PID check is local and does not establish remote
+cleanup or infer how the original work ended.
+
+Use the administrator-authorized
+`GET /api/v1/workspace/logs/interrupt/preview?profile=NAME&through_date=YYYY-MM-DD`
+for the exact selection digest, count, first and last start times, and active
+worker count (`skipped_active`). Send the same cutoff and digest with
+`confirmed: true` to `POST /api/v1/workspace/logs/interrupt?profile=NAME`.
+The server revalidates the selection and returns the affected run IDs in
+`runs`, the write status and the separate content publication flag.
+If an archive update fails partway, the receipt identifies the changes already
+committed. Reopen the preview before confirming a retry.
+
+The update writes a human-confirmed `interrupted` status and an
+`interrupted_at` timestamp. Raw results, archived Retention and existing
+host receipts are preserved. An unreported target becomes failed with
+`execution_marked_interrupted`. To include the marked batches in date cleanup,
+check **含已中斷**, click **刪除**, and review the preview before confirming the
+separate deletion request. Review the full count because it also includes other
+eligible activity of the selected type. All deletion protections still apply.
+
 ## Compatibility and verification
 
 Synthetic roadmap modules, host drafts and browser-only playback were removed from
 the served assets. Old synthetic recipe/log IDs no longer resolve. No saved user
 data is deleted or migrated. Recipe execution, service lifecycle mutations,
 generic service transfer/archive/import/delete, automatic upgrade and arbitrary Web app hosting
-are outside this read-only adapter. Existing Core/CLI capabilities retain their
+are outside these workspace adapters. Existing Core/CLI capabilities retain their
 own scope; use their canonical workflows rather than inventing browser writes.
 
 `tests/test_workspace_web.py` exercises authorization, exact Profile selection,
 catalog reads, service objects, saved-history projections, pagination, failures,
-document path/symlink rejection and read-only behavior with synthetic data.
+document path/symlink rejection and whole-execution deletion with synthetic data.
 `tests/test_workspace.mjs` covers escaping, source rendering, unavailable versus
-empty state, Profile-aware links and removal of production mock imports. Native
+empty state, Profile-aware links, page-scoped selection, confirmation and post-deletion pagination. Native
 SSH and remote privilege behavior are not established by these tests.
 
 
@@ -157,13 +313,12 @@ and profiling views. Opening a viewer or history never collects or retries work.
 The original profiling blueprint remains the Bundle target, not a claim that all
 current capabilities are complete.
 
-## Current recipe layout preview
+## Recipes and execution plate
 
-The [category-first Recipes page](web-recipe-menu.md#current-category-first-selection-preview-2026-11-10)
-is now a selection-only layout review: domain/capability scope, Bundle/User dishes,
-sets, configured host/group/All choices and a two-column plate. Extra controls and
-indexes are hidden on this main page; saved result URLs/APIs are preserved. The
-menu's group membership projection is read-only and exposes no login account.
+Use the [Recipes category guide and plate selection](web-recipe-menu.md#recipe-categories-and-plate-selection).
+Recipes shows coverage and custom category management. The execution plate shows
+a searchable category-filtered list of Recipes and meals, host choices and a
+two-column selection summary. Host choices do not display login accounts.
 
 ## Recipe activity names
 
@@ -184,15 +339,26 @@ These are checkout-level presentation helpers, not a new retained-data schema.
 Activity summaries separate host completion, collection/advisory/report stages and
 retention/downstream receipts. Web plate entries expose `web_run_id` from their
 saved observation-to-execution association. Observations with the same Web
-execution ID appear in one activity row, with the host results and linked worker
-rivers inside its disclosure. Its timestamp links directly to
+execution ID appear in one activity row. Its host-results disclosure loads a
+full-width W2Grid on first expansion. The toolbar defaults to **樹狀** (Tree).
+Expand a host ID to view its saved results in Recipe path order. Choose **平面**
+(Flat) to see each result alongside its host ID in one list. Flat view starts
+sorted by Recipe path, so results for the same Recipe are adjacent across hosts.
+Click a column header to change the sort. Each result shows its path, the saved task title
+when available, and collection coverage. A successful result displays **全部** and
+other outcomes display **部分**. A meal wrapper is omitted when every child
+matches a saved result in the same batch, host and meal, and the wrapper has
+no distinct error or storage issue. Other wrappers appear as **餐盤彙總**.
+Double-click a result row or select it and choose **開啟結果** on the
+toolbar to open its saved result in a new tab. The activity timestamp links directly to
 `/recipe-plate?profile=NAME&run=UUID`, with the shared progress and host task
 results. Summary titles open the exact Recipe page in a new tab (`target=_blank`,
 `rel=noopener`) using `recipe_reference`,
 not to the run. The list has Time, Source and Summary columns; it has no separate
 Status column. Console/CLI status remains inside its existing detail disclosure.
-The activity row shows host completion totals in its closed host-result
-disclosure; incomplete-stage summaries and raw JSON are omitted there.
+The plate counts hosts whose execution ended, hosts currently executing and,
+when applicable, hosts still waiting to start. Collection coverage is shown
+separately in the grid.
 The execution page reads the selected-entry API only when an incomplete host task
 is expanded, with `item_id=OBSERVATION_ID&host_id=HOST`. Both result links and
 summary targets are restricted to that saved host, including before the six-file
@@ -235,4 +401,4 @@ overall status and successful receipts while preserving processing problems. Hos
 links open separately. Package counts describe acquired installed-package input
 records, not findings or evidence that all packages were assessed.
 
-*Last modified: 2026-11-23 14:03:44*
+*Last modified: 2026-12-02 17:46:23*

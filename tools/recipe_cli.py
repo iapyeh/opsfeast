@@ -1,8 +1,11 @@
 """Shared recipe discovery, execution and reusable report/job command surfaces."""
 import argparse
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 import math
 from pathlib import Path
+import re
 import sys
 from display_time import format_time, human_times
 
@@ -80,17 +83,112 @@ def validate_invocation(root, item, inv, *, variables=None):
             raise ConfigError('invalid all/target/exclusion combination')
 
 
-def execute(root, spec, *, json_output=False, variables=None, inventory_selection=None, execution_id=None, web_run_id=None):
+def selected_meal(root, reference):
+    from opsfeast.menu_preferences import OVERVIEW_MEAL, execution_preferences, is_overview, meal_catalog
+    if is_overview(reference):
+        reference=OVERVIEW_MEAL
+    elif not (reference.startswith('bundle:') and '/' not in reference
+              or re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}',reference)):
+        return None
+    settings=execution_preferences(root)
+    saved,_=settings
+    catalog=meal_catalog(saved['sets'],saved['removed_bundle_meals'])
+    if reference in saved['removed_bundle_meals']:
+        raise ConfigError('unknown_meal_reference')
+    meal=catalog.get(reference)
+    return (meal,settings) if meal else None
+
+
+def execute_meal(root, meal, settings, inv, *, json_output, variables, inventory_selection):
+    from opsfeast.menu_preferences import OVERVIEW_MEAL, OVERVIEW_RECIPE, expand_at_root
+    from opsfeast.staged_execution import stages
+    from recipe_runner import preflight, select_hosts
+
+    if inv['inputs']:
+        raise ConfigError('Meal members use their configured inputs; --input selects a standalone report')
+    values=json_object(Path(inv['vars_file'])) if inv['vars_file'] else variables
+    if meal['id']==OVERVIEW_MEAL:
+        parent=choose(root,OVERVIEW_RECIPE)
+        parent_vars=cli_variables(parent['descriptor'],values,inv['assignments'])
+        choices,_=expand_at_root(root,[{'reference':OVERVIEW_RECIPE,'vars':parent_vars,'inputs':[],
+                                       'inventory_selection':inventory_selection}],[],settings=settings)
+    else:
+        if values or inv['assignments'] or inventory_selection is not None:
+            raise ConfigError('Configure inputs and field scopes on individual meal members')
+        choices,_=expand_at_root(root,[],[meal['id']],settings=settings)
+    plan=[]
+    for choice in choices:
+        item=choose(root,choice['reference'])
+        member_inv={**inv,'inputs':[],'vars_file':None,'assignments':[]}
+        if item['kind']=='report':
+            member_inv.update(targets=[],all=False,exclude=[],threads=None)
+        validate_invocation(root,item,member_inv,variables=choice['vars'])
+        if item['kind']!='report':
+            declared=stages(item['descriptor'])
+            if declared and declared[0]['executor']=='agent':
+                raise ConfigError('Meal contains a Recipe that requires a separate Agent stage')
+            explicit={name for kind,name in inv['targets'] if kind=='host'}
+            excluded=[]
+            try:
+                hosts=select_hosts(root,inv['targets'],inv['all'],inv['exclude'],excluded)
+            except ConfigError:
+                if not excluded or any(entry['reason_code']!='host_disabled' for entry in excluded):
+                    raise
+                hosts=[]
+            for host in hosts:
+                preflight(root,host,choice['reference'],choice['vars'],explicit_host=host in explicit)
+        plan.append((choice,member_inv,item['kind']))
+    if (inv['targets'] or inv['all']) and all(kind=='report' for _,_,kind in plan):
+        raise ConfigError('A report-only meal does not accept host selectors')
+    results=[]
+    for choice,member_inv,_ in plan:
+        reference=choice['reference']
+        spec={'recipe':reference,'invocation':member_inv}
+        if json_output:
+            with redirect_stdout(StringIO()) as stream:
+                code=execute(root,spec,json_output=True,variables=choice['vars'],
+                             inventory_selection=choice.get('inventory_selection'),resolve_meals=False)
+            report=json.loads(stream.getvalue())
+        else:
+            print(f"Recipe: {reference}",flush=True)
+            code=execute(root,spec,json_output=False,variables=choice['vars'],
+                         inventory_selection=choice.get('inventory_selection'),resolve_meals=False)
+            report=None
+        results.append({'reference':reference,'exit_code':code,'result':report})
+    if json_output:
+        output({'meal':meal['id'],'results':results})
+    return int(any(result['exit_code'] for result in results))
+
+
+def execute(root, spec, *, json_output=False, variables=None, inventory_selection=None, execution_id=None, web_run_id=None,
+            resolve_meals=True):
     prepare_console(json_output)
-    item = choose(root, spec['recipe'])
+    inv = spec['invocation']
+    if variables is not None and inv['vars_file'] is not None:
+        raise ConfigError('select input variables or vars_file, not both')
+    reference=spec['recipe']
+    selected=selected_meal(root,reference) if resolve_meals else None
+    if selected:
+        from opsfeast.menu_preferences import OVERVIEW_MEAL, OVERVIEW_RECIPE, expand_at_root, meal_catalog
+        meal,settings=selected
+        default=meal_catalog([])[OVERVIEW_MEAL]
+        stock=meal['id']==OVERVIEW_MEAL and all(meal[key]==default[key] for key in ('recipes','meals','selections'))
+        if stock:
+            # Check Profile eligibility even when using the native grouped runner.
+            expand_at_root(root,[{'reference':OVERVIEW_RECIPE,'vars':{},'inputs':[],
+                                  'inventory_selection':inventory_selection}],[],settings=settings)
+            reference=OVERVIEW_RECIPE
+        else:
+            if execution_id or web_run_id:
+                raise ConfigError('A composed meal cannot attach to a single Recipe execution stage')
+            return execute_meal(root,meal,settings,inv,json_output=json_output,variables=variables,
+                                inventory_selection=inventory_selection)
+    item = choose(root, reference)
     if not item['runnable']:
         raise ConfigError('selected recipe has invalid or unsupported execution contract')
-    inv = spec['invocation']
     if inventory_selection is not None:
         from opsfeast.recipe_runs import inventory_selection as resolve_inventory_selection
         resolve_inventory_selection(item['descriptor'], Path(item['directory']), inventory_selection)
-    if variables is not None and inv['vars_file'] is not None:
-        raise ConfigError('select input variables or vars_file, not both')
     validate_invocation(root, item, inv, variables=variables)
     if item['kind'] == 'report':
         if execution_id:
@@ -314,6 +412,13 @@ def main(argv=None):
                 print('Static compatibility only; inspect inputs/dependencies with recipes show before execution.')
             return 1 if data['status'] == 'failed' else 0
         if args.command == 'show':
+            meal=selected_meal(root,args.recipe) if root is not None else None
+            if meal:
+                definition,settings=meal
+                disabled=definition['id'] in settings[0]['disabled']['meal']
+                print_report({'reference':definition['id'],**definition,'enabled':not disabled},
+                             json_output=args.json)
+                return 0
             item = choose(root, args.recipe)
             if args.json: output(item)
             elif human_output():
@@ -411,7 +516,9 @@ def main(argv=None):
             elif args.action == 'show': print_report(recipe_jobs.load(root, args.name, verify=False), json_output=args.json, allow_nan=False)
             else:
                 document = recipe_jobs.load(root, args.name)
-                return execute(root, {'recipe': document['recipe'], 'invocation': document['invocation']}, json_output=args.json)
+                # Saved jobs pin a Recipe definition, independently of editable meals.
+                return execute(root, {'recipe': document['recipe'], 'invocation': document['invocation']},
+                               json_output=args.json, resolve_meals=False)
             return 0
     except (ConfigError, OSError, ValueError, TypeError, KeyError, RuntimeError, ImportError) as exc:
         print('ERROR: ' + (str(exc) if isinstance(exc, (ConfigError, ConsoleDependencyError)) else type(exc).__name__), file=sys.stderr)

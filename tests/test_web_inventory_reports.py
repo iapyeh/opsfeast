@@ -29,17 +29,20 @@ class InventorySelectionTests(unittest.TestCase):
         from opsfeast.recipe_menu import menu
         with patch('subprocess.Popen', side_effect=AssertionError('no execution')):
             item = next(i for i in menu(self.profile)['items'] if i['reference']=='system/inventory/overview')
-            default = self.service.preview(self.choice())['pairs'][0]['inventory_selection']
+            defaults = self.service.preview(self.choice())['pairs']
             fan_pair = self.service.preview(self.choice({'properties':['sensors.fans']}))['pairs'][0]
             fans = fan_pair['inventory_selection']
             both = self.service.preview(self.choice({'jobs':['hardware-sensors']}))['pairs'][0]['inventory_selection']
         self.assertEqual(len(item['inventory_catalog']['jobs']),11)
         self.assertEqual(len(item['inventory_catalog']['properties']),75)
+        default_properties = {value for pair in defaults for value in pair['inventory_selection']['properties']}
+        default_jobs = {value for pair in defaults for value in pair['inventory_selection']['jobs']}
         for window in (1, 5, 15):
-            self.assertIn(f'metrics.esxi.cpu_load_ratio_{window}m', default['properties'])
+            self.assertIn(f'metrics.esxi.cpu_load_ratio_{window}m', default_properties)
         self.assertFalse(item['inventory_catalog']['jobs']['hardware-sensors']['enabled'])
-        self.assertEqual(len(default['jobs']),10)
-        self.assertNotIn('hardware-sensors',default['jobs'])
+        self.assertEqual(len(defaults),10)
+        self.assertNotIn('hardware-sensors',default_jobs)
+        self.assertEqual(fan_pair['reference'],'system/inventory/hardware-sensors')
         self.assertEqual(fans['properties'],['sensors.fans'])
         self.assertIn('--property',fan_pair['invocation'])
         self.assertIn('sensors.fans',fan_pair['invocation'])
@@ -83,7 +86,7 @@ class InventorySelectionTests(unittest.TestCase):
             self.assertEqual(main(),0)
         result=json.loads(output.getvalue())
         self.assertEqual(result['retention']['status'],'stored')
-        raw=json.loads(Path(result['children'][0]['result_path']).read_text())
+        raw=json.loads(Path(result['result_path']).read_text())
         self.assertEqual([c['property'] for g in raw['groups'] for c in g['coverage']],['sensors.fans'])
         self.assertTrue(any('fan*_input' in command for command in actor.commands))
         self.assertFalse(any('/thermal_zone' in command or 'df -Pk' in command for command in actor.commands))

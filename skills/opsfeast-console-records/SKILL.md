@@ -85,7 +85,9 @@ body text; long explanations retain inline expansion.
 4. Connection source calls, login status and actual SSHScript Console prompts are published by the worker. Identity JSON is metadata: it stays out of river content and has a readable toolbar summary. Remote banners and shell PS1 are not captured; never fabricate them. Commands/identity/authorization are source reports. Never fabricate execution,
    actual identity or human decisions. Omit passwords/private keys and secret input;
    automatic redaction is unavailable. Label synthetic demonstrations explicitly.
-5. `show` gives previews and seq; `content --block BID --offset N --limit N` gives
+5. `show` gives the latest page of up to 2,000 previews and a session-wide seq.
+   Use `show --page N` for older pages or the snapshot HTTP query `block_id=BID`
+   for a single block. `content --block BID --offset N --limit N` gives
    exact paged text and next_offset. Do not interpret a preview as full output.
    Preserve unknown/failure/incomplete states; never silently drop overflow data.
 6. Finish each text block with {event_id,status} via finish. Status must reflect
@@ -132,4 +134,4 @@ Historical readers provide no secret field. Old workers must be replaced and the
 Web service restarted after this update; preserve existing records and reconcile
 active work before doing so. No automatic reconnect or program replay exists.
 
-*Last modified: 2026-11-06 15:10:22*
+*Last modified: 2026-12-01 12:14:46*

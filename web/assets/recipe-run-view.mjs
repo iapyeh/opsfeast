@@ -231,7 +231,7 @@ function renderRunSections(run,e,{diagnoses={},activities={},savedResults={},sou
   run.threads&&`${run.threads} threads`].filter(Boolean).join(' · ');
  const navigation=`<nav class="recipe-actions" aria-label="餐盤導覽"><a class="button" href="${e(url('/logs',run.profile))}">← 活動與紀錄</a></nav>`;
  const publication=renderPublication(run,e);
- const runStatus=stopRunStatus[run.state]||(active?'進行中':'完成');
+ const runStatus=stopRunStatus[run.state]||(active?'進行中':'已結束');
  const overview=`${navigation}<div class="page-heading"><div><h2>本次執行 · ${runStatus}</h2>${active?`<p>${e(time(run.created_at))} · ${e(counts)}</p>`:''}</div>${run.state==='running'?'<button class="button danger-button" id="recipe-stop">停止執行</button>':''}</div>${active?'<p class="field-hint">Web 服務持續運作時，關閉瀏覽器不會停止執行；可從活動與紀錄的時間連結回到本頁。</p>':renderExecutionResult(run,tasks,counts,publication,e)}<section class="panel recipe-shared-river"><h3>共用執行進度 <small>${running} 項執行中 · ${queued} 項等待</small></h3><pre class="recipe-progress" id="recipe-shared-progress" tabindex="0">${e(progress.text||'尚無 runner 進度輸出。')}</pre><p class="field-hint">依接收順序顯示時間、主機與任務${progress.truncated?'；僅顯示保留範圍內的最近輸出':''}。${active?'主機進入保存或重建階段後，該主機的命令河道會等到有新的採集命令時才更新。':''}</p></section>`;
  const results=`${active&&publication?`<section class="panel" data-result-key="publication"><h3>結果發布</h3>${publication}</section>`:''}${reports?`<section class="panel" data-result-key="reports"><h3>報告成果</h3><ul>${reports}</ul></section>`:''}${renderRemoteCleanup(run,e)}${recordsHeading}${visible.map(index=>{
   const task=tasks[index];

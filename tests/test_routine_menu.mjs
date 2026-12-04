@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {reviewPlate as reviewPlateRaw} from '../web/assets/recipe-execution.mjs';
-import {readScopeEditors,groupRecipes} from '../web/assets/recipe-menu-layout.mjs';
+import {readScopeEditors} from '../web/assets/recipe-menu-layout.mjs';
 import {renderScopeEditor,renderSetEditor,renderReview,copy} from '../web/assets/locales/recipe-menu-zh-TW.mjs';
 // Standard settings fixture; individual tests track preview/start requests only.
 function reviewPlate(root,options){
@@ -20,11 +20,6 @@ test('scope roundtrip preserves exact sensor selection and never treats empty ex
  assert.match(editor,/value="sensors.fans" checked/);
  section.querySelectorAll=()=>[];assert.throws(()=>readScopeEditors(root),/至少/);
  section.querySelector=()=>({value:'default'});assert.deepEqual(readScopeEditors(root),{});
-});
-test('meal is offered as a set rather than a duplicate recipe dish',()=>{
- const groups=groupRecipes({items:[{reference:'overview',source:'repository',is_meal:true,domain:'hardware'},{...item,source:'repository',domain:'hardware'}],blueprint:{capabilities:[]}});
- assert.equal(groups.flatMap(g=>g.bundle).filter(i=>i.reference==='overview').length,0);
- assert.equal(groups.flatMap(g=>g.bundle).filter(i=>i.reference===item.reference).length,1);
 });
 class Node {events={};disabled=true;checked=false;textContent='';innerHTML='';nodes={};querySelector(s){return this.nodes[s]??=new Node();}addEventListener(n,f){this.events[n]=f;}}
 test('verification status sits beside confirmation, reports elapsed wait and stops when ready',async()=>{

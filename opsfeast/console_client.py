@@ -16,6 +16,7 @@ def main():
     parser.add_argument('operation',choices=['create','block','append','finish','activity','show','content','stream','responses','wait'])
     parser.add_argument('--session');parser.add_argument('--block')
     parser.add_argument('--after',type=int,default=0)
+    parser.add_argument('--page',type=int,help='show a specific 1-based Console page (default: latest)')
     parser.add_argument('--offset',type=int,default=0)
     parser.add_argument('--limit',type=int,default=16384)
     parser.add_argument('--timeout',type=int,default=30,help='wait for human response, 1–60 seconds; no agent wakeup')
@@ -28,6 +29,7 @@ def main():
         try:identifier(args.block)
         except RecordError:parser.error('--block must be a UUID')
     if not 1<=args.timeout<=60:parser.error('--timeout must be 1–60')
+    if args.page is not None and (args.operation!='show' or args.page<1):parser.error('--page requires show and a positive page number')
     base=args.url.rstrip('/')+'/api/v1/console-sessions'
     path='' if args.operation=='create' else '/'+args.session
     if args.operation=='block':path+='/blocks'
@@ -36,6 +38,7 @@ def main():
     if args.operation=='content':path+=f'?offset={args.offset}&limit={args.limit}'
     if args.operation=='stream':path+='/stream?after='+str(args.after)
     if args.operation=='responses':path+='/responses?after='+str(args.after)
+    if args.page is not None:path+=f'?page={args.page}'
     try:
         token=args.token_file.read_text().strip()
         def call(path,body=None,stream=False):

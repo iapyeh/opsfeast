@@ -295,7 +295,7 @@ selectors and declared report artifact viewing/download. Route execution through
 [result-data](opsfeast-result-data/SKILL.md). Scope changes require a new review;
 report reads remain local/read-only and never replay an execution.
 
-For the current Recipes layout review, start with the [category-first preview](../docs/web-recipe-menu.md#current-category-first-selection-preview-2026-11-10).
+For the current Recipes layout review, start with the [category guide and plate selection](../docs/web-recipe-menu.md#recipe-categories-and-plate-selection).
 The plate now offers field scope and explicit execution review; history/index
 controls remain separate. Existing API/result readers remain separate.
 
@@ -406,4 +406,4 @@ for ordered Agent/Python stages, including a threaded System configuration
 Inventory stage. Agent stages explicitly record their progress and hand off
 through the original execution ID.
 
-*Last modified: 2026-11-23 14:58:26*
+*Last modified: 2026-12-02 17:46:23*

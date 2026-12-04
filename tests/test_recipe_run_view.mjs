@@ -224,7 +224,7 @@ test('shared timeout keeps worker status and separately links a saved collection
 test('publication failure is shown separately from complete execution',()=>{
  const page={...run([task()]),state:'completed',publication:{status:'failed'}};
  const html=renderRun(page,e);
- assert.match(html,/本次執行 · 完成/);
+ assert.match(html,/本次執行 · 已結束/);
  assert.match(html,/<h3>執行結果<\/h3>.*<p role="status">發布狀態 失敗/);
  assert.doesNotMatch(html,/id="recipe-stop"|data-task-index=/);
  const active=renderRun({...page,state:'running'},e);
@@ -446,9 +446,9 @@ test('ended run distinguishes execution duration from publication and sorts by h
   created_at:stamp('32'),completed_at:'2026-11-25T03:06:42Z',selected_meals:['bundle:fixture'],
   publication:{status:'success',completed_at:'2026-11-25T03:07:09Z'}};
  const html=renderRun(page,e,{completed:new Set([0,1,2])});
- assert.match(html,/<div data-run-overview><nav[^>]*>.*活動與紀錄.*<\/nav>.*本次執行 · 完成/);
+ assert.match(html,/<div data-run-overview><nav[^>]*>.*活動與紀錄.*<\/nav>.*本次執行 · 已結束/);
  assert.match(html,/<h3>執行結果<\/h3><p>2 台主機 · 1 份套餐 · 2 道 Recipe · 5 項工作/);
- assert.match(html,/本次執行 · 完成.*執行結果.*共用執行進度.*id="recipe-command-river"/);
+ assert.match(html,/本次執行 · 已結束.*執行結果.*共用執行進度.*id="recipe-command-river"/);
  assert.equal((html.match(/<h3>執行結果<\/h3>/g)||[]).length,1);
  assert.match(html,/執行開始 2026\/11\/25 10:32:00 · 執行結束 2026\/11\/25 11:06:42 · 總耗時 34 分鐘 42 秒/);
  assert.match(html,/執行紀錄狀態<\/strong> 完成 0 · 錯誤 0 · 有未蒐集的資料 5 · 忽略 0/);
@@ -542,5 +542,5 @@ test('a stop request is pending until the plate reaches the terminal stopped sta
  const stopped=renderRun({...page,state:'stopped',completed_at:'2026-11-25T03:06:42Z'},e);
  assert.match(stopped,/本次執行 · 已停止.*<h3>執行結果<\/h3>/);
  assert.match(stopped,/執行紀錄狀態<\/strong> 完成 1/);
- assert.doesNotMatch(stopped,/id="recipe-stop"|本次執行 · 完成/);
+ assert.doesNotMatch(stopped,/id="recipe-stop"|本次執行 · 已結束/);
 });

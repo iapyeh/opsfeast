@@ -104,15 +104,22 @@ def validate(directory, metadata, *, identity_directory=None):
     return entry
 
 
+def validate_activity_summary(value):
+    if not isinstance(value, str) or not value.strip() or len(value) > 512:
+        raise ConfigError('activity_summary must be nonblank text of at most 512 characters')
+
+
 def validate_result(result):
-    if not isinstance(result, dict) or not {'status', 'reason_code', 'message', 'data'} <= set(result) or set(result) - {'status', 'reason_code', 'message', 'data', 'assessment', 'summary', 'reports'}:
-        raise ConfigError('recipe result requires status, reason_code, message and data; optional assessment, bounded summary and saved-report references')
+    if not isinstance(result, dict) or not {'status', 'reason_code', 'message', 'data'} <= set(result) or set(result) - {'status', 'reason_code', 'message', 'data', 'assessment', 'summary', 'reports', 'activity_summary'}:
+        raise ConfigError('recipe result requires status, reason_code, message and data; optional assessment, bounded summary, activity_summary and saved-report references')
     if not isinstance(result['status'], str) or result['status'] not in STATUSES:
         raise ConfigError('invalid recipe result status')
     if any(not isinstance(result[key], str) or not result[key] for key in ('reason_code', 'message')):
         raise ConfigError('recipe result reason_code and message must be nonempty strings')
     if not isinstance(result['data'], dict):
         raise ConfigError('recipe result data must be an object')
+    if 'activity_summary' in result:
+        validate_activity_summary(result['activity_summary'])
     if 'summary' in result:
         if not isinstance(result['summary'],dict) or len(json.dumps(result['summary'],ensure_ascii=True,allow_nan=False))>65536:raise ConfigError('recipe summary must be a bounded JSON object')
     if 'reports' in result:

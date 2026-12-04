@@ -1,28 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupRecipes,recipeDomains,hostSelection,selectionMark,mountMenuLayout} from '../web/assets/recipe-menu-layout.mjs';
-import {renderLayout,renderPlate} from '../web/assets/locales/recipe-menu-zh-TW.mjs';
+import {hostSelection,selectionMark,mountMenuLayout} from '../web/assets/recipe-menu-layout.mjs';
+import {categoriesFor,filterRecipes,mealEntries,recipeDomains} from '../web/assets/recipe-discovery.mjs';
+import {renderLayout,renderPlate,renderCategoryGuide} from '../web/assets/locales/recipe-menu-zh-TW.mjs';
 const e=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const data={status:'success',hosts:[{host_id:'a',title:'Host A',enabled:true,login_user:'NEVER_SHOW_LOGIN'},{host_id:'b',title:'Host B',enabled:true},{host_id:'c',title:'Disabled C',enabled:false}],groups:[{id:'web',title:'Web',host_ids:['a','b','c']},{id:'overlap',title:'Overlap',host_ids:['a']}],sets:[{id:'base',title:'套餐',description:'desc',references:['inventory']}],items:[{reference:'inventory',source:'repository',title:'系統盤點',purpose:'<purpose>',runnable:true,domain:'hardware',capabilities:['hardware.cpu','network.interfaces']},{reference:':system/network/check/local',source:'profile',title:'<local>',purpose:'Local',runnable:true,domain:'custom'},{reference:'team:system/storage/check/disk',source:'team',title:'External',runnable:true,domain:'custom'},{reference:':uncategorized',source:'profile',title:'Other',runnable:false,domain:'custom'}],blueprint:{capabilities:[{id:'hardware.identity',title:'identity',domain:'hardware',observation_kind:'inventory',integration:'partial',scope_note:'<scope>'},{id:'network.connections',title:'Connections',domain:'network',observation_kind:'events',integration:'not_integrated',scope_note:'No event source'}]}};
 const profiles={profiles:[{name:'main'}]};
-test('domain-first grouping reuses capability mappings and classifies user/external paths',()=>{
- const groups=groupRecipes(data);
+test('category filtering applies only to recipes',()=>{
+ const nested={id:'nested',recipes:[],meals:['base']};
+ const entries=[...data.items,...mealEntries({...data,user_sets:[nested]})];
  assert.deepEqual(recipeDomains(data.items[0]),['hardware','network']);
- assert.equal(groups.find(g=>g.id==='hardware').bundle.length,1);
- assert.equal(groups.find(g=>g.id==='network').bundle.length,1);
- assert.equal(groups.find(g=>g.id==='network').user[0].reference,':system/network/check/local');
- assert.equal(groups.find(g=>g.id==='storage').user[0].source,'team');
- assert.equal(groups.find(g=>g.id==='custom').user[0].reference,':uncategorized');
- assert.ok(groups.some(g=>g.id==='analysis'));
+ assert.deepEqual(filterRecipes(entries,{category:['hardware']}).map(item=>item.reference),['inventory']);
+ assert.deepEqual(filterRecipes(entries,{category:['network'],q:'desc'}).map(item=>item.reference),[]);
+ assert.deepEqual(filterRecipes(entries,{category:['storage']}).map(item=>item.reference),['team:system/storage/check/disk']);
 });
-test('layout places category scope then bundle/user recipes before sets hosts and plate',()=>{
- const html=renderLayout(data,groupRecipes(data),profiles,'main',e);
- for(const [before,after] of [['recipe-categories','recipe-sets'],['recipe-sets','recipe-hosts'],['recipe-hosts','recipe-plate']])assert.ok(html.indexOf(`id="${before}"`)<html.indexOf(`id="${after}"`));
- assert.match(html,/主機識別與製造資訊/);assert.match(html,/清冊 · 部分供應/);assert.match(html,/menu-capability-scope/);assert.doesNotMatch(html,/<summary>涵蓋界線/);
- assert.ok(html.indexOf('menu-capabilities')<html.indexOf('Bundle recipes'));
- assert.match(html,/User recipes/);assert.match(html,/data-group="web"/);assert.match(html,/data-all-hosts/);
- assert.doesNotMatch(html,/搜尋菜色|recipe-search|recipe-timeout|recipe-history|recipe-reports|NEVER_SHOW_LOGIN/);
- assert.doesNotMatch(html,/<purpose>|<scope>|<local>/);assert.match(html,/&lt;scope&gt;/);
+test('plate shows a single compact list before hosts and the plate summary',()=>{
+ const html=renderLayout(data,[...data.items,...mealEntries(data)],categoriesFor(),'main',e);
+ for(const [before,after] of [['recipe-choices','recipe-hosts'],['recipe-hosts','recipe-plate']])assert.ok(html.indexOf(`id="${before}"`)<html.indexOf(`id="${after}"`));
+ assert.equal((html.match(/data-dish="inventory"/g)||[]).length,1);
+ assert.match(html,/data-set="base"/);assert.match(html,/type="search"/);assert.match(html,/全部分類/);
+ assert.match(html,/aria-label="搜尋"/);
+ assert.match(html,/<select id="recipe-plate-kind"><option value="meal">套餐<\/option><option value="recipe">Recipe<\/option><option value="">全部<\/option>/);
+ assert.match(html,/data-group="web"/);assert.match(html,/data-all-hosts/);
+ assert.doesNotMatch(html,/menu-capabilities|menu-categories|recipe-timeout|NEVER_SHOW_LOGIN|<purpose>|<local>/);
 });
 test('all and group choices resolve enabled hosts, overlap deduplicates, individuals remain explicit',()=>{
  let selected=hostSelection(data,new Set(),'group','web',true);
@@ -41,28 +41,31 @@ test('plate has separate columns and deduplicates multi-domain recipes and hosts
 test('interactive choices synchronize duplicate recipe rows and update the plate without requests',()=>{
  class Input {constructor(dataset={}){this.dataset=dataset;this.checked=false;this.events={};}addEventListener(n,f){this.events[n]=f;}closest(){return {classList:{toggle(){}}};}hasAttribute(n){return n==='data-group'?'group'in this.dataset:n==='data-all-hosts'?'allHosts'in this.dataset:false;}}
  const dishes=[new Input({dish:'inventory'}),new Input({dish:'inventory'})],host=new Input({host:'a'}),group=new Input({group:'web'}),all=new Input({allHosts:''}),set=new Input({set:'base'}),plate={innerHTML:''};
- const root={innerHTML:'',querySelector:s=>s==='#recipe-plate-content'?plate:s==='[data-all-hosts]'?all:null,querySelectorAll:s=>s==='[data-dish]'?dishes:s==='[data-host]'?[host]:s==='[data-group]'?[group]:s==='[data-set]'?[set]:s==='[data-host], [data-group], [data-all-hosts]'?[host,group,all]:[]};
+ const kind=Object.assign(new Input(),{value:'meal'}),choices=[{},...data.items.map(()=>({}))];
+ const root={innerHTML:'',querySelector:s=>({'#recipe-plate-content':plate,'[data-all-hosts]':all,'#recipe-plate-kind':kind}[s]||null),querySelectorAll:s=>({'[data-choice]':choices,'[data-dish]':dishes,'[data-host]':[host],'[data-group]':[group],'[data-set]':[set],'[data-host], [data-group], [data-all-hosts]':[host,group,all]}[s]||[])};
  mountMenuLayout(root,{data,profiles,profile:'main',e,onProfile(){}});
+ const references=[...root.innerHTML.matchAll(/data-(dish|set)="([^"]+)"/g)].map(match=>match[2]);
+ assert.deepEqual(references,[...references].sort((a,b)=>a.localeCompare(b)));
+ assert.match(root.innerHTML,/<code>inventory<\/code>/);
+ assert.deepEqual(choices.map(row=>row.hidden),references.map(ref=>ref!=='base'));
+ kind.value='recipe';kind.events.change();
+ assert.deepEqual(choices.map(row=>row.hidden),references.map(ref=>ref==='base'));
+ kind.value='';kind.events.change();assert.ok(choices.every(row=>!row.hidden));
  dishes[1].checked=true;dishes[1].events.change();assert.ok(dishes.every(i=>i.checked));
  group.checked=true;group.events.change();assert.match(plate.innerHTML,/主機 <span>2/);
  dishes[0].checked=false;dishes[0].events.change();assert.ok(dishes.every(i=>!i.checked));
- set.events.click();set.events.click();assert.match(plate.innerHTML,/Recipes <span>0/);assert.match(plate.innerHTML,/套餐 <span>1/);assert.match(plate.innerHTML,/<summary><strong>套餐/);
+ set.checked=true;set.events.change();assert.match(plate.innerHTML,/Recipes <span>0/);assert.match(plate.innerHTML,/套餐 <span>1/);assert.match(plate.innerHTML,/<summary><strong>套餐/);
+ set.checked=false;set.events.change();assert.match(plate.innerHTML,/套餐 <span>0/);
 });
 
-test('source lists stack Bundle above User and omit empty User sections',()=>{
- const html=renderLayout(data,groupRecipes(data),profiles,'main',e);
- const hardware=html.slice(html.indexOf('data-domain="hardware"'),html.indexOf('data-domain="storage"'));
- assert.match(hardware,/Bundle recipes/);assert.doesNotMatch(hardware,/User recipes/);
- const network=html.slice(html.indexOf('data-domain="network"'),html.indexOf('data-domain="workloads"'));
- assert.ok(network.indexOf('Bundle recipes')<network.indexOf('User recipes'));
- assert.match(network,/<p class="menu-capability-scope">No event source<\/p>/);
-});
-
-test('domain disclosures start closed and Scopes is a peer of recipe source headings',()=>{
- const html=renderLayout(data,groupRecipes(data),profiles,'main',e);
- assert.match(html,/<details class="panel menu-domain" data-domain="hardware"><summary><h2>硬體與環境/);
- assert.doesNotMatch(html,/<details class="panel menu-domain"[^>]* open/);
- assert.match(html,/<h3>Scopes<\/h3>/);
+test('category guide preserves detailed scopes and escapes custom descriptions',()=>{
+ const html=renderCategoryGuide(categoriesFor([{id:'owner',title:'<Owner>',description:'<Custom>'}]),data.blueprint,e,(id)=>`<p>Fixture ${id}</p>`,new Set());
+ assert.match(html,/data-domain="hardware" open/);assert.match(html,/硬體與環境/);
+ assert.match(html,/主機識別與製造資訊/);assert.doesNotMatch(html,/部分供應|尚未整合/);
+ assert.match(html,/<p class="menu-capability-scope">&lt;scope&gt;<\/p>/);
+ assert.match(html,/No event source/);assert.match(html,/&lt;Custom&gt;/);
+ assert.match(html,/Fixture owner/);
+ assert.doesNotMatch(html,/data-browse-category|<Owner>|<Custom>/);
 });
 
 test('an unchanged Profile and browser origin retain the plate across product checkout updates',()=>{
@@ -116,7 +119,7 @@ test('reset clears restored choices and field scopes, persists an empty plate an
 });
 
 test('reset is available without Profile settings or browser storage',()=>{
- const html=renderLayout(data,groupRecipes(data),profiles,null,e);
+ const html=renderLayout(data,data.items,categoriesFor(),null,e);
  assert.match(html,/<button class="button" type="button" id="menu-reset-plate">Reset · 清空餐盤<\/button>/);
  const reset={addEventListener(n,f){this[n]=f;}},plate={innerHTML:''};
  const root={innerHTML:'',querySelector:s=>s==='#menu-reset-plate'?reset:s==='#recipe-plate-content'?plate:null,querySelectorAll:()=>[]};

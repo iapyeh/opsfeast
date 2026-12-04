@@ -66,6 +66,24 @@ class RecipeRunTests(unittest.TestCase):
         bad = self.selection(); bad['recipes'][0]['reference'] = 'linux-local-accounts'
         with self.assertRaises(ConfigError): self.service.preview(bad)
 
+    def test_plate_disable_blocks_direct_and_meal_payloads_and_stale_review(self):
+        from opsfeast import menu_preferences
+        body=self.selection()
+        current=self.service.preview(body)
+        explicit=self.service.preview({**body,'meals':[]})
+        ref=body['recipes'][0]['reference']
+        menu_preferences.mutate(self.root,profile='main',
+            expected_revision=menu_preferences.inspect(self.profile)['revision'],
+            action='recipe.enabled',changes={'reference':ref,'enabled':False})
+        with patch('subprocess.Popen',side_effect=AssertionError('must not launch a worker')):
+            for payload in (body,{**body,'meals':[]}):
+                with self.assertRaisesRegex(ConfigError,'recipe_disabled_on_plate'):
+                    self.service.preview(payload)
+            for preview in (current,explicit):
+                with self.assertRaisesRegex(ConfigError,'recipe_preview_changed_review_again'):
+                    self.service.start(preview['preview_id'],True)
+        self.assertFalse(self.service.directory.exists())
+
     def test_all_hosts_minus_localhost_has_no_host_or_invocation_count_limit(self):
         hosts=['localhost']+['node-'+str(i) for i in range(160)]
         self.hosts.write_text(json.dumps({'hosts':{h:{'connection':{'local':True}} for h in hosts}}))

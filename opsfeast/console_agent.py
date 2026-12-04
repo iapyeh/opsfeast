@@ -121,9 +121,11 @@ class Publisher:
             matches=[t for t in snapshot['session'].get('targets',[]) if t['id']==host_id]
             if len(matches)!=1:raise ControlError('shared_target_not_declared')
             self.target_id=host_id
-            return
-        transport.post('', {'session_id': self.sid, 'title': title,
-                            'host_id': host_id, 'work_id': None})
+        else:
+            snapshot = transport.post('', {'session_id': self.sid, 'title': title,
+                                           'host_id': host_id, 'work_id': None})
+        if snapshot and snapshot.get('worker_registration') is True:
+            transport.post('/' + self.sid + '/worker', {'pid': os.getpid()})
 
     def block(self, kind, text='', *, title='', complete=False):
         bid = str(uuid.uuid4())

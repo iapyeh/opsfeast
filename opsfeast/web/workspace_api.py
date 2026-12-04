@@ -2,8 +2,10 @@
 from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
+from threading import Lock
 
 from fastapi import HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from opsfeast import ConfigError
@@ -26,6 +28,9 @@ def page(items, offset, limit):
 
 
 def install(app, *, product, require_admin, json_body):
+    activity_delete_lock = Lock()
+    activity_operation = None
+
     @app.get('/api/v1/profiling/catalog')
     def profiling_catalog(request: Request, domain: str | None = None):
         require_admin(request)
@@ -159,6 +164,139 @@ def install(app, *, product, require_admin, json_body):
             raise HTTPException(413, 'document_too_large')
         return {'path': path, 'content': target.read_text(encoding='utf-8')}
 
+    def activity_cutoff(value):
+        from opsfeast.activity_deletion import cutoff_date
+        try:
+            return cutoff_date(value)
+        except ValueError:
+            raise HTTPException(422, 'activity_delete_invalid_date') from None
+
+    def activity_date_kind(value):
+        from opsfeast.activity_deletion import DATE_KINDS
+        if value not in (*DATE_KINDS, 'all'):
+            raise HTTPException(422, 'activity_delete_invalid_kind')
+        return value
+
+    def activity_digest(value):
+        if (not isinstance(value, str) or len(value) != 64
+                or any(char not in '0123456789abcdef' for char in value)):
+            raise HTTPException(422, 'activity_delete_invalid_selection')
+        return value
+
+    async def activity_request(operation, *args, **kwargs):
+        from opsfeast.activity_deletion import ActivityConflict
+        from opsfeast.console_records import RecordError
+        try:
+            return await run_in_threadpool(operation, *args, **kwargs)
+        except ActivityConflict as exc:
+            if exc.blockers:
+                return JSONResponse(status_code=409, content={
+                    'detail': str(exc), 'blockers': exc.blockers, 'blocker_count': exc.blocker_count})
+            raise HTTPException(409, str(exc)) from None
+        except RecordError as exc:
+            raise HTTPException(409, str(exc)) from None
+        except ConfigError as exc:
+            if str(exc) == 'activity_execution_in_progress':
+                return JSONResponse(status_code=409, content={'detail': str(exc), 'blocker_count': 1,
+                    'blockers': [{'reason': 'observation_publication_active'}]})
+            raise HTTPException(409, 'activity_evidence_invalid') from None
+        except (OSError, ValueError, KeyError, TypeError, sqlite3.Error):
+            raise HTTPException(503, 'activity_storage_unavailable') from None
+
+    def change_activity(kind, operation, *args, **kwargs):
+        from opsfeast.activity_deletion import ActivityConflict
+        nonlocal activity_operation
+        if not activity_delete_lock.acquire(blocking=False):
+            raise ActivityConflict('activity_delete_busy')
+        activity_operation = kind
+        try:
+            return operation(*args, **kwargs)
+        finally:
+            activity_operation = None
+            activity_delete_lock.release()
+
+    @app.get('/api/v1/workspace/logs/delete/status')
+    def activity_delete_status(request: Request):
+        require_admin(request)
+        return {'busy': activity_delete_lock.locked(),
+                **({'operation': 'interrupt'} if activity_operation == 'interrupt' else {})}
+
+    @app.get('/api/v1/workspace/logs/interrupt/preview')
+    async def preview_activity_interruption(request: Request, profile: str, through_date: str):
+        require_admin(request)
+        if activity_delete_lock.locked():
+            raise HTTPException(409, 'activity_delete_busy')
+        from opsfeast.activity_deletion import interrupt_observations
+        cutoff = activity_cutoff(through_date)
+        selected = Instance.open(product).profile(profile)
+        return await activity_request(interrupt_observations, selected, app.state.recipe_runs, cutoff)
+
+    @app.post('/api/v1/workspace/logs/interrupt')
+    async def mark_activity_interruption(request: Request, profile: str):
+        require_admin(request)
+        from opsfeast.activity_deletion import interrupt_observations
+        body = await json_body(request)
+        if set(body) != {'confirmed', 'through_date', 'selection_digest'} or body['confirmed'] is not True:
+            raise HTTPException(422, 'activity_interruption_confirmation_required')
+        cutoff = activity_cutoff(body['through_date'])
+        digest = activity_digest(body['selection_digest'])
+        selected = Instance.open(product).profile(profile)
+        return await activity_request(change_activity, 'interrupt', interrupt_observations,
+                                      selected, app.state.recipe_runs, cutoff, digest)
+
+    @app.get('/api/v1/workspace/logs/delete/preview')
+    async def preview_activity_date(request: Request, profile: str, through_date: str, kind: str = 'all',
+                                    include_interrupted: bool = False):
+        require_admin(request)
+        if activity_delete_lock.locked():
+            raise HTTPException(409, 'activity_delete_busy')
+        from opsfeast.activity_deletion import preview_date
+        cutoff = activity_cutoff(through_date)
+        kind = activity_date_kind(kind)
+        selected = Instance.open(product).profile(profile)
+        return await activity_request(preview_date, selected, app.state.recipe_runs, app.state.console_records,
+                                      app.state.console_secrets, cutoff, kind, include_interrupted)
+
+    @app.post('/api/v1/workspace/logs/delete')
+    async def delete_activity(request: Request, profile: str):
+        require_admin(request)
+        from opsfeast.activity_deletion import KINDS, delete
+        from opsfeast.console_records import RecordError, identifier
+        body = await json_body(request, limit=65536)
+        if body.get('confirmed') is not True:
+            raise HTTPException(422, 'activity_delete_confirmation_required')
+        if set(body) - {'include_interrupted'} == {'confirmed', 'through_date', 'kind', 'selection_digest'}:
+            cutoff = activity_cutoff(body['through_date'])
+            kind = activity_date_kind(body['kind'])
+            digest = activity_digest(body['selection_digest'])
+            include_interrupted = body.get('include_interrupted', False)
+            if type(include_interrupted) is not bool:
+                raise HTTPException(422, 'activity_delete_invalid_selection')
+            selected = Instance.open(product).profile(profile)
+            return await activity_request(change_activity, 'delete', delete, selected, app.state.recipe_runs,
+                                          app.state.console_records, app.state.console_secrets, None,
+                                          date_review=(cutoff, kind, include_interrupted, digest))
+        if set(body) != {'confirmed', 'items'}:
+            raise HTTPException(422, 'activity_delete_invalid_selection')
+        items = body['items']
+        if not isinstance(items, list) or not 1 <= len(items) <= 250:
+            raise HTTPException(422, 'activity_delete_invalid_selection')
+        selection = set()
+        for item in items:
+            if (not isinstance(item, dict) or set(item) != {'kind', 'id'} or
+                    not isinstance(item['kind'], str) or item['kind'] not in KINDS):
+                raise HTTPException(422, 'activity_delete_invalid_selection')
+            try:
+                key = (item['kind'], identifier(item['id']))
+            except RecordError:
+                raise HTTPException(422, 'activity_delete_invalid_selection') from None
+            if key in selection:
+                raise HTTPException(422, 'activity_delete_invalid_selection')
+            selection.add(key)
+        selected = Instance.open(product).profile(profile)
+        return await activity_request(change_activity, 'delete', delete, selected, app.state.recipe_runs, app.state.console_records,
+                                      app.state.console_secrets, selection)
+
     @app.get('/api/v1/workspace/{section}')
     def read_section(section: str, request: Request, profile: str | None = None,
                      item_id: str | None = None, host_id: str | None = None,
@@ -230,15 +368,25 @@ def install(app, *, product, require_admin, json_body):
                 items.sort(key=lambda item: (item['observed_at'], item['record_id']), reverse=True)
                 result.update(selected_page(items))
             elif section == 'logs':
+                result['activity_date_delete'] = True
+                result['activity_interrupt'] = True
                 items, errors, saved = [], [], {'results': [], 'errors': []}
                 labels, plates = {}, {}
                 try:
                     from recipe_reports import results
-                    saved = results(selected.root, kind='operation', collapse_successful_wrappers=True) if item_id is not None else {'results': [], 'errors': []}
-                    if saved['errors']: errors.append('some_saved_results_invalid')
-                    from opsfeast.recipe_activity import history_labels
+                    from opsfeast.recipe_activity import history_labels, saved_recipe_summaries
                     titles, labels, plates = history_labels(selected, app.state.recipe_runs)
-                    for run in selected.retention.runs():
+                    runs = list(selected.retention.runs())
+                    if item_id is not None:
+                        plate_batch_ids = set()
+                        if item_id in plates:
+                            plate_batch_ids = {run['run_id'] for run in runs
+                                               if run.get('web_run_id') == item_id
+                                               or labels.get(run['run_id'], {}).get('web_run_id') == item_id}
+                        saved = results(selected.root, kind='operation', collapse_successful_wrappers=True,
+                                        plate_batch_ids=plate_batch_ids)
+                    if saved['errors']: errors.append('some_saved_results_invalid')
+                    for run in runs:
                         reference = run['recipe_reference']
                         title = titles.get(reference, reference)
                         if reference == 'feast/meal' and (plate := plates.get(run.get('web_run_id'))) is not None:
@@ -247,10 +395,21 @@ def install(app, *, product, require_admin, json_body):
                                                             'recipe_titles': [title], 'meal_titles': []})
                         if run.get('web_run_id') in plates:
                             naming = {**naming, 'web_run_id': run['web_run_id']}
-                        items.append({'id': run['run_id'], 'source': 'recipe', 'time': run['started_at'],
+                        plate = plates.get(naming.get('web_run_id'))
+                        result_links = []
+                        for row in saved['results']:
+                            if row.get('observation_run_id') != run['run_id']:
+                                continue
+                            result_link = {key: row[key] for key in ('host_id', 'status', 'result_id', 'short_id')}
+                            if plate is not None:
+                                ref = row.get('recipe_reference')
+                                result_link.update(recipe_reference=ref, recipe_id=row.get('recipe_id'),
+                                                   recipe_title=plate['result_titles'].get(ref) or titles.get(ref))
+                            result_links.append(result_link)
+                        items.append({'id': run['run_id'], 'source': 'recipe', 'activity_kind': 'observation', 'time': run['started_at'],
                                       **naming, 'recipe_reference': reference, 'status': run['status'], 'details': run,
-                                      'results_loaded': item_id is not None, 'result_links':[{key: row[key] for key in ('host_id','status','result_id','short_id')}
-                                                      for row in saved['results'] if row.get('observation_run_id') == run['run_id']]})
+                                      'recipe_summaries': saved_recipe_summaries(run),
+                                      'results_loaded': item_id is not None, 'result_links': result_links})
                 except (ConfigError, OSError, sqlite3.Error):
                     errors.append('recipe_history_unavailable')
                 observations = {item['id']: item for item in items}
@@ -290,11 +449,16 @@ def install(app, *, product, require_admin, json_body):
                                         and row.get('recipe_reference') == entry['reference']
                                         and row['host_id'] in entry['hosts']
                                         and (host_id is None or row['host_id'] == host_id)]
-                        items.append({'id': entry['id'], 'source': 'recipe',
+                        items.append({'id': entry['id'], 'source': 'recipe', 'activity_kind': 'staged',
                                       'time': entry['started_at'], 'title': entry['title'],
                                       'recipe_reference': entry['reference'], 'status': entry['status'],
                                       'stage': {k: stage.get(k) for k in ('id', 'executor', 'awaiting_human')} if stage else None,
                                       'river_url': river, 'result_links': result_links,
+                                      'recipe_summaries': [summary for run_id in sorted(observation_ids)
+                                                           for summary in observations.get(run_id, {}).get('recipe_summaries', ())
+                                                           if summary['recipe_reference'] == entry['reference']
+                                                           and summary['host_id'] in entry['hosts']],
+                                      'raw_results_cleared': entry.get('raw_results_cleanup') == 'cleared',
                                       'results_loaded': item_id is not None})
                 except (ConfigError, OSError, ValueError):
                     errors.append('staged_recipe_history_unavailable')
@@ -308,27 +472,25 @@ def install(app, *, product, require_admin, json_body):
                             row['river_url'] = river
                 from opsfeast.recipe_activity import group_web_activity
                 items = group_web_activity(items, plates, item_id)
-                sessions = {}
+                from opsfeast.console_records import profile_sessions
                 hosts = [] if item_id is not None and any(item['id'] == item_id for item in items) else selected.hosts.list()
-                for host in hosts:
-                    cursor = None
-                    while True:
-                        data = app.state.console_records.list_sessions(selected.name + ' / ' + host, limit=100, before=cursor)
-                        for item in data['sessions']: sessions[item['session_id']] = item
-                        cursor = data['next_cursor']
-                        if cursor is None: break
+                sessions = profile_sessions(app.state.console_records, selected.name, hosts)
                 for item in sessions.values():
                     if item['session_id'] in staged_ids:
                         continue
-                    items.append({'id': item['session_id'], 'source': 'console', 'time': item['created_at'],
+                    items.append({'id': item['session_id'], 'source': 'console', 'activity_kind': 'console', 'time': item['created_at'],
                                   'title': item['title'], 'status': item.get('block_states', {}),
                                   'url': '/console/' + item['session_id'] + '/history', 'details': item})
                 items.sort(key=lambda item: (item['time'], item['id']), reverse=True)
                 if item_id is not None: items = [item for item in items if item['id'] == item_id]
                 selected_items = selected_page(items)
-                from opsfeast.recipe_activity import activity_summary
+                from opsfeast.recipe_activity import activity_summary, plate_host_counts
                 from recipe_reports import show_result
                 for entry in selected_items['items']:
+                    entry.pop('result_titles', None)
+                    if host_id is not None and 'recipe_summaries' in entry:
+                        entry['recipe_summaries'] = [summary for summary in entry['recipe_summaries']
+                                                     if summary['host_id'] == host_id]
                     if entry['source'] != 'recipe' or (entry.get('river_url') and not entry.get('web_run_id')):
                         continue
                     raw_results = []
@@ -345,6 +507,8 @@ def install(app, *, product, require_admin, json_body):
                             except (ConfigError, OSError, ValueError):
                                 errors.append('some_result_details_unavailable')
                     entry['summary'] = activity_summary(entry['details'], raw_results)
+                    if entry['activity_kind'] == 'plate':
+                        entry['summary'].update(plate_host_counts(entry, entry.pop('host_lifecycle', {}), host_id))
                     entry['summary']['omitted_result_details'] = max(0, len(detail_candidates) - 6) if item_id is not None else 0
                     entry['expanded'] = item_id is not None
                 result.update(selected_items, errors=sorted(set(errors)), status='partial' if errors else 'success')

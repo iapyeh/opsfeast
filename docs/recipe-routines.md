@@ -71,7 +71,7 @@ members under bulk/scheduled policy, invalid inputs and incompatible execution
 policies fail before connection rather than silently running a different subset.
 Explicit-host override behavior remains visible in confirmation.
 
-Overview has ten default general members plus hardware-sensors as explicit opt-in.
+Overview has ten default general members plus hardware-sensors as explicit opt-in in the bundled Recipe definition. The standard Web and CLI entry uses the shared Profile meal, whose default contains the ten general members. Edit the meal to include additional members.
 Job/property selectors resolve a subset without changing that default or schedules.
 Inputs remain independent: descriptor defaults -> source values -> meal common
 defaults -> child Profile/group/host values -> invocation values. Overview's common
@@ -83,7 +83,7 @@ recipe reference; there is no arbitrary parameter mapping or credential storage.
 
 ```sh
 python -B tools/opsfeast.py inspect-recipe system/inventory/hardware --json
-python -B tools/opsfeast.py recipes run system/inventory/overview --profile main --host node --json
+python -B tools/opsfeast.py recipes run bundle:inventory-overview --profile main --host node --json
 python -B tools/opsfeast.py recipes run system/inventory/storage-capacity --profile main --host node --json
 python -B tools/opsfeast.py inventory query --recipe system/inventory/hardware-sensors --profile main --host node --property sensors.fans --json
 ```
@@ -206,4 +206,4 @@ historical records are never rewritten automatically. These read/presentation
 interfaces require no host access; explicit report, dispatch or rebuild writes
 need the human's corresponding scope.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-12-03 11:44:27*

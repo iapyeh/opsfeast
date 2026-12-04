@@ -1,70 +1,91 @@
-import {agentMeal} from './recipe-launch.mjs';
-import {mealTree,renderSetEditor,renderSetDelete} from './locales/recipe-menu-zh-TW.mjs';
-import {readScopeEditors} from './recipe-menu-layout.mjs';
+import {mealEntries} from './recipe-discovery.mjs';
+import {agentMeal,plateEnabled} from './recipe-launch.mjs';
+import {mealTree,renderSetEditor,renderSetDelete,setEditorRecipes} from './locales/recipe-menu-zh-TW.mjs';
+import {bindRecipePicker,readScopeEditors} from './recipe-menu-layout.mjs';
 import {workspaceUrl} from './workspace-url.mjs';
 
-export function mealEntries(data) {
- const meals=[...(data.sets||[]),...(data.user_sets||[])],byId=new Map(meals.map(m=>[m.id,m]));
- const items=new Map(data.items.map(i=>[i.reference,i]));
- const cache=new Map();
- const ready=(id,path=new Set())=>{
-  if(cache.has(id))return cache.get(id);
-  const meal=byId.get(id);if(!meal||path.has(id))return false;
-  const refs=meal.recipes||meal.references||[],children=meal.meals||[];
-  const result=!!(refs.length+children.length)&&refs.every(ref=>items.get(ref)?.runnable)&&children.every(child=>ready(child,new Set([...path,id])));
-  cache.set(id,result);return result;
- };
- return meals.map(m=>({...m,reference:m.id,entry_kind:'meal',purpose:m.description,
-  source:m.id.startsWith('bundle:')?'repository':'profile',status:'success',runnable:ready(m.id)}));
-}
-
 export function renderMealDetail(meal,data,{e,profile}) {
- const parents=(data.user_sets||[]).filter(m=>m.meals.includes(meal.id));
- const editable=!meal.id.startsWith('bundle:');
+ const parents=[...(data.sets||[]),...(data.user_sets||[])].filter(m=>m.meals.includes(meal.id)||meal.id==='bundle:inventory-overview'&&(m.recipes||[]).includes('system/inventory/overview'));
+ const bundled=meal.id.startsWith('bundle:');
  return `<a href="${e(workspaceUrl('/recipes',profile))}">← Recipes 與套餐清單</a><article class="panel"><h1>${e(meal.title)}</h1><p>${e(meal.description)}</p>
- <p>套餐 · ${editable?'Profile 自訂':'Bundle'} · ${meal.runnable?'可執行':'不可執行'}</p><code>${e(meal.id)}</code>
- <div class="recipe-actions">${editable?'<button class="button" id="meal-edit">修改套餐</button><button class="button" id="meal-delete">刪除套餐</button>':'<p>Bundle 套餐為唯讀；可建立使用者套餐引用它。</p>'}
- ${meal.runnable&&!agentMeal(meal,data)&&profile?`<a class="button" href="${e(workspaceUrl('/recipe-plate',profile,{meal:meal.id}))}">加入執行餐盤</a>`:''}</div>
+ <p>套餐 · ${bundled?'Bundle':'Profile 自訂'} · ${meal.runnable?'可執行':'不可執行'}</p><code>${e(meal.id)}</code>
+ <div class="recipe-actions"><button class="button" id="meal-edit">修改套餐</button><button class="button" id="meal-delete">刪除套餐</button>
+ ${meal.runnable&&plateEnabled(meal)&&!agentMeal(meal,data)&&profile?`<a class="button" href="${e(workspaceUrl('/recipe-plate',profile,{meal:meal.id}))}">加入執行餐盤</a>`:''}</div>
+ ${!plateEnabled(meal)?`<p class="field-hint">${meal.plate_enabled===false?'此套餐已在餐盤停用。':'此套餐含餐盤已停用項目。'}</p>`:''}
  ${agentMeal(meal,data)?'<p>此套餐包含需要 agent 協助的 Recipe；請開啟下方各 Recipe 專頁，複製建議 prompt 到對話。</p>':''}<h2>套餐內容</h2><ul>${mealTree(meal,data,e,profile)}</ul>
  ${parents.length?`<h2>引用此套餐的套餐</h2><ul>${parents.map(m=>`<li><a href="${e(workspaceUrl('/recipes',profile,{meal:m.id}))}">${e(m.title)}</a></li>`).join('')}</ul>`:''}
  <p class="field-hint">修改會影響之後引用此套餐的執行；主機屬於執行餐盤，已保存的執行紀錄不變。可執行表示靜態內容可展開，不是 enabled 設定或主機可用性保證。</p>
  <p role="status" id="meal-notice"></p></article><div id="meal-editor"></div><dialog id="meal-delete-dialog"><div id="meal-delete-content"></div></dialog>`;
 }
 
-export function readMealForm(form) {
- const values=new FormData(form),recipes=[...form.querySelectorAll('[data-set-recipe]:checked')].map(i=>i.value);
+export function readMealForm(form,existingMeals=[]) {
+ const values=new FormData(form),recipes=[...form.querySelectorAll('[data-dish]:checked')].map(i=>i.dataset.dish);
  return {title:values.get('title').trim(),description:values.get('description'),recipes,
-  meals:[...form.querySelectorAll('[data-set-meal]:checked')].map(i=>i.value),selections:readScopeEditors(form,recipes)};
+  meals:[...existingMeals],selections:readScopeEditors(form,recipes)};
 }
 
-export function mountMealDetail(root,{data,id,profile,e,api,onDeleted=()=>{location.href=workspaceUrl('/recipes',profile);},onCreated=identifier=>{window.history.replaceState(null,'',workspaceUrl('/recipes',profile,{meal:identifier}));}}) {
+export function confirmMealDeletion(dialog,content,meal,data,e,onConfirm) {
+ content.innerHTML=renderSetDelete(meal,e,data);
+ const cancel=content.querySelector('[data-editor-cancel]');
+ const confirm=content.querySelector('#menu-delete-confirm');
+ cancel.addEventListener('click',()=>dialog.close());
+ dialog.oncancel=event=>{if(confirm.disabled)event.preventDefault();};
+ confirm.addEventListener('click',async()=>{
+  if(confirm.disabled)return;
+  confirm.disabled=cancel.disabled=true;
+  try{await onConfirm();dialog.close();}
+  catch(error){content.querySelector('#menu-editor-error').textContent=error.message;}
+  finally{confirm.disabled=cancel.disabled=false;}
+ });
+ dialog.showModal();
+}
+
+export function applyMealPreferences(data,preferences) {
+ data.preferences=preferences;
+ if(!Array.isArray(preferences.sets))return;
+ const overrides=new Map(preferences.sets.map(meal=>[meal.id,meal]));
+ const removed=new Set(preferences.removed_bundle_meals);
+ data.sets=(data.sets||[]).filter(meal=>!removed.has(meal.id)).map(meal=>overrides.get(meal.id)||meal);
+ data.user_sets=preferences.sets.filter(meal=>!meal.id.startsWith('bundle:'));
+}
+
+export function mountMealDetail(root,{data,id,profile,e,api,edit=false,onDeleted=()=>{location.href=workspaceUrl('/recipes',profile);},onCreated=identifier=>{window.history.replaceState(null,'',workspaceUrl('/recipes',profile,{meal:identifier}));}}) {
  if(!profile){root.innerHTML='<p role="status">請先設定預設 Profile，再管理套餐。</p>';return;}
- const apply=preferences=>{data.preferences=preferences;data.user_sets=preferences.sets;};
+ const apply=preferences=>applyMealPreferences(data,preferences);
  const mutate=(action,changes)=>api('/api/v1/recipe-menu/preferences',{profile,expected_revision:data.preferences.revision,action,changes});
  const showEditor=(saved,editing=false)=>{
   const content=root.querySelector('#meal-editor');
-  content.innerHTML=renderSetEditor(data,saved,e,{heading:editing?'修改套餐':'建立套餐'});
+  const items=setEditorRecipes(data,saved);
+  content.innerHTML=renderSetEditor(data,saved,e,{heading:editing?'修改套餐':'建立套餐',profile,items});
   const form=content.querySelector('#menu-set-form');
-  form.querySelectorAll('[data-set-recipe]').forEach(input=>input.addEventListener('change',()=>{
-   form.querySelectorAll('[data-set-scope]').forEach(section=>{if(section.dataset.setScope===input.value)section.hidden=!input.checked;});
-  }));
+  bindRecipePicker(form,items);
+  const scopes=form.querySelector('[data-set-scopes]');
+  const scopeSections=[...form.querySelectorAll('[data-set-scope]')];
+  for(const input of form.querySelectorAll('[data-dish]')){
+   input.addEventListener('change',()=>{
+    input.closest('[data-choice]').classList.toggle('is-selected',input.checked);
+    const section=scopeSections.find(section=>section.dataset.setScope===input.dataset.dish);
+    if(section)section.hidden=!input.checked;
+    scopes.hidden=!scopeSections.some(section=>!section.hidden);
+   });
+  }
   form.querySelector('[data-editor-cancel]').addEventListener('click',()=>editing?render():onDeleted());
   form.addEventListener('submit',async event=>{
    event.preventDefault();const button=event.submitter;button.disabled=true;
    try {
-    const changes=readMealForm(form),before=new Set(data.user_sets.map(m=>m.id));
+    const changes=readMealForm(form,saved.meals),before=new Set(data.user_sets.map(m=>m.id));
     const preferences=await mutate(editing?'set.update':'set.create',editing?{id:saved.id,...changes}:changes);
     apply(preferences);
-    if(!editing){id=preferences.sets.find(m=>!before.has(m.id)).id;onCreated(id);}
+    if(!editing){id=data.user_sets.find(m=>!before.has(m.id)).id;onCreated(id);}
     render();root.querySelector('#meal-notice').textContent='已儲存套餐；不會啟動執行。';
-   }catch(error){content.querySelector('#menu-editor-error').textContent=error.message==='cyclic_meal_reference'?'套餐不能互相循環引用。':error.message;button.disabled=false;}
+   }catch(error){content.querySelector('#menu-editor-error').textContent=error.message==='nested_meal_members_not_supported'?'目前只支援新增 Recipe。':error.message;button.disabled=false;}
   });
  };
  const render=()=>{
   if(id==='new'){
    root.innerHTML=`<a href="${e(workspaceUrl('/recipes',profile))}">← Recipes 與套餐清單</a><div id="meal-editor"></div>`;
    let saved={title:'',description:'',recipes:[],meals:[],selections:{}};
-   try{const key='opsfeast-meal-prefill:'+data.preferences.scope_id,raw=sessionStorage.getItem(key);sessionStorage.removeItem(key);if(raw)saved={...saved,...JSON.parse(raw)};}catch{}
+   try{const key='opsfeast-meal-prefill:'+data.preferences.scope_id,raw=sessionStorage.getItem(key);sessionStorage.removeItem(key);if(raw)saved={...saved,...JSON.parse(raw),meals:[]};}catch{}
    showEditor(saved);return;
   }
   const meal=mealEntries(data).find(m=>m.id===id);
@@ -73,13 +94,9 @@ export function mountMealDetail(root,{data,id,profile,e,api,onDeleted=()=>{locat
   root.querySelector('#meal-edit')?.addEventListener('click',()=>showEditor(meal,true));
   root.querySelector('#meal-delete')?.addEventListener('click',()=>{
    const dialog=root.querySelector('#meal-delete-dialog'),content=root.querySelector('#meal-delete-content');
-   content.innerHTML=renderSetDelete(meal,e,data);content.querySelector('[data-editor-cancel]').addEventListener('click',()=>dialog.close());
-   content.querySelector('#menu-delete-confirm').addEventListener('click',async event=>{
-    event.target.disabled=true;
-    try{apply(await mutate('set.delete',{id:meal.id}));dialog.close();onDeleted();}
-    catch(error){content.querySelector('#menu-editor-error').textContent=error.message;event.target.disabled=false;}
-   });dialog.showModal();
+   confirmMealDeletion(dialog,content,meal,data,e,async()=>{apply(await mutate('set.delete',{id:meal.id}));onDeleted();});
   });
+  if(edit){edit=false;showEditor(meal,true);}
  };
  render();
 }

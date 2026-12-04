@@ -19,7 +19,7 @@ test('pinned requests detect changed default without retry or changing request t
  await fetch('https://unrelated.example/data');assert.equal(calls[1][1].headers,undefined);
 });
 test('recipe host picker has only default label, no alternate Profile selector',()=>{
- const html=renderLayout({status:'success',items:[],sets:[],hosts:[],groups:[],user_sets:[]},[],{profiles:[{name:'main'},{name:'SHOULD_NOT_APPEAR'}]},'main',e);
+ const html=renderLayout({status:'success',items:[],sets:[],hosts:[],groups:[],user_sets:[]},[],[],'main',e);
  assert.doesNotMatch(html,/recipe-profile|SHOULD_NOT_APPEAR/);assert.match(html,/預設 Profile/);
 });
 test('Profile settings offers transfer/detach/delete and protects main/default',()=>{

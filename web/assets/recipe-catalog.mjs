@@ -1,44 +1,39 @@
 import {mountRecipeDetail} from './recipe-detail.mjs';
-import {recipeDomains} from './recipe-menu-layout.mjs';
-import {domains,recipeTags,renderCategoryEditor} from './locales/recipe-menu-zh-TW.mjs';
+import {categoriesFor,entryKind,filterRecipes,mealEntries,recipeDomains,recipeEntries} from './recipe-discovery.mjs';
+import {recipeTags,renderCategoryEditor,renderCategoryGuide} from './locales/recipe-menu-zh-TW.mjs';
 import {workspaceUrl} from './workspace-url.mjs';
-import {mealEntries,mountMealDetail} from './recipe-meals.mjs';
+import {applyMealPreferences,confirmMealDeletion,mountMealDetail} from './recipe-meals.mjs';
 
-const entryKind=item=>item.entry_kind||(item.is_meal?'meal':'recipe');
 const tagFacets=['action','topic'];
 const checkboxFacets=['asset','category',...tagFacets];
 const selectFacets=['source','kind'];
 
-export function filterRecipes(items,{q='',source='',category=[],kind='',asset=[],action=[],topic=[]}={}) {
- const needle=q.trim().toLocaleLowerCase();
- return items.filter(item=>(!source||item.source===source)&&(!kind||entryKind(item)===kind)&&
-  (!category.length||recipeDomains(item).some(id=>category.includes(id)))&&
-  (!asset.length||asset.some(id=>item.tags?.asset?.includes(id)))&&
-  (!action.length||action.some(id=>item.tags?.action?.includes(id)))&&
-  (!topic.length||topic.some(id=>item.tags?.topic?.includes(id)))&&
-  (!needle||[item.title,item.reference,item.purpose,item.version].some(value=>String(value||'').toLocaleLowerCase().includes(needle))));
+function renderEntryActions(item,e,profile,id) {
+ const enabled=item.plate_enabled!==false;
+ const recipe=entryKind(item)==='recipe';
+ const editableMeal=item.entry_kind==='meal';
+ return `<div class="recipe-catalog-row-actions">
+ <button type="button" class="button recipe-catalog-row-menu" popovertarget="${e(id)}" aria-label="管理 ${e(item.title)}">管理</button>
+ <div id="${e(id)}" popover class="recipe-catalog-row-popover recipe-catalog-manage-actions">
+ <button type="button" data-entry-action="enabled">${enabled?'停用':'啟用'}</button>
+ ${recipe?'<button type="button" data-entry-action="categories">修改分類</button>':''}
+ ${editableMeal?`<a href="${e(workspaceUrl('/recipes',profile,{meal:item.reference,edit:'1'}))}">修改</a><button type="button" data-entry-action="delete">刪除</button>`:''}
+ </div></div>`;
 }
 
-function renderRecipeTable(items,{e,profile},heading,emptyMessage) {
- if(!items.length)return `<p class="field-hint">${e(emptyMessage)}</p>`;
- return `<div class="table-scroll"><table class="roadmap-table" aria-labelledby="${heading}"><thead><tr><th scope="col">名稱</th><th scope="col">類型</th><th scope="col">來源</th><th scope="col">用途</th></tr></thead><tbody>${items.map(item=>`
- <tr><td><a href="${e(workspaceUrl('/recipes',profile,{[item.entry_kind==='meal'?'meal':'recipe']:item.reference}))}">${e(item.title)}</a><br><small class="field-hint">${e(item.reference)}</small></td>
- <td>${entryKind(item)==='meal'?'套餐':'Recipe'}</td><td>${e(item.source==='repository'?'Bundle':item.source==='profile'?'Profile 自訂':item.source)}</td><td>${e(item.purpose||'')}</td></tr>`).join('')}</tbody></table></div>`;
-}
-
-export function renderRecipeGroup(items,{e,profile,runnable}) {
- const heading=runnable?'recipe-catalog-runnable':'recipe-catalog-unavailable';
- const title=runnable?'可執行':'不可執行';
- const emptyMessage=runnable?'沒有符合條件的可執行項目。':'目前沒有不可執行的項目。';
- return `<h2 id="${heading}">${title} <small>${items.length}</small></h2>
- ${renderRecipeTable(items,{e,profile},heading,emptyMessage)}`;
+export function renderRecipeTable(items,{e,profile},heading) {
+ if(!items.length)return '<p class="field-hint">此分類目前沒有項目。</p>';
+ return `<div class="table-scroll"><table class="roadmap-table" aria-labelledby="${e(heading)}"><thead><tr><th scope="col">名稱</th><th scope="col">類型</th><th scope="col">來源</th><th scope="col">用途</th><th scope="col">${profile?'狀態與操作':'狀態'}</th></tr></thead><tbody>${items.map((item,index)=>`
+ <tr data-entry-kind="${item.entry_kind==='meal'?'meal':'recipe'}" data-entry-ref="${e(item.reference)}"><td><a href="${e(workspaceUrl('/recipes',profile,{[item.entry_kind==='meal'?'meal':'recipe']:item.reference}))}">${e(item.title)}</a><br><small class="field-hint">${e(item.reference)}</small></td>
+ <td>${entryKind(item)==='meal'?'套餐':'Recipe'}</td><td>${e(item.source==='repository'?'Bundle':item.source==='profile'?'Profile 自訂':item.source)}</td><td>${e(item.purpose||'')}</td>
+ <td>${profile?renderEntryActions(item,e,profile,`${heading}-actions-${index}`):item.runnable?'可執行':'不可執行'}${profile&&!item.runnable?'<small>未通過執行檢查</small>':''}${item.has_disabled_member?'<small>含餐盤已停用項目</small>':''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchImpl=fetch}) {
  const api=async(path,body)=>{
   const response=await fetchImpl(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const data=await response.json();
-  if(!response.ok)throw new Error(response.status===401?'請先登入管理帳號。':data.detail||'無法讀取 Recipes。');
+  if(!response.ok)throw new Error(response.status===401?'請先登入管理帳號。':data.detail==='menu preferences changed; reload'?'設定已被更新，請重新讀取清單後再試。':data.detail||'無法讀取 Recipes。');
   return data;
  };
  root.innerHTML='<p role="status">正在讀取 Recipes…</p>';
@@ -47,14 +42,11 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
   const profile=profiles.default_profile,query=new URLSearchParams(search);
   if(query.get('recipe'))return mountRecipeDetail(root,{profile,reference:query.get('recipe'),e,api});
   const data=await api('/api/v1/recipe-menu'+(profile?'?'+new URLSearchParams({profile}):''));
-  if(query.get('meal'))return mountMealDetail(root,{data,id:query.get('meal'),profile,e,api});
+  if(query.get('meal'))return mountMealDetail(root,{data,id:query.get('meal'),edit:query.get('edit')==='1',profile,e,api});
   let preferences=data.preferences;
   root.innerHTML=`<div class="page-heading recipe-catalog-heading">
   <h1>Recipes</h1>
-  <details class="recipe-catalog-manage"><summary class="button">清單管理</summary>
-  <div class="recipe-catalog-manage-actions">
-  <button type="button" id="recipe-catalog-refresh">重新讀取清單</button>${profile?`<a href="${e(workspaceUrl('/recipes',profile,{meal:'new'}))}">建立套餐</a><button type="button" id="recipe-catalog-categories">管理自訂分類</button>`:''}
-  </div></details></div>
+  <button type="button" class="button" id="recipe-catalog-refresh">重新讀取清單</button></div>
   ${data.status!=='success'?'<p role="status">部分來源無法讀取；以下保留可用項目與檢查結果。</p>':''}
   <section class="panel recipe-catalog-controls" aria-label="搜尋與篩選">
   <div class="recipe-catalog-search"><div class="recipe-catalog-toolbar">
@@ -74,30 +66,32 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
   </div></div></div></section>
   <div class="recipe-catalog-results">
   <p role="status" id="recipe-catalog-count"></p>
-  <details><summary>狀態說明</summary><p class="field-hint">可執行／不可執行是靜態檢查結果。啟用設定、主機條件與執行授權請在餐盤檢閱。</p></details>
+  ${profile?'<p class="field-hint">啟用開關適用於此 Profile 的網頁餐盤。執行仍需通過 Recipe 檢查並確認本次選擇。</p>':''}
+  <p role="status" id="recipe-catalog-save-status"></p>
   </div>
-  <div id="recipe-catalog-items">
-  <section id="recipe-catalog-runnable-group" class="recipe-catalog-group"></section>
-  <section id="recipe-catalog-unavailable-group" class="recipe-catalog-group"></section>
-  </div><dialog id="catalog-editor"><div id="catalog-editor-content"></div></dialog>`;
+  <section class="panel" id="recipe-meals-section" aria-labelledby="recipe-meals-heading" hidden><div class="panel-heading recipe-catalog-section-heading"><h2 id="recipe-meals-heading">套餐</h2>${profile?`<a class="button" href="${e(workspaceUrl('/recipes',profile,{meal:'new'}))}">建立套餐</a>`:''}</div><div id="recipe-meals-list"></div></section>
+  <section id="recipe-catalog-section" aria-labelledby="recipe-list-heading"><div class="panel-heading recipe-catalog-section-heading"><h2 id="recipe-list-heading">Recipe</h2>${profile?'<button type="button" class="button" id="recipe-catalog-categories">管理自訂分類</button>':''}</div><div id="recipe-category-guide"></div></section>
+  <dialog id="catalog-editor"><div id="catalog-editor-content"></div></dialog>`;
   for(const key of selectFacets)root.querySelector('#recipe-catalog-'+key).value=query.get(key)||'';
   const checkedValues=facet=>[...root.querySelectorAll(`#recipe-catalog-${facet} input:checked`)].map(input=>input.value);
   const checkboxOptions=(options,selected)=>options.map(([id,label])=>
    `<label><input type="checkbox" value="${e(id)}" ${selected.includes(id)?'checked':''}> ${e(label)}</label>`).join('');
   const categoryChoices=(selected=checkedValues('category'))=>{
-   const options=[...Object.entries(domains),...(preferences?.categories||[]).map(({id,title})=>[id,title])];
-   root.querySelector('#recipe-catalog-category').innerHTML=checkboxOptions(options,selected);
+   const categories=categoriesFor(preferences?.categories);
+   root.querySelector('#recipe-catalog-category').innerHTML=checkboxOptions(categories.map(({id,title})=>[id,title]),selected);
   };
   categoryChoices(query.getAll('category'));
-  let runnableItems=[];
+  let items=[];
+  const guide=root.querySelector('#recipe-category-guide');
+  const mealsSection=root.querySelector('#recipe-meals-section');
+  const mealsList=root.querySelector('#recipe-meals-list');
+  const closed=new Set();
   const loadResults=()=>{
-   const items=[...data.items,...mealEntries(data)];
-   runnableItems=items.filter(item=>item.runnable);
-   const unavailableItems=items.filter(item=>!item.runnable);
-   root.querySelector('#recipe-catalog-unavailable-group').innerHTML=renderRecipeGroup(unavailableItems,{e,profile,runnable:false});
+   const recipes=recipeEntries(data);
+   items=[...recipes.filter(item=>item.reference!=='system/inventory/overview'),...mealEntries(data,recipes)];
    for(const facet of tagFacets){
     const selected=checkedValues(facet);
-    const available=new Set([...selected,...runnableItems.flatMap(item=>item.tags?.[facet]||[])]);
+    const available=new Set([...selected,...items.flatMap(item=>item.tags?.[facet]||[])]);
     const options=Object.entries(recipeTags[facet]).filter(([id])=>available.has(id));
     root.querySelector('#recipe-catalog-'+facet).innerHTML=checkboxOptions(options,selected)||
      '<p class="field-hint">目前沒有可用的標籤。</p>';
@@ -116,9 +110,27 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
    }
    root.querySelector('#recipe-catalog-clear-asset').disabled=!filters.asset.length;
    root.querySelector('#recipe-catalog-filter-count').textContent=filterCount?`（${filterCount}）`:'';
-   const matches=filterRecipes(runnableItems,filters);
-   root.querySelector('#recipe-catalog-runnable-group').innerHTML=renderRecipeGroup(matches,{e,profile,runnable:true});
-   root.querySelector('#recipe-catalog-count').textContent=`可執行：顯示 ${matches.length} ／ 共 ${runnableItems.length} 個項目`;
+   const matches=filterRecipes(items,filters);
+   const active=filterCount>0||filters.q.trim();
+   const meals=matches.filter(item=>entryKind(item)==='meal');
+   mealsSection.hidden=filters.kind==='recipe'||(!meals.length&&filters.kind!=='meal'&&!!active);
+   mealsList.innerHTML=renderRecipeTable(meals,{e,profile},'recipe-meals-heading');
+   root.querySelector('#recipe-catalog-section').hidden=filters.kind==='meal';
+   const grouped=new Map();
+   for(const item of matches)for(const id of recipeDomains(item)){
+    if(!grouped.has(id))grouped.set(id,[]);
+    grouped.get(id).push(item);
+   }
+   for(const section of guide.querySelectorAll('details[data-domain]')){
+    if(section.open)closed.delete(section.dataset.domain);
+    else closed.add(section.dataset.domain);
+   }
+   const categories=categoriesFor(preferences?.categories).filter(({id})=>
+    !active||grouped.has(id)&&(!filters.category.length||filters.category.includes(id)));
+   guide.innerHTML=categories.length?renderCategoryGuide(categories,data.blueprint,e,
+    (id,heading)=>renderRecipeTable(grouped.get(id)||[],{e,profile},heading),closed)
+    :'<p class="field-hint">沒有符合條件的項目。</p>';
+   root.querySelector('#recipe-catalog-count').textContent=`顯示 ${matches.length} ／ 共 ${items.length} 個項目`;
   };
   const filterToggle=root.querySelector('#recipe-catalog-filter-toggle');
   const filterPanel=root.querySelector('#recipe-catalog-filters');
@@ -142,21 +154,108 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
   });
   for(const facet of checkboxFacets)root.querySelector('#recipe-catalog-'+facet).addEventListener('change',render);
   for(const key of ['query',...selectFacets])root.querySelector('#recipe-catalog-'+key).addEventListener(key==='query'?'input':'change',render);
+  const dialog=root.querySelector('#catalog-editor'),content=root.querySelector('#catalog-editor-content');
+  root.addEventListener('toggle',event=>{
+   const menu=event.target;
+   if(event.newState!=='open'||!menu.matches('.recipe-catalog-row-popover'))return;
+   const anchor=menu.previousElementSibling.getBoundingClientRect();
+   const left=Math.max(8,Math.min(anchor.right-menu.offsetWidth,window.innerWidth-menu.offsetWidth-8));
+   const below=anchor.bottom+6;
+   const top=below+menu.offsetHeight<=window.innerHeight-8?below:Math.max(8,anchor.top-menu.offsetHeight-6);
+   menu.style.left=`${left}px`;menu.style.top=`${top}px`;
+  },true);
+  let saving=false;
+  dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
+  const savePreferences=async(action,changes)=>{
+   if(saving)throw new Error('正在儲存其他變更，請稍後再試。');
+   saving=true;
+   try {
+    preferences=await api('/api/v1/recipe-menu/preferences',{profile,expected_revision:preferences.revision,action,changes});
+    applyMealPreferences(data,preferences);
+    categoryChoices();
+    loadResults();
+    render();
+   } finally {saving=false;}
+  };
+  const editEntry=event=>{
+   const button=event.target.closest('button[data-entry-action]');
+   if(!button||saving)return;
+   const {entryKind:kind,entryRef:reference}=button.closest('tr').dataset;
+   const item=items.find(item=>item.reference===reference&&(item.entry_kind||'recipe')===kind);
+   if(!item)return;
+   button.closest('.recipe-catalog-row-popover')?.hidePopover?.();
+   const status=root.querySelector('#recipe-catalog-save-status');
+   status.textContent='';
+   if(button.dataset.entryAction==='delete'){
+    if(item.entry_kind!=='meal')return;
+    confirmMealDeletion(dialog,content,item,data,e,async()=>{
+     await savePreferences('set.delete',{id:reference});
+     status.textContent=`已刪除「${item.title}」。`;
+    });
+    return;
+   }
+   if(button.dataset.entryAction==='enabled'){
+    const enabled=item.plate_enabled===false;
+    const action=enabled?'啟用':'停用';
+    content.innerHTML=`<form><h2>確認${action}</h2><p>確定要在此 Profile 的網頁餐盤${action}「${e(item.title)}」嗎？</p>
+    <p role="alert" id="menu-editor-error"></p><div class="recipe-actions"><button type="button" class="button" data-editor-cancel autofocus>取消</button><button type="submit" class="button primary">確認${action}</button></div></form>`;
+    const form=content.querySelector('form');
+    const cancel=form.querySelector('[data-editor-cancel]');
+    const confirm=form.querySelector('[type="submit"]');
+    cancel.addEventListener('click',()=>dialog.close());
+    form.addEventListener('submit',async event=>{
+     event.preventDefault();
+     if(saving)return;
+     cancel.disabled=confirm.disabled=true;
+     try{
+      await savePreferences(kind+'.enabled',{reference,enabled});
+      dialog.close();
+      status.textContent=`${item.title} 已${action}。`;
+     }catch(error){form.querySelector('#menu-editor-error').textContent='儲存失敗：'+error.message;}
+     finally{cancel.disabled=confirm.disabled=false;}
+    });
+    dialog.showModal();
+    return;
+   }
+   if(entryKind(item)==='meal')return;
+   const assigned=recipeDomains(item);
+   const options=categoriesFor(preferences.categories).filter(category=>category.id!=='custom');
+   content.innerHTML=`<form><h2>修改分類</h2><p>${e(item.title)}</p><fieldset><legend>所屬分類</legend><div class="menu-editor-checks">${options.map(({id,title})=>
+    `<label><input type="checkbox" name="categories" value="${e(id)}" ${assigned.includes(id)?'checked':''}> ${e(title)}</label>`).join('')}</div></fieldset>
+    <p class="field-hint">取消全部勾選再儲存，會放入「其他／未分類」。恢復自動分類會撤銷手動設定，依 Recipe 的能力、來源分類與路徑判定。</p>
+    <p role="alert" id="menu-editor-error"></p><div class="recipe-actions"><button type="submit">儲存分類</button><button type="submit" value="reset">恢復自動分類</button><button type="button" data-editor-cancel>取消</button></div></form>`;
+   const form=content.querySelector('form');
+   const cancel=form.querySelector('[data-editor-cancel]');
+   cancel.addEventListener('click',()=>dialog.close());
+   form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(saving)return;
+    const categories=event.submitter?.value==='reset'?null:new FormData(form).getAll('categories');
+    const buttons=[...form.querySelectorAll('button')];
+    buttons.forEach(button=>{button.disabled=true;});
+    try{await savePreferences(kind+'.categories',{reference,categories});dialog.close();status.textContent=`${item.title} 的分類已更新。`;}
+    catch(error){form.querySelector('#menu-editor-error').textContent=error.message;}
+    finally{buttons.forEach(button=>{button.disabled=false;});}
+   });
+   dialog.showModal();
+  };
+  guide.addEventListener('click',editEntry);
+  mealsList.addEventListener('click',editEntry);
   root.querySelector('#recipe-catalog-refresh').addEventListener('click',async event=>{
+   if(saving)return;
    event.target.disabled=true;
    try{const fresh=await api('/api/v1/recipe-menu'+(profile?'?'+new URLSearchParams({profile}):''));Object.assign(data,fresh);preferences=data.preferences;categoryChoices();loadResults();render();}
    catch(error){root.querySelector('#recipe-catalog-count').textContent='讀取失敗：'+error.message+'；保留先前清單。';}
    finally{event.target.disabled=false;}
   });
   root.querySelector('#recipe-catalog-categories')?.addEventListener('click',()=>{
-   const dialog=root.querySelector('#catalog-editor'),content=root.querySelector('#catalog-editor-content');
    content.innerHTML=renderCategoryEditor(preferences?.categories||[],e);
    content.querySelector('[data-editor-cancel]').addEventListener('click',()=>dialog.close());
    const form=content.querySelector('#menu-category-form');
    form.elements.namedItem('id').addEventListener('change',()=>{const current=preferences.categories.find(c=>c.id===form.elements.namedItem('id').value);form.elements.namedItem('title').value=current?.title||'';form.elements.namedItem('description').value=current?.description||'';});
    form.addEventListener('submit',async event=>{
     event.preventDefault();const button=event.submitter;button.disabled=true;
-    try{const values=Object.fromEntries(new FormData(form));preferences=await api('/api/v1/recipe-menu/preferences',{profile,expected_revision:preferences.revision,action:values.id?'category.update':'category.create',changes:values.id?values:{title:values.title,description:values.description}});categoryChoices();render();dialog.close();}
+    try{const values=Object.fromEntries(new FormData(form));await savePreferences(values.id?'category.update':'category.create',values.id?values:{title:values.title,description:values.description});dialog.close();}
     catch(error){content.querySelector('#menu-editor-error').textContent=error.message;button.disabled=false;}
    });dialog.showModal();
   });

@@ -497,7 +497,8 @@ def validate_package_manifest(value):
     validate_record(probe)
     return value
 
-def operation_intent(root, host, metadata, descriptor_digest, variable_names, *, reference=None, implementation_digest=None, source_observation_id=None, bundle_digest=None):
+def operation_intent(root, host, metadata, descriptor_digest, variable_names, *, reference=None, implementation_digest=None,
+                     source_observation_id=None, bundle_digest=None, observation_run_id=None, execution_id=None):
     mode = metadata.get('access_mode', 'unknown')
     if mode not in ('read', 'write', 'unknown'):
         raise ConfigError('access_mode must be read, write or unknown')
@@ -512,6 +513,9 @@ def operation_intent(root, host, metadata, descriptor_digest, variable_names, *,
     record = envelope(root, 'operation', host, metadata['id'], now(), data, reference=reference)
     if source_observation_id is not None:
         record['data']['source_observation_id'] = source_observation_id
+    for key, identity in (('observation_run_id', observation_run_id), ('execution_id', execution_id)):
+        if identity is not None:
+            record['data'][key] = identity
     if bundle_digest is not None:
         record['data']['bundle_sha256'] = bundle_digest
     # Intent is committed before connection or imported recipe code can execute.
@@ -649,16 +653,20 @@ def delete_observation(root, source, dry_run=False):
     return {'content_update': content, 'status': 'deleted' if targets else 'not_found', 'records': [r['record_id'] for r in targets]}
 
 
-def delete_observation_batch(root, select_records):
+def delete_observation_batch(root, select_records, *, runs=(), interrupted_runs=(), after_records=None, refresh=True,
+                             include_operations=False):
     """Validate a selection under the archive lock and report committed deletions."""
-    if settings(root) is None:
+    if settings(root) is None and after_records is None:
         raise ConfigError('delete requires a namespace-enabled vault')
     committed = []
+    removed_runs = []
+    cleanup_failed = False
     repair_needed = False
     with locked(root):
         all_records = records(root)
         targets = select_records(all_records)
-        _validate_observation_deletion(all_records, targets)
+        if not include_operations:
+            _validate_observation_deletion(all_records, targets)
         by_archive = {}
         for record in targets:
             by_archive.setdefault(archive_path(root, record), []).append(record)
@@ -668,6 +676,17 @@ def delete_observation_batch(root, select_records):
             except (ConfigError, OSError, sqlite3.Error):
                 break
             committed.extend(batch)
+        if len(committed) == len(targets):
+            try:
+                if after_records is not None:
+                    after_records()
+                if runs:
+                    from observation_runs import delete_saved
+                    for run in runs:
+                        delete_saved(root, run, worker_exited=run['run_id'] in interrupted_runs)
+                        removed_runs.append(run['run_id'])
+            except (ConfigError, OSError, sqlite3.Error):
+                cleanup_failed = True
         if committed:
             deleted = {record['record_id'] for record in committed}
             try:
@@ -675,9 +694,11 @@ def delete_observation_batch(root, select_records):
                                  items=[record for record in all_records if record['record_id'] not in deleted])
             except (ConfigError, OSError, ValueError, sqlite3.Error):
                 repair_needed = True
-    content = refresh_content(root) if committed else None
-    return {'status': 'deleted' if len(committed) == len(targets) else 'partial' if committed else 'failed',
+    content = refresh_content(root) if refresh and (committed or removed_runs) else None
+    complete = len(committed) == len(targets) and not cleanup_failed
+    return {'status': 'deleted' if complete else 'partial' if committed or cleanup_failed else 'failed',
             'records': [record['record_id'] for record in committed],
+            **({'runs': removed_runs} if after_records is not None else {}),
             'projection_repair_needed': repair_needed,
             'content_update_failed': bool(content and content.get('status') not in ('success', 'skipped', 'complete'))}
 

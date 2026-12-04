@@ -110,10 +110,12 @@ def run_report(root, item, inputs, values=None, assignments=(), timeout=30, *, w
                 stage.progress(None, 'Generating offline report')
             report, path = _run_report(root,item,inputs,values,assignments,timeout,code_directory=directory)
             if stage:
-                stage.result(None, report, path)
-                state = stage.finish([report], 0 if report['status'] == 'success' else 1)
-                report.update(execution_id=stage.id, execution_status=state['status'], river=state['river'])
-                write_json(path, report)
+                from observation_runs import publication_lock
+                with publication_lock(root):
+                    stage.result(None, report, path)
+                    state = stage.finish([report], 0 if report['status'] == 'success' else 1)
+                    report.update(execution_id=stage.id, execution_status=state['status'], river=state['river'])
+                    write_json(path, report)
             return report, path
 
 
@@ -271,11 +273,37 @@ def collection_user(raw):
     return name
 
 
-def results(root, recipe=None, host=None, status=None, *, kind=None, collapse_successful_wrappers=False):
+def _plate_wrapper_members(raw, scope):
+    children = raw.get('children')
+    if (not children or not isinstance(children, list) or raw.get('execution_errors')
+            or raw.get('cleanup_error') or raw.get('operation_intent_id')
+            or raw.get('cleanup_verified') is False or raw.get('restoration_verified') is False):
+        return set()
+    for role in ('retention', 'content_update', 'reference_ips_update'):
+        receipt = raw.get(role) or {}
+        if not isinstance(receipt, dict) or receipt.get('status') in ('failed', 'partial'):
+            return set()
+    members = set()
+    for child in children:
+        if not isinstance(child, dict) or not isinstance(child.get('recipe'), dict):
+            return set()
+        identity = (child.get('recipe', {}).get('reference'), child.get('source_observation_id'), child.get('status'))
+        if any(not isinstance(value, str) or not value for value in identity):
+            return set()
+        members.add((*scope, *identity))
+    states = {member[-1] for member in members}
+    expected = ('success' if states == {'success'} else
+                'partial' if states.intersection(('success', 'partial')) else 'failed')
+    return members if len(members) == len(children) and raw['status'] == expected else set()
+
+
+def results(root, recipe=None, host=None, status=None, *, kind=None, collapse_successful_wrappers=False,
+            plate_batch_ids=()):
     if kind not in (None,'operation','report'):
         raise ConfigError('result kind must be operation or report')
     records, errors = [], []
     wrappers, member_keys = {}, set()
+    plate_wrappers, plate_members = {}, set()
     files = list(_result_files(root))
     short_ids = _short_result_ids(identifier for identifier, path in files)
     for identifier, path in files:
@@ -307,6 +335,15 @@ def results(root, recipe=None, host=None, status=None, *, kind=None, collapse_su
                    'content_update': raw.get('content_update'), 'retention': raw.get('retention'), 'kind': 'report' if 'report_contract' in raw else 'operation'}
             if recipe and row['recipe_id'] != recipe or host and row['host_id'] != host or status and row['status'] != status:
                 continue
+            if stored_kind == 'operation' and row['observation_run_id'] in plate_batch_ids:
+                scope = (row['observation_run_id'], raw.get('meal_run_id'), row['host_id'])
+                if all(isinstance(value, str) and value for value in scope):
+                    if row['recipe_id'] == 'recipe-meal':
+                        members = _plate_wrapper_members(raw, scope)
+                        if members:
+                            plate_wrappers[identifier] = members
+                    elif isinstance(raw.get('source_observation_id'), str):
+                        plate_members.add((*scope, row['recipe_reference'], raw['source_observation_id'], row['status']))
             if collapse_successful_wrappers and stored_kind == 'operation' and raw['status'] == 'success':
                 run_id, meal_id = raw.get('observation_run_id'), raw.get('meal_run_id')
                 scope = (run_id, meal_id, row['host_id'], row['recipe_reference'])
@@ -335,6 +372,9 @@ def results(root, recipe=None, host=None, status=None, *, kind=None, collapse_su
                            'reason_code': 'invalid-result-file'})
     if wrappers:
         records = [row for row in records if wrappers.get(row['result_id']) not in member_keys]
+    if plate_wrappers:
+        redundant = {identifier for identifier, members in plate_wrappers.items() if members <= plate_members}
+        records = [row for row in records if row['result_id'] not in redundant]
     records.sort(key=lambda row: (str(row['started_at'] or ''), row['result_id']), reverse=True)
     return {'results_version': VERSION, 'status': 'partial' if errors else 'success', 'results': records, 'errors': errors}
 

@@ -44,7 +44,7 @@ class RecipeAuthoringTests(unittest.TestCase):
             self.assertFalse(item['runnable']);self.assertEqual(catalog(self.profile.root)['status'],'success')
             with self.assertRaises(RecipeRunError):prepare_pair(self.profile.root,self.ref,'synthetic',{},[])
             data=detail(self.product,profile='main',reference=self.ref)
-            self.assertEqual(data['content'],first)
+            self.assertEqual(data['content'], {**first, 'plate_enabled': True})
             self.assertNotIn('draft',data)
             self.assertTrue({'recipe','declarations','defaults','preferences','saved','reports','attempts','content'}<=data.keys())
             updated=save(self.profile,self.ref,expected_revision=first['revision'],

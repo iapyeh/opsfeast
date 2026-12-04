@@ -9,7 +9,7 @@ from fastapi import Request, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from opsfeast import admin
-from opsfeast.console_records import Records, RecordError
+from opsfeast.console_records import Records, RecordError, identifier
 
 STREAM_RECHECK_SECONDS=.25  # Cross-process writes remain discoverable without notifications.
 
@@ -53,12 +53,12 @@ def install(app, *, root, product, web_root, options, check_origin, authenticate
     @app.get('/api/v1/console-sessions/{session_id}/secret-requests')
     def secret_pending(session_id:str, request:Request):
         require_admin(request)
-        records.snapshot(session_id)
+        records.cursor(session_id)
         return {'requests': broker.pending(session_id)}
     @app.post('/api/v1/console-sessions/{session_id}/secret-requests')
     async def secret_create(session_id:str, request:Request):
         secret_writer(request)
-        await run_in_threadpool(records.snapshot, session_id)
+        await run_in_threadpool(records.cursor, session_id)
         return broker.create(session_id, await json_body(request, 2048))
     @app.post('/api/v1/console-sessions/{session_id}/secret-requests/{request_id}/submit')
     async def secret_submit(session_id:str, request_id:str, request:Request):
@@ -83,7 +83,7 @@ def install(app, *, root, product, web_root, options, check_origin, authenticate
         return FileResponse(web_root/filename)
     @app.exception_handler(RecordError)
     async def error(request,exc):
-        return JSONResponse({'detail':str(exc)},status_code=404 if str(exc) in ('unknown_session','unknown_block') else 409)
+        return JSONResponse({'detail':str(exc)},status_code=404 if str(exc) in ('unknown_session','unknown_block','unknown_page') else 409)
     @app.get('/console/{session_id}')
     def reader(session_id:str,request:Request):return page(request,'console.html')
     @app.get('/console/{session_id}/blocks/{block_id}')
@@ -96,7 +96,11 @@ def install(app, *, root, product, web_root, options, check_origin, authenticate
     async def create(request:Request):
         authorize(request,True)
         result=await run_in_threadpool(records.create,await json_body(request,16384))
-        return {**result,'reader_url':'/console/'+result['session']['session_id']}
+        return {**result,'reader_url':'/console/'+result['session']['session_id'], 'worker_registration': True}
+    @app.post('/api/v1/console-sessions/{session_id}/worker')
+    async def register_worker(session_id:str,request:Request):
+        secret_writer(request)
+        return await run_in_threadpool(records.register_worker, session_id, await json_body(request, 1024))
     @app.get('/api/v1/console-sessions')
     def history(request:Request,profile:str,host_id:str,limit:int=Query(25,ge=1,le=100),before:str|None=None):
         require_admin(request)
@@ -109,8 +113,12 @@ def install(app, *, root, product, web_root, options, check_origin, authenticate
             raise HTTPException(422,'console_history_unavailable') from None
         return {**result,'profile':selected.name,'host_id':host_id}
     @app.get('/api/v1/console-sessions/{session_id}')
-    async def snapshot(session_id:str,request:Request):
-        authorize(request);return await run_in_threadpool(records.snapshot,session_id)
+    async def snapshot(session_id:str,request:Request,page:int|None=Query(None,ge=1),block_id:str|None=None):
+        authorize(request)
+        if page is not None and block_id is not None:
+            raise HTTPException(422, 'console_snapshot_scope_conflict')
+        result = await run_in_threadpool(records.snapshot, session_id, page, block_id)
+        return {**result, 'worker_registration': True}
     @app.post('/api/v1/console-sessions/{session_id}/reader-events')
     async def reader_opened(session_id:str,request:Request):
         require_admin(request)
@@ -119,13 +127,15 @@ def install(app, *, root, product, web_root, options, check_origin, authenticate
         if (set(body)!={'view','block_id','seen_seq'} or body['view'] not in ('live','history','block','history_block')
                 or type(body['seen_seq']) is not int or body['seen_seq']<0):
             raise HTTPException(422,'invalid_reader_event')
-        snap=await run_in_threadpool(records.snapshot,session_id)
-        if body['seen_seq']>snap['seq']:raise HTTPException(422,'future_record_cursor')
         is_block=body['view'] in ('block','history_block')
         if is_block:
-            if not isinstance(body['block_id'],str) or not any(b['id']==body['block_id'] for b in snap['blocks']):
-                raise HTTPException(404,'unknown_block')
+            try:
+                identifier(body['block_id'])
+            except RecordError:
+                raise HTTPException(404,'unknown_block') from None
         elif body['block_id'] is not None:raise HTTPException(422,'invalid_reader_event')
+        seq = await run_in_threadpool(records.cursor, session_id, body['block_id'])
+        if body['seen_seq']>seq:raise HTTPException(422,'future_record_cursor')
         event=app.state.browser_events.publish(session_id=session_id,**body)
         return {'accepted':True,'event':event}
 
@@ -175,12 +185,17 @@ def install(app, *, root, product, web_root, options, check_origin, authenticate
                 except HTTPException:return
                 # Read and enter the wait under the same lock: a commit cannot
                 # notify in the gap between an empty read and subscribing.
-                async with changed:
-                    batch=await run_in_threadpool(records.events,session_id,cursor)
-                    if not batch:
-                        try:await asyncio.wait_for(changed.wait(),STREAM_RECHECK_SECONDS)
-                        except asyncio.TimeoutError:pass
+                try:
+                    async with changed:
                         batch=await run_in_threadpool(records.events,session_id,cursor)
+                        if not batch:
+                            try:await asyncio.wait_for(changed.wait(),STREAM_RECHECK_SECONDS)
+                            except asyncio.TimeoutError:pass
+                            batch=await run_in_threadpool(records.events,session_id,cursor)
+                except RecordError as exc:
+                    if str(exc) == 'unknown_session':
+                        return
+                    raise
                 try:authorize(request)
                 except HTTPException:return
                 for event in batch:

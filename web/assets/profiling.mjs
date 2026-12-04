@@ -631,7 +631,7 @@ async function afterPaint() {
 
 const widgetLoads = new WeakMap();
 
-function loadWidgets(document) {
+export function loadWidgets(document) {
   if (!widgetLoads.has(document)) {
     widgetLoads.set(document,importWidgets(document).catch(error=>{
       widgetLoads.delete(document);

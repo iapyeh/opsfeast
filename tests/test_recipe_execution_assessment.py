@@ -32,7 +32,7 @@ CODE="""VERSION = '0.1.0'
 def execute(recipe):
     value = recipe.session.exec_command(['id', '-un'], check=True)
     return {'status': 'success', 'reason_code': 'observed', 'message': 'Synthetic account observed.',
-            'data': {'account': value.stdout.strip()},
+            'data': {'account': value.stdout.strip()}, 'activity_summary': 'Synthetic account observed by the Recipe.',
             'assessment': {'label': 'REVIEW NEEDED', 'severity': 'warning', 'summary': 'The check completed; review the saved finding.'}}
 """
 
@@ -171,6 +171,7 @@ class AccountAssessmentTests(unittest.TestCase):
 
     def test_completed_batch_uses_saved_recipe_assessment(self):
         self.configure();report,path=self.execute()
+        self.assertEqual(json.loads(path.read_text())['activity_summary'], 'Synthetic account observed by the Recipe.')
         batch_id=start(self.profile.root,[{'host_id':'h'}],':example')
         report['observation_run_id']=batch_id;path.write_text(json.dumps(report))
         record_result(self.profile.root,batch_id,'h',report);finish(self.profile.root,batch_id)

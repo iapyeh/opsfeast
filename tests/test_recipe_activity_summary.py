@@ -8,6 +8,23 @@ from opsfeast.recipe_activity import activity_summary
 
 
 class ActivitySummaryTests(unittest.TestCase):
+    def test_plate_host_counts_track_execution_not_collection_coverage(self):
+        from opsfeast.recipe_activity import plate_host_counts, plate_host_lifecycle
+
+        tasks = [{'host_id': host, 'state': state} for host, state in (
+            ('ended', 'partial'), ('ended', 'failed'), ('active', 'running'),
+            ('active', 'queued'), ('waiting', 'queued'),
+        )]
+        entry = {'details': {'targets': []}}
+        running = plate_host_lifecycle({'state': 'running', 'tasks': tasks})
+        self.assertEqual(plate_host_counts(entry, running), {
+            'total_hosts': 3, 'completed_hosts': 1, 'incomplete_hosts': 1, 'waiting_hosts': 1,
+        })
+        ended = plate_host_lifecycle({'state': 'failed', 'tasks': tasks})
+        self.assertEqual(plate_host_counts(entry, ended), {
+            'total_hosts': 3, 'completed_hosts': 3, 'incomplete_hosts': 0, 'waiting_hosts': 0,
+        })
+
     def test_plate_gap_status_reads_saved_evidence_before_expansion(self):
         from opsfeast.recipe_activity import attach_plate_gap_status
 

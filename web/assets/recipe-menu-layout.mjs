@@ -1,27 +1,7 @@
-import {domains,renderLayout,renderPlate,renderCategoryEditor,renderScopeEditor,renderActiveRunLink,copy as c} from './locales/recipe-menu-zh-TW.mjs';
+import {renderLayout,renderPlate,renderScopeEditor,renderActiveRunLink} from './locales/recipe-menu-zh-TW.mjs';
+import {categoriesFor,filterRecipes,mealEntries,recipeEntries} from './recipe-discovery.mjs';
+import {agentMeal,plateEnabled} from './recipe-launch.mjs';
 
-const pathDomains={hardware:'hardware',storage:'storage',software:'software',network:'network',account:'identity',access:'identity',logging:'observability',time:'workloads',process:'workloads',service:'workloads',services:'workloads',database:'workloads',observability:'observability',analysis:'analysis'};
-export function recipeDomains(item) {
-  if(Object.hasOwn(item,'category_ids'))return item.category_ids.length?[...item.category_ids]:['custom'];
-  if(item.kind==='report')return ['reports'];
-  const found=new Set((item.capabilities||[]).map(id=>id.split('.')[0]).filter(id=>Object.hasOwn(domains,id)));
-  if(item.domain&&item.domain!=='custom'&&Object.hasOwn(domains,item.domain))found.add(item.domain);
-  if(!found.size){
-    const path=item.reference.slice(item.reference.indexOf(':')+1).split('/');
-    const inferred=pathDomains[path[0]]||(path[0]==='system'?pathDomains[path[1]]:null);
-    if(inferred)found.add(inferred);
-  }
-  return found.size?[...found]:['custom'];
-}
-export function groupRecipes(data) {
-  const grouped=Object.entries(domains).map(([id,title])=>({id,title,capabilities:(data.blueprint?.capabilities||[]).filter(c=>c.domain===id),bundle:[],user:[]}));
-  for(const category of data.custom_categories||[])grouped.push({...category,capabilities:[],bundle:[],user:[],user_defined:true});
-  for(const item of data.items.filter(i=>!i.is_meal))for(const domain of recipeDomains(item)){
-    const group=grouped.find(g=>g.id===domain);
-    if(group)group[item.source==='repository'?'bundle':'user'].push(item);
-  }
-  return grouped.filter(g=>!['reports','custom'].includes(g.id)||g.bundle.length||g.user.length);
-}
 export function hostSelection(data,selected,kind,id,checked) {
   const enabled=new Set(data.hosts.filter(h=>h.enabled!==false).map(h=>h.host_id));
   const names=kind==='all'?[...enabled]:kind==='group'?(data.groups||[]).find(g=>g.id===id)?.host_ids.filter(h=>enabled.has(h))||[]:[id];
@@ -48,7 +28,26 @@ export function readScopeEditors(root,allowed=null) {
   selections[section.dataset.scopeRef]={properties};
  }return selections;
 }
-export function mountMenuLayout(root,{data,profiles,profile,initialRecipe,initialMeal,e,onProfile,api,onExecute,storage=typeof sessionStorage==='undefined'?null:sessionStorage}) {
+export function bindRecipePicker(root,items) {
+ const query=root.querySelector('#recipe-plate-query'),category=root.querySelector('#recipe-plate-category');
+ const kind=root.querySelector('#recipe-plate-kind');
+ const choices=[...root.querySelectorAll('[data-choice]')];
+ const empty=root.querySelector('#recipe-choices-empty');
+ const filter=()=>{
+  if(category){
+   category.disabled=kind?.value==='meal';
+   if(category.disabled)category.value='';
+  }
+  const matches=new Set(filterRecipes(items,{q:query?.value,category:category?.value?[category.value]:[],kind:kind?.value??''}));
+  choices.forEach((row,i)=>{row.hidden=!matches.has(items[i]);});
+  if(empty)empty.hidden=matches.size>0;
+ };
+ query?.addEventListener('input',filter);
+ category?.addEventListener('change',filter);
+ kind?.addEventListener('change',filter);
+ filter();
+}
+export function mountMenuLayout(root,{data,profile,initialRecipe,initialMeal,e,onExecute,storage=typeof sessionStorage==='undefined'?null:sessionStorage}) {
  let selectedRecipes=new Set(),selectedHosts=new Set(),selectedMeals=new Set(),scopes={};
  let activeRun;
  const updateActiveRunLink=()=>{
@@ -62,52 +61,62 @@ export function mountMenuLayout(root,{data,profiles,profile,initialRecipe,initia
    const restored=applyUserSet(data,draft);selectedRecipes=restored.recipes;selectedHosts=restored.hosts;selectedMeals=restored.meals;scopes=draft.scopes||{};
   }
  }catch{}
- if(initialRecipe&&data.items.some(i=>i.reference===initialRecipe&&i.runnable&&i.launch?.mode!=='agent'))selectedRecipes.add(initialRecipe);
- if(initialMeal&&[...(data.sets||[]),...(data.user_sets||[])].some(s=>s.id===initialMeal))selectedMeals.add(initialMeal);
- const refresh=preferences=>{
-  selectedMeals=new Set([...selectedMeals].filter(id=>data.sets.some(s=>s.id===id)||preferences.sets.some(s=>s.id===id)));
-  data={...data,preferences,custom_categories:preferences.categories,user_sets:preferences.sets,items:data.items.map(i=>{const next={...i};delete next.category_ids;if(Object.hasOwn(preferences.assignments,i.reference))next.category_ids=preferences.assignments[i.reference];return next;})};render();
- };
- const mutation=(action,changes)=>api('/api/v1/recipe-menu/preferences',{profile,expected_revision:data.preferences.revision,action,changes});
- const render=()=>{
-  root.innerHTML=renderLayout(data,groupRecipes(data),profiles,profile,e);
-  updateActiveRunLink();
-  const update=()=>{
-   root.querySelectorAll('[data-dish]').forEach(input=>{input.checked=selectedRecipes.has(input.dataset.dish);input.closest('.menu-recipe').classList.toggle('is-selected',input.checked);});
-   root.querySelectorAll('[data-host]').forEach(input=>{input.checked=selectedHosts.has(input.dataset.host);});
-   const enabled=new Set(data.hosts.filter(h=>h.enabled!==false).map(h=>h.host_id));
-   const all=root.querySelector('[data-all-hosts]');if(all)Object.assign(all,selectionMark([...enabled],selectedHosts));
-   root.querySelectorAll('[data-group]').forEach(input=>{const group=(data.groups||[]).find(g=>g.id===input.dataset.group);Object.assign(input,selectionMark(group.host_ids.filter(id=>enabled.has(id)),selectedHosts));});
-   root.querySelector('#recipe-plate-content').innerHTML=renderPlate(data,selectedHosts,selectedRecipes,e,scopes,selectedMeals,profile);
-   root.querySelectorAll('[data-remove-meal]').forEach(button=>button.addEventListener('click',()=>{selectedMeals.delete(button.dataset.removeMeal);update();}));
-   root.querySelectorAll('[data-scope]').forEach(button=>button.addEventListener('click',()=>{
-    const item=data.items.find(i=>i.reference===button.dataset.scope),dialog=root.querySelector('#menu-editor-dialog'),content=root.querySelector('#menu-editor-content');
-    content.innerHTML=`<form id="menu-scope-form"><h2>${e(item.title)} · 採集欄位</h2>${renderScopeEditor(item,scopes[item.reference],e)}<p role="alert" id="menu-editor-error"></p><button class="button" type="submit">套用欄位選擇</button><button class="button" type="button" data-editor-cancel>取消</button></form>`;
-    content.querySelector('[data-editor-cancel]').addEventListener('click',()=>dialog.close());
-    content.querySelector('form').addEventListener('submit',event=>{event.preventDefault();try{const selection=readScopeEditors(content);delete scopes[item.reference];Object.assign(scopes,selection);dialog.close();update();}catch(error){content.querySelector('#menu-editor-error').textContent=error.message;}});dialog.showModal();
-   }));
-   try{storage?.setItem(key,JSON.stringify({recipes:[...selectedRecipes],hosts:[...selectedHosts],meals:[...selectedMeals],scopes}));}catch{}
-  };
-  root.querySelectorAll('[data-dish]').forEach(input=>input.addEventListener('change',()=>{input.checked?selectedRecipes.add(input.dataset.dish):selectedRecipes.delete(input.dataset.dish);update();}));
-  root.querySelectorAll('[data-set]').forEach(button=>button.addEventListener('click',()=>{selectedMeals.add(button.dataset.set);update();}));
-  root.querySelectorAll('[data-host], [data-group], [data-all-hosts]').forEach(input=>input.addEventListener('change',()=>{selectedHosts=hostSelection(data,selectedHosts,input.hasAttribute('data-all-hosts')?'all':input.hasAttribute('data-group')?'group':'host',input.dataset.group||input.dataset.host,input.checked);update();}));
-  root.querySelector('#menu-reset-plate')?.addEventListener('click',()=>{
-   selectedRecipes.clear();selectedHosts.clear();selectedMeals.clear();scopes={};update();
-  });
-  root.querySelector('#recipe-preview')?.addEventListener('click',()=>onExecute?.({meals:[...selectedMeals],hosts:[...selectedHosts],recipes:[...selectedRecipes].map(reference=>({reference,vars:{},inputs:[],...(scopes[reference]?{inventory_selection:scopes[reference]}:{})}))}));
-  if(api&&profile){
-   const dialog=root.querySelector('#menu-editor-dialog'),content=root.querySelector('#menu-editor-content');
-   const open=html=>{content.innerHTML=html;content.querySelector('[data-editor-cancel]').addEventListener('click',()=>dialog.close());dialog.showModal();};
-   const submit=handler=>async event=>{event.preventDefault();const button=event.submitter||event.target;button.disabled=true;try{const preferences=await handler();dialog.close();refresh(preferences);}catch(error){content.querySelector('#menu-editor-error').textContent=error.message;button.disabled=false;}};
-   root.querySelector('#menu-save-plate')?.addEventListener('click',()=>{storage?.setItem('opsfeast-meal-prefill:'+data.preferences.scope_id,JSON.stringify({title:'',description:'',recipes:[...selectedRecipes],meals:[...selectedMeals],selections:scopes}));location.href='/recipes?'+new URLSearchParams({profile,meal:'new'});});
-   root.querySelector('#menu-categories')?.addEventListener('click',()=>{
-    open(renderCategoryEditor(data.custom_categories||[],e));const form=content.querySelector('#menu-category-form');
-    form.elements.namedItem('id').addEventListener('change',()=>{const category=data.custom_categories.find(c=>c.id===form.elements.namedItem('id').value);form.elements.namedItem('title').value=category?.title||'';form.elements.namedItem('description').value=category?.description||'';});
-    form.addEventListener('submit',submit(()=>{const values=new FormData(form),id=values.get('id');return mutation(id?'category.update':'category.create',{...(id?{id}:{}),title:values.get('title').trim(),description:values.get('description')});}));
-   });
+ const recipes=recipeEntries(data);
+ const meals=mealEntries(data,recipes).map(meal=>agentMeal(meal,data)?{...meal,launch:{mode:'agent'}}:meal);
+ if(initialRecipe==='system/inventory/overview'){
+  initialMeal=initialMeal||'bundle:inventory-overview';
+  initialRecipe=null;
+ }
+ if(initialRecipe&&recipes.some(i=>i.reference===initialRecipe&&i.runnable&&plateEnabled(i)&&i.launch?.mode!=='agent'))selectedRecipes.add(initialRecipe);
+ if(initialMeal&&meals.some(meal=>meal.id===initialMeal&&plateEnabled(meal)))selectedMeals.add(initialMeal);
+ const items=[...meals,...recipes.filter(item=>!item.is_meal)]
+  .sort((a,b)=>a.reference.localeCompare(b.reference));
+ root.innerHTML=renderLayout(data,items,categoriesFor(data.custom_categories||data.preferences?.categories),profile,e);
+ bindRecipePicker(root,items);
+ updateActiveRunLink();
+ const update=()=>{
+  root.querySelectorAll('[data-dish]').forEach(input=>{input.checked=selectedRecipes.has(input.dataset.dish);input.closest('.menu-recipe').classList.toggle('is-selected',input.checked);});
+  root.querySelectorAll('[data-set]').forEach(input=>{input.checked=selectedMeals.has(input.dataset.set);input.closest('.menu-recipe').classList.toggle('is-selected',input.checked);});
+  root.querySelectorAll('[data-host]').forEach(input=>{input.checked=selectedHosts.has(input.dataset.host);});
+  const enabled=new Set(data.hosts.filter(h=>h.enabled!==false).map(h=>h.host_id));
+  const all=root.querySelector('[data-all-hosts]');if(all)Object.assign(all,selectionMark([...enabled],selectedHosts));
+  root.querySelectorAll('[data-group]').forEach(input=>{const group=(data.groups||[]).find(g=>g.id===input.dataset.group);Object.assign(input,selectionMark(group.host_ids.filter(id=>enabled.has(id)),selectedHosts));});
+  root.querySelector('#recipe-plate-content').innerHTML=renderPlate({...data,items:recipes},selectedHosts,selectedRecipes,e,scopes,selectedMeals,profile);
+  root.querySelectorAll('[data-remove-dish]').forEach(button=>button.addEventListener('click',()=>{selectedRecipes.delete(button.dataset.removeDish);update();}));
+  const blockedRecipes=recipes.filter(item=>selectedRecipes.has(item.reference)&&!plateEnabled(item));
+  const blockedMeals=meals.filter(item=>selectedMeals.has(item.id)&&!plateEnabled(item));
+  const blocked=root.querySelector('#recipe-plate-disabled');
+  if(blocked){
+   blocked.hidden=!blockedRecipes.length&&!blockedMeals.length;
+   blocked.textContent=blocked.hidden?'':`已選項目目前無法執行：${[...blockedRecipes,...blockedMeals].map(item=>item.title).join('、')}。請移出餐盤，或回 Recipes 調整啟用設定。`;
+   const preview=root.querySelector('#recipe-preview');
+   if(preview)preview.disabled=!blocked.hidden;
   }
-  update();
+  const hasMeal=selectedMeals.size>0||selectedRecipes.has('system/inventory/overview');
+  const saveButton=root.querySelector('#menu-save-plate'),saveHint=root.querySelector('#recipe-plate-save-hint');
+  if(saveButton)saveButton.disabled=hasMeal;
+  if(saveHint)saveHint.hidden=!hasMeal;
+  const disabledRecipes=new Set(recipes.filter(item=>!plateEnabled(item)).map(item=>item.reference));
+  root.querySelectorAll('[data-dish]').forEach(input=>{
+   if(disabledRecipes.has(input.dataset.dish))input.disabled=!input.checked;
+  });
+  root.querySelectorAll('[data-remove-meal]').forEach(button=>button.addEventListener('click',()=>{selectedMeals.delete(button.dataset.removeMeal);update();}));
+  root.querySelectorAll('[data-scope]').forEach(button=>button.addEventListener('click',()=>{
+   const item=data.items.find(i=>i.reference===button.dataset.scope),dialog=root.querySelector('#menu-editor-dialog'),content=root.querySelector('#menu-editor-content');
+   content.innerHTML=`<form id="menu-scope-form"><h2>${e(item.title)} · 採集欄位</h2>${renderScopeEditor(item,scopes[item.reference],e)}<p role="alert" id="menu-editor-error"></p><button class="button" type="submit">套用欄位選擇</button><button class="button" type="button" data-editor-cancel>取消</button></form>`;
+   content.querySelector('[data-editor-cancel]').addEventListener('click',()=>dialog.close());
+   content.querySelector('form').addEventListener('submit',event=>{event.preventDefault();try{const selection=readScopeEditors(content);delete scopes[item.reference];Object.assign(scopes,selection);dialog.close();update();}catch(error){content.querySelector('#menu-editor-error').textContent=error.message;}});dialog.showModal();
+  }));
+  try{storage?.setItem(key,JSON.stringify({recipes:[...selectedRecipes],hosts:[...selectedHosts],meals:[...selectedMeals],scopes}));}catch{}
  };
- render();
+ root.querySelectorAll('[data-dish]').forEach(input=>input.addEventListener('change',()=>{input.checked?selectedRecipes.add(input.dataset.dish):selectedRecipes.delete(input.dataset.dish);update();}));
+ root.querySelectorAll('[data-set]').forEach(input=>input.addEventListener('change',()=>{input.checked?selectedMeals.add(input.dataset.set):selectedMeals.delete(input.dataset.set);update();}));
+ root.querySelectorAll('[data-host], [data-group], [data-all-hosts]').forEach(input=>input.addEventListener('change',()=>{selectedHosts=hostSelection(data,selectedHosts,input.hasAttribute('data-all-hosts')?'all':input.hasAttribute('data-group')?'group':'host',input.dataset.group||input.dataset.host,input.checked);update();}));
+ root.querySelector('#menu-reset-plate')?.addEventListener('click',()=>{
+  selectedRecipes.clear();selectedHosts.clear();selectedMeals.clear();scopes={};update();
+ });
+ root.querySelector('#recipe-preview')?.addEventListener('click',()=>onExecute?.({meals:[...selectedMeals],hosts:[...selectedHosts],recipes:[...selectedRecipes].map(reference=>({reference,vars:{},inputs:[],...(scopes[reference]?{inventory_selection:scopes[reference]}:{})}))}));
+ root.querySelector('#menu-save-plate')?.addEventListener('click',()=>{if(selectedMeals.size||selectedRecipes.has('system/inventory/overview'))return;storage?.setItem('opsfeast-meal-prefill:'+data.preferences.scope_id,JSON.stringify({title:'',description:'',recipes:[...selectedRecipes],meals:[],selections:scopes}));location.href='/recipes?'+new URLSearchParams({profile,meal:'new'});});
+ update();
  return run=>{activeRun=run;updateActiveRunLink();};
 }

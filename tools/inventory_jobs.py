@@ -109,14 +109,16 @@ def collect_host(root, host, **options):
                 from recipe_runner import reporting
                 with reporting(False, 'inventory', host, sink=stage.progress):
                     result = _collect_with_observation(root, host, stage, **options)
-                stage.result(host, result, result.get('result_path'))
-                state = stage.finish([result], result_exit_code(result))
-                receipt = {'execution_id': stage.id, 'execution_status': state['status'], 'river': state['river']}
-                result['execution_receipt'] = {'schema_version': '0.1.0', **receipt}
-                if result.get('result_path'):
-                    from recipe_runner import save_receipt
-                    save_receipt(Path(result['result_path']), result)
-                return {**result, **receipt}
+                from observation_runs import publication_lock
+                with publication_lock(root):
+                    stage.result(host, result, result.get('result_path'))
+                    state = stage.finish([result], result_exit_code(result))
+                    receipt = {'execution_id': stage.id, 'execution_status': state['status'], 'river': state['river']}
+                    result['execution_receipt'] = {'schema_version': '0.1.0', **receipt}
+                    if result.get('result_path'):
+                        from recipe_runner import save_receipt
+                        save_receipt(Path(result['result_path']), result)
+                    return {**result, **receipt}
     return _collect_with_observation(root, host, None, **options)
 
 
@@ -151,15 +153,17 @@ def _collect_with_observation(root, host, stage, **options):
         raise
     finally:
         if own:
-            finish(root, run_id)
-            content = refresh_content(root)
-            from observation_runs import publish_execution
-            _,content = publish_execution(root,run_id,result_exit_code(result,content),content)
-            if result is not None:
-                result['content_update'] = content
-                if result.get('result_path'):
-                    from recipe_runner import save_receipt
-                    save_receipt(Path(result['result_path']),result)
+            from observation_runs import publication_lock
+            with publication_lock(root):
+                finish(root, run_id)
+                content = refresh_content(root)
+                from observation_runs import publish_execution
+                _,content = publish_execution(root,run_id,result_exit_code(result,content),content)
+                if result is not None:
+                    result['content_update'] = content
+                    if result.get('result_path'):
+                        from recipe_runner import save_receipt
+                        save_receipt(Path(result['result_path']),result)
 
 
 def _collect_host(root, host, *, jobs=None, properties=None, save=False, note='', trigger='manual',
@@ -285,7 +289,8 @@ def dispatch(root, *, dry_run=False, timeout=30, budget=90, threads=4, at=None, 
                 errors.mkdir(exist_ok=True)
                 failure = errors/(str(uuid4())+'.json')
                 from retention_store import atomic
-                atomic(failure,canonical({'host_id':host,'jobs':selected,'attempted_at':stamp,'error_type':result['error_type'],'reason':result['reason']})+'\n')
+                atomic(failure,canonical({'observation_run_id':run_id,'host_id':host,'jobs':selected,
+                    'attempted_at':stamp,'error_type':result['error_type'],'reason':result['reason']})+'\n')
             schedule.write_state(root,state)
             record_result(root,run_id,host,result)
             results.append(result)

@@ -505,7 +505,7 @@ hosts:
         with patch.object(recipe_cli, 'resolve_root', return_value=self.root), \
                 patch.object(recipe_cli.recipe_jobs, 'load', return_value=document), patch.object(recipe_cli, 'execute', return_value=0) as execute:
             self.assertEqual(self.capture(recipe_cli.main, ['jobs', 'run', 'demo', '--json'])[0], 0)
-            self.assertEqual(execute.call_args.kwargs, {'json_output': True})
+            self.assertEqual(execute.call_args.kwargs, {'json_output': True, 'resolve_meals': False})
             self.assertEqual(execute.call_args.args[1], document)
 
     def test_utility_readiness_author_and_skill_reports(self):

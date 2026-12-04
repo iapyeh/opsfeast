@@ -60,6 +60,14 @@ The joined execution object has status (success/failure), exit_code (0/1), compl
 
 After collection finalization and initial consumer dispatch, producers use record_execution/publish_execution to append an outcome to `observation_run_executions(sequence, run_id, payload)` in the same anchor archive. Each receipt and its update event commit atomically. Readers join the latest receipt. Publishing this final outcome can itself fail: one success-to-failure correction is appended, leaving a delivery event for repair. Later consumer retries/rebuilds may display the recorded failure but never turn a failed historical command into success. No final receipt means the outcome was not recorded, even if collection completed. This does not promise whole-Vault atomicity or automatic recovery after process/storage interruption.
 
+An administrator can [mark eligible standalone batches interrupted](web-workspace.md#mark-unfinished-observation-batches-as-interrupted).
+`status: interrupted` contains an `interrupted_at` review timestamp and keeps
+`completed_at: null` because the worker's actual end time is unknown. Saved
+target outcomes stay intact. Pending targets become failed with
+`execution_marked_interrupted`. New runs record a local `worker_pid` for
+liveness checks. The mark queues `retention.run.updated` and preserves raw
+results and retained observations.
+
 ## Attention evidence and Vault pages
 
 Inventory saves its actual validated Attention policy and evaluated findings in each target, with source/baseline timestamps and record IDs. Evaluation may use older inventory groups at or before the target observation time; it does not use later observations. A later policy change or collection affects current host views, while this saved execution evidence remains unchanged. Findings are threshold hints, not live monitoring or a full health assessment. See [threshold semantics](inventory-jobs.md#attention-thresholds).
@@ -104,4 +112,4 @@ raw files or retention. See [the CLI identity policy](cli.md#role-aware-collecti
 
 New generic recipe targets may also save optional `assessment` and `execution_identity`. These come from the same completed attempt and survive removal/archival of its raw file; they are never reconstructed from another run. Compact observation views expose the same optional fields. Fixed operation and storage failures retain precedence over recipe-owned labels. See [results and accounts](recipe-results-and-accounts.md) for schemas, interpretation and verification.
 
-*Last modified: 2026-11-24 10:33:46*
+*Last modified: 2026-11-30 17:16:53*

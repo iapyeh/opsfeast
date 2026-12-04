@@ -14,11 +14,18 @@ import uuid
 VERSION = '0.2.0'
 BLOCK_LIMIT = 32 * 1024 * 1024
 SESSION_LIMIT = 64 * 1024 * 1024
+BLOCKS_PER_PAGE = 2000
 PREVIEW = 1024
 KINDS = {'command', 'stdout', 'stderr', 'identity', 'analysis', 'authorization', 'error', 'status', 'form'}
 FINISH = {'completed', 'failed', 'interrupted', 'cancelled'}
 
 class RecordError(ValueError): pass
+
+class ConsoleDeleteBusy(RecordError):
+    def __init__(self, reason, created_at):
+        super().__init__('activity_execution_in_progress')
+        self.reason = reason
+        self.created_at = created_at
 
 def now(): return datetime.now(timezone.utc).isoformat(timespec='milliseconds')
 
@@ -59,6 +66,19 @@ def time_value(value):
         return dt
     except (ValueError,TypeError): raise RecordError('invalid_time') from None
 
+
+def profile_sessions(records, profile, hosts):
+    sessions = {}
+    for host in hosts:
+        cursor = None
+        while True:
+            page = records.list_sessions(profile + ' / ' + host, limit=100, before=cursor)
+            sessions.update((item['session_id'], item) for item in page['sessions'])
+            cursor = page['next_cursor']
+            if cursor is None:
+                break
+    return sessions
+
 def form_schema(value):
     exact(value,'fields choices expires_at')
     if value['expires_at'] is not None: time_value(value['expires_at'])
@@ -95,12 +115,15 @@ class Records:
             db.executescript('''
             CREATE TABLE IF NOT EXISTS session(id TEXT PRIMARY KEY,metadata TEXT NOT NULL,seq INTEGER NOT NULL,bytes INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS block(session TEXT, id TEXT, position INTEGER, kind TEXT,title TEXT,status TEXT,revision INTEGER,content BLOB,lines INTEGER,form TEXT,response TEXT,created_at TEXT, PRIMARY KEY(session,id));
+            CREATE INDEX IF NOT EXISTS block_position ON block(session, position);
             CREATE TABLE IF NOT EXISTS event(session TEXT,seq INTEGER,stored TEXT,PRIMARY KEY(session,seq));
             CREATE TABLE IF NOT EXISTS request(session TEXT,id TEXT,digest TEXT,result TEXT,PRIMARY KEY(session,id));
             CREATE TABLE IF NOT EXISTS session_target(session TEXT,target_id TEXT,PRIMARY KEY(session,target_id));
             CREATE INDEX IF NOT EXISTS session_target_host ON session_target(target_id,session);
             CREATE TABLE IF NOT EXISTS block_target(session TEXT,block TEXT,target_id TEXT,PRIMARY KEY(session,block));
             CREATE TABLE IF NOT EXISTS block_recipe_trace(session TEXT,block TEXT,trace TEXT,PRIMARY KEY(session,block));
+            CREATE TABLE IF NOT EXISTS session_worker(session TEXT,pid INTEGER,PRIMARY KEY(session,pid));
+            CREATE TABLE IF NOT EXISTS deleted_session(id TEXT PRIMARY KEY);
             ''')
         os.chmod(self.path,0o600)
     @contextmanager
@@ -133,7 +156,7 @@ class Records:
         if result['form'] and result['form']['expires_at']:
             result['expired']=time_value(result['form']['expires_at'])<=datetime.now(timezone.utc)
         return result
-    def create(self,body,*,recipe_execution=False):
+    def create(self,body,*,recipe_execution=False,worker_pid=None):
         shared=isinstance(body,dict) and 'targets' in body
         exact(body,'session_id title host_id work_id'+(' targets' if shared else ''))
         if shared:body={**body,'targets':targets(body['targets'], 10000 if recipe_execution else 16)}
@@ -141,6 +164,8 @@ class Records:
         if body['work_id'] is not None:identifier(body['work_id'])
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT 1 FROM deleted_session WHERE id=?',(sid,)).fetchone():
+                raise RecordError('unknown_session')
             prior=db.execute('SELECT metadata FROM session WHERE id=?',(sid,)).fetchone()
             if prior:
                 metadata=json.loads(prior[0])
@@ -148,13 +173,99 @@ class Records:
             else:db.execute('INSERT INTO session VALUES(?,?,0,0)',(sid,json.dumps({**body,'created_at':now(),'evidence_source':'agent_reported'})))
             if shared:
                 db.executemany('INSERT OR IGNORE INTO session_target VALUES(?,?)',[(sid,t['id']) for t in body['targets']])
+            if worker_pid is not None:
+                db.execute('INSERT OR IGNORE INTO session_worker VALUES(?,?)', (sid, worker_pid))
         return self.snapshot(sid)
-    def snapshot(self,sid):
+
+    def register_worker(self, sid, body):
+        exact(body, 'pid')
+        pid = body['pid']
+        if type(pid) is not int or not 0 < pid < 2**31:
+            raise RecordError('invalid_worker_pid')
         with self.db() as db:
-            db.execute('BEGIN');row=self._session(db,sid)
-            ids=db.execute('SELECT id FROM block WHERE session=? ORDER BY position',(sid,)).fetchall()
-            blocks=[self._summary(db,sid,r[0]) for r in ids]
-            return {'protocol_version':VERSION,'session':{**json.loads(row['metadata']),'bytes':row['bytes']},'seq':row['seq'],'blocks':blocks}
+            db.execute('BEGIN IMMEDIATE')
+            self._session(db, sid)
+            db.execute('INSERT OR IGNORE INTO session_worker VALUES(?,?)', (sid, pid))
+        return {'registered': True}
+
+    def release_worker(self, sid, pid):
+        with self.db() as db:
+            db.execute('DELETE FROM session_worker WHERE session=? AND pid=?', (sid, pid))
+
+    def validate_activity_deletion(self, db, sid, profile, hosts, *, execution=False):
+        row = db.execute('SELECT metadata FROM session WHERE id=?', (identifier(sid),)).fetchone()
+        if not row:
+            return False
+        metadata = json.loads(row['metadata'])
+        prefix = profile + ' / '
+        main = metadata['host_id']
+        participants = metadata.get('targets', [])
+        indexed = {row[0] for row in db.execute('SELECT target_id FROM session_target WHERE session=?', (sid,))}
+        primary_in_profile = (main.startswith(prefix) and (execution or main.removeprefix(prefix) in hosts)
+                              or execution and main == f'Controller ({profile})')
+        shared_in_profile = (participants and (' / ' not in main or main in indexed)
+                             and (execution or any(target['host_id'] in hosts for target in participants)))
+        if (any(target['profile'] != profile or target['id'] != prefix + target['host_id']
+                for target in participants)
+                or indexed != {target['id'] for target in participants}
+                or not (shared_in_profile if participants else primary_in_profile)):
+            raise RecordError('activity_outside_profile')
+        workers = list(db.execute('SELECT pid FROM session_worker WHERE session=?', (sid,)))
+        for (pid,) in workers:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                continue
+            except PermissionError:
+                pass
+            raise ConsoleDeleteBusy('console_worker_active', metadata['created_at'])
+        for activity in [metadata.get('activity'), *metadata.get('target_activities', {}).values()]:
+            if activity and activity['state'] == 'thinking' and time_value(activity['expires_at']) > datetime.now(timezone.utc):
+                raise ConsoleDeleteBusy('console_activity_active', metadata['created_at'])
+        for status, form in db.execute("SELECT status,form FROM block WHERE session=? AND status IN ('waiting','streaming')", (sid,)):
+            if status == 'streaming' and (execution or workers):
+                continue
+            expires = json.loads(form).get('expires_at') if form else None
+            if not expires or time_value(expires) > datetime.now(timezone.utc):
+                reason = 'console_form_waiting' if status == 'waiting' else 'console_output_open'
+                raise ConsoleDeleteBusy(reason, metadata['created_at'])
+        return True
+
+    def delete_activity_sessions(self, db, identifiers):
+        for sid in identifiers:
+            for table in ('block_recipe_trace', 'block_target', 'session_target', 'request', 'event', 'block', 'session_worker'):
+                db.execute(f'DELETE FROM {table} WHERE session=?', (sid,))
+            db.execute('DELETE FROM session WHERE id=?', (sid,))
+            db.execute('INSERT INTO deleted_session VALUES(?)', (sid,))
+    def cursor(self, sid, block_id=None):
+        with self.db() as db:
+            db.execute('BEGIN')
+            seq = self._session(db, sid)['seq']
+            if block_id is not None:
+                self._block(db, sid, block_id)
+            return seq
+
+    def snapshot(self, sid, page=None, block_id=None):
+        with self.db() as db:
+            db.execute('BEGIN')
+            row = self._session(db, sid)
+            session = {**json.loads(row['metadata']), 'bytes': row['bytes']}
+            if block_id is not None:
+                self._block(db, sid, block_id)
+                return {'protocol_version': VERSION, 'session': session, 'seq': row['seq'],
+                        'blocks': [self._summary(db, sid, block_id)]}
+            total = db.execute('SELECT coalesce(max(position),0) FROM block WHERE session=?', (sid,)).fetchone()[0]
+            pages = max(1, (total + BLOCKS_PER_PAGE - 1) // BLOCKS_PER_PAGE)
+            page = pages if page is None else page
+            if type(page) is not int or not 1 <= page <= pages:
+                raise RecordError('unknown_page')
+            first = (page - 1) * BLOCKS_PER_PAGE + 1
+            ids = db.execute('SELECT id FROM block WHERE session=? AND position BETWEEN ? AND ? ORDER BY position',
+                             (sid, first, first + BLOCKS_PER_PAGE - 1))
+            return {'protocol_version': VERSION, 'session': session, 'seq': row['seq'],
+                    'blocks': [self._summary(db, sid, block[0]) for block in ids],
+                    'pagination': {'page': page, 'page_size': BLOCKS_PER_PAGE,
+                                   'total_pages': pages, 'total_blocks': total}}
     def recipe_trace_snapshot(self, sid, *, target_id=None, reference=None):
         with self.db() as db:
             db.execute('BEGIN')
@@ -267,14 +378,13 @@ class Records:
         def apply(db):
             self._target(db,sid,body.get('target_id'))
             if db.execute('SELECT 1 FROM block WHERE session=? AND id=?',(sid,bid)).fetchone():raise RecordError('block_exists')
-            count=db.execute('SELECT count(*) FROM block WHERE session=?',(sid,)).fetchone()[0]
-            if count>=2000:raise RecordError('block_count_limit')
+            position=db.execute('SELECT coalesce(max(position),0)+1 FROM block WHERE session=?',(sid,)).fetchone()[0]
             if self._session(db,sid)['bytes']+len(raw)>SESSION_LIMIT:raise RecordError('session_limit_reached')
             if kind in ('command','analysis','status','authorization','error','form'):
                 activity=json.loads(self._session(db,sid)['metadata']).get('activity')
                 if body.get('target_id') is not None:self._set_activity(db,sid,'idle',0,body['target_id'])
                 elif activity and activity['state']=='thinking':self._set_activity(db,sid,'idle',0)
-            db.execute('INSERT INTO block VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',(sid,bid,count+1,kind,body['title'],'waiting' if form else 'streaming',1,raw,raw.count(b'\n'),json.dumps(form) if form else None,None,now()))
+            db.execute('INSERT INTO block VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',(sid,bid,position,kind,body['title'],'waiting' if form else 'streaming',1,raw,raw.count(b'\n'),json.dumps(form) if form else None,None,now()))
             if body.get('target_id') is not None:db.execute('INSERT INTO block_target VALUES(?,?,?)',(sid,bid,body['target_id']))
             if recipe_trace is not None:
                 db.execute('INSERT INTO block_recipe_trace VALUES(?,?,?)',(sid,bid,json.dumps(recipe_trace)))
