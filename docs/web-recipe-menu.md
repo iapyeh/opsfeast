@@ -23,8 +23,8 @@ fingerprinted Recipe.
 
 
 `/recipes` is the Recipe and meal index. Each Recipe category shows its capability descriptions and its entries. Bundled
-and user meals appear in a separate Meals section. **Create meal** is in its
-header. Each row has a management menu for its available actions. Tables show name, type,
+and user meals appear in a separate Meals section. **Create meal** in its
+header opens the editor in a separate browser window. Each row has a management menu for its available actions. Tables show name, type,
 source, purpose, and controls to enable or disable the entry on this Profile's
 Web plate and change its categories. Search and filters apply to all entries.
 Names open dedicated pages. The category guide displays coverage descriptions.
@@ -41,10 +41,12 @@ sources without clearing filters.
 execution plate**. Recipe previews continue updating at the same stable URL and
 have no add/run action. See [definition authoring](recipe-definition-authoring.md).
 
-`/recipes?meal=ID` owns meal contents, incoming user-meal references, modification,
-confirmed deletion and **Add to execution plate**. The Meals list provides direct
-access to the editor and the same Profile-scoped deletion confirmation. `/recipes?meal=new` opens its
-creation page. The management menu edits Bundle presets in the current Profile.
+`/recipes?meal=ID` shows meal contents, incoming user-meal references and **Add
+to execution plate**. The Meals list menu lets operators enable, disable or copy
+any meal, and open the editor for Profile meals. Delete a Profile meal from its
+detail page after confirming. **Copy** opens a new meal form with the original
+description, direct Recipe members and field scopes filled in. Saving creates a
+new Profile meal. Bundle meals are read-only in the Web editor.
 Executable Recipe definitions are edited through their own authoring workflow. User
 meal edits retain their ID and validate the entire reference graph, available
 recipe members and field scopes before a revision-checked atomic write. Saved
@@ -71,6 +73,7 @@ Only the later reviewed and human-authorized start may run commands.
 | Recipe and meal index, including incomplete definitions | `/recipes` |
 | Meal review/management | `/recipes?meal=ID` |
 | Create meal | `/recipes?meal=new` |
+| Copy meal to a new Profile meal | `/recipes?meal=new&copy=ID` |
 | Exact recipe review | `/recipes?recipe=REFERENCE` |
 | Compose this execution | `/recipe-plate` |
 | Add one runnable recipe | `/recipe-plate?add=REFERENCE` |
@@ -919,4 +922,4 @@ Meals retain static readiness but suppress Web launch when a nested recipe needs
 an agent. See [launch guidance 0.1.0](python-workflows.md#agent-conversation-as-the-launch-surface)
 for fields, API readiness semantics, errors and authorization limits.
 
-*Last modified: 2026-12-04 16:01:03*
+*Last modified: 2026-12-04 17:00:01*

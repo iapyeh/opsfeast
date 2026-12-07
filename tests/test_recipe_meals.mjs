@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mealEntries,filterRecipes} from '../web/assets/recipe-discovery.mjs';
-import {renderMealDetail,readMealForm,confirmMealDeletion} from '../web/assets/recipe-meals.mjs';
+import {renderMealDetail,readMealForm,confirmMealDeletion,mountMealDetail} from '../web/assets/recipe-meals.mjs';
 import {renderRecipeTable} from '../web/assets/recipe-catalog.mjs';
 import {renderSetEditor} from '../web/assets/locales/recipe-menu-zh-TW.mjs';
 import {loginDestination} from '../web/assets/login-navigation.mjs';
@@ -15,7 +15,9 @@ test('combined list is a table of review links with Profile preference controls'
  assert.doesNotMatch(html,/加入執行餐盤|修改套餐|刪除套餐/);
  assert.match(html,/data-entry-kind="meal" data-entry-ref="child"[^]*data-entry-action="enabled"/);
  assert.equal([...html.matchAll(/data-entry-action="categories"/g)].length,1);
- assert.equal([...html.matchAll(/data-entry-action="delete"/g)].length,3);
+ assert.equal([...html.matchAll(/>複製<\/a>/g)].length,3);
+ assert.equal([...html.matchAll(/>修改<\/a>/g)].length,2);
+ assert.doesNotMatch(html,/data-entry-action="delete"|meal=bundle%3Afoundation[^"]*edit=1/);
  assert.match(html,/meal=child[^"]*edit=1|edit=1[^"]*meal=child/);
  assert.deepEqual(filterRecipes(meals,{kind:'meal'}).map(m=>m.id),['bundle:foundation','child','parent']);
 });
@@ -33,11 +35,26 @@ test('meals ignore legacy categories and still propagate disabled members',()=>{
  assert.equal(outer.has_disabled_member,true);
  assert.doesNotMatch(renderMealDetail(outer,data,{e,profile:'main'}),/加入執行餐盤/);
 });
-test('meal detail exposes Profile edit and delete actions for built-in and custom meals',()=>{
+test('meal detail exposes edit and delete only for custom meals',()=>{
  const meals=mealEntries(data),html=renderMealDetail(meals.find(m=>m.id==='child'),data,{e,profile:'qa&profile'});
  assert.match(html,/id="meal-edit"/);assert.match(html,/id="meal-delete"/);assert.match(html,/\/recipe-plate\?meal=child&amp;profile=qa%26profile/);
  assert.match(html,/meal=parent/);assert.match(html,/Child &lt;meal&gt;/);assert.doesNotMatch(html,/<meal>/);
- const bundle=renderMealDetail(meals[0],data,{e,profile:'main'});assert.match(bundle,/id="meal-edit"[^]*id="meal-delete"/);
+ const bundle=renderMealDetail(meals[0],data,{e,profile:'main'});assert.doesNotMatch(bundle,/id="meal-(edit|delete)"/);
+});
+test('copy opens a prefilled new meal form without writing preferences',()=>{
+ const recipe={...data.items[0],inventory_catalog:{jobs:{probe:{enabled:true}},properties:{fan:{job:'probe'}}}};
+ const meal={...child,id:'bundle:fixture',selections:{':valid':{properties:['fan']}}};
+ const form={querySelector(){return this;},querySelectorAll(){return [];},addEventListener(){}};
+ const editor={querySelector:()=>form};
+ const root={querySelector:selector=>selector==='#meal-editor'?editor:null};
+ const api=()=>assert.fail('Opening a copy must not write preferences');
+ mountMealDetail(root,{data:{...data,items:[recipe],sets:[meal]},id:'new',copy:meal.id,profile:'main',e,api});
+ assert.match(editor.innerHTML,/Child &lt;meal&gt;（副本）/);
+ assert.match(editor.innerHTML,/name="description"[^>]*>Synthetic/);
+ assert.match(editor.innerHTML,/data-dish=":valid" checked/);
+ assert.match(editor.innerHTML,/data-scope-property value="fan" checked/);
+ mountMealDetail(root,{data:{...data,items:[recipe],sets:[meal]},id:meal.id,edit:true,profile:'main',e,api});
+ assert.doesNotMatch(root.innerHTML,/id="meal-(edit|delete)"/);
 });
 test('meal editor uses the plate picker, without new nested members',()=>{
  const html=renderSetEditor(data,child,e,{heading:'修改套餐'});
@@ -55,7 +72,7 @@ test('meal form emits only definition and selected scopes, never host/privilege 
  try{assert.deepEqual(readMealForm(form,['bundle:foundation']),{title:'Updated meal',description:'Description',recipes:[':valid'],meals:['bundle:foundation'],selections:{}});}finally{globalThis.FormData=previous;}
 });
 test('login preserves exact meal management and plate destinations',()=>{
- for(const next of ['/recipes?meal=new','/recipes?meal=bundle%3Afoundation','/recipes?kind=meal','/recipe-plate?meal=child'])assert.equal(loginDestination('?next='+encodeURIComponent(next)),next);
+ for(const next of ['/recipes?meal=new','/recipes?meal=new&copy=bundle%3Afoundation','/recipes?meal=child&edit=1','/recipes?meal=bundle%3Afoundation','/recipes?kind=meal','/recipe-plate?meal=child'])assert.equal(loginDestination('?next='+encodeURIComponent(next)),next);
 });
 
 test('nested agent meals retain static readiness but offer recipe prompts rather than Web execution',()=>{

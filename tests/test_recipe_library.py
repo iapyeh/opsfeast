@@ -336,6 +336,18 @@ groups:
         with self.assertRaises(ConfigError):preferences.inspect(self.profile)
 
 
+class RecipeMealLoginTests(unittest.TestCase):
+    def test_copy_and_edit_return_to_exact_local_recipe_pages(self):
+        from opsfeast.web.security import login_destination
+
+        copy = '/recipes?meal=new&copy=bundle%3Afoundation&profile=main'
+        edit = '/recipes?meal=custom&edit=1&profile=main'
+        for path in (copy, edit):
+            self.assertEqual(login_destination(path), path)
+        for path in (copy + '&copy=other', edit + '#form', 'https://outside.invalid' + copy):
+            self.assertEqual(login_destination(path), '/workspace')
+
+
 import test_web_preview as web
 
 @unittest.skipUnless(web.WEB_AVAILABLE,'optional Web requirements absent')

@@ -67,7 +67,7 @@ test('catalog controls switch assets, preserve checked facets and show an empty 
  assert.match(root.innerHTML,/分類與標籤/);
  assert.doesNotMatch(root.innerHTML,/清單管理/);
  assert.match(root.innerHTML,/id="recipe-list-heading">Recipe<\/h2>[^]*管理自訂分類/);
- assert.match(root.innerHTML,/id="recipe-meals-heading">套餐<\/h2>[^]*meal=new[^]*建立套餐/);
+ assert.match(root.innerHTML,/id="recipe-meals-heading">套餐<\/h2>[^]*meal=new[^>]*target="_blank" rel="noopener">建立套餐/);
  assert.match(results.innerHTML,/<details[^>]*data-domain="storage" open[^]*Disk and RAID/);
  assert.match(results.innerHTML,/Execution summary/);
  assert.doesNotMatch(results.innerHTML,/Overview/);

@@ -2,7 +2,7 @@ import {mountRecipeDetail} from './recipe-detail.mjs';
 import {categoriesFor,entryKind,filterRecipes,mealEntries,recipeDomains,recipeEntries} from './recipe-discovery.mjs';
 import {recipeTags,renderCategoryEditor,renderCategoryGuide} from './locales/recipe-menu-zh-TW.mjs';
 import {workspaceUrl} from './workspace-url.mjs';
-import {applyMealPreferences,confirmMealDeletion,mountMealDetail} from './recipe-meals.mjs';
+import {applyMealPreferences,mountMealDetail} from './recipe-meals.mjs';
 
 const tagFacets=['action','topic'];
 const checkboxFacets=['asset','category',...tagFacets];
@@ -11,13 +11,14 @@ const selectFacets=['source','kind'];
 function renderEntryActions(item,e,profile,id) {
  const enabled=item.plate_enabled!==false;
  const recipe=entryKind(item)==='recipe';
- const editableMeal=item.entry_kind==='meal';
+ const meal=item.entry_kind==='meal';
  return `<div class="recipe-catalog-row-actions">
  <button type="button" class="button recipe-catalog-row-menu" popovertarget="${e(id)}" aria-label="管理 ${e(item.title)}">管理</button>
  <div id="${e(id)}" popover class="recipe-catalog-row-popover recipe-catalog-manage-actions">
  <button type="button" data-entry-action="enabled">${enabled?'停用':'啟用'}</button>
  ${recipe?'<button type="button" data-entry-action="categories">修改分類</button>':''}
- ${editableMeal?`<a href="${e(workspaceUrl('/recipes',profile,{meal:item.reference,edit:'1'}))}">修改</a><button type="button" data-entry-action="delete">刪除</button>`:''}
+ ${meal?`<a href="${e(workspaceUrl('/recipes',profile,{meal:'new',copy:item.reference}))}">複製</a>`:''}
+ ${meal&&item.source==='profile'?`<a href="${e(workspaceUrl('/recipes',profile,{meal:item.reference,edit:'1'}))}">修改</a>`:''}
  </div></div>`;
 }
 
@@ -42,7 +43,7 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
   const profile=profiles.default_profile,query=new URLSearchParams(search);
   if(query.get('recipe'))return mountRecipeDetail(root,{profile,reference:query.get('recipe'),e,api});
   const data=await api('/api/v1/recipe-menu'+(profile?'?'+new URLSearchParams({profile}):''));
-  if(query.get('meal'))return mountMealDetail(root,{data,id:query.get('meal'),edit:query.get('edit')==='1',profile,e,api});
+  if(query.get('meal'))return mountMealDetail(root,{data,id:query.get('meal'),edit:query.get('edit')==='1',copy:query.get('copy'),profile,e,api});
   let preferences=data.preferences;
   root.innerHTML=`<div class="page-heading recipe-catalog-heading">
   <h1>Recipes</h1>
@@ -69,7 +70,7 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
   ${profile?'<p class="field-hint">啟用開關適用於此 Profile 的網頁餐盤。執行仍需通過 Recipe 檢查並確認本次選擇。</p>':''}
   <p role="status" id="recipe-catalog-save-status"></p>
   </div>
-  <section class="panel" id="recipe-meals-section" aria-labelledby="recipe-meals-heading" hidden><div class="panel-heading recipe-catalog-section-heading"><h2 id="recipe-meals-heading">套餐</h2>${profile?`<a class="button" href="${e(workspaceUrl('/recipes',profile,{meal:'new'}))}">建立套餐</a>`:''}</div><div id="recipe-meals-list"></div></section>
+  <section class="panel" id="recipe-meals-section" aria-labelledby="recipe-meals-heading" hidden><div class="panel-heading recipe-catalog-section-heading"><h2 id="recipe-meals-heading">套餐</h2>${profile?`<a class="button" id="recipe-meal-create" href="${e(workspaceUrl('/recipes',profile,{meal:'new'}))}" target="_blank" rel="noopener">建立套餐</a>`:''}</div><div id="recipe-meals-list"></div></section>
   <section id="recipe-catalog-section" aria-labelledby="recipe-list-heading"><div class="panel-heading recipe-catalog-section-heading"><h2 id="recipe-list-heading">Recipe</h2>${profile?'<button type="button" class="button" id="recipe-catalog-categories">管理自訂分類</button>':''}</div><div id="recipe-category-guide"></div></section>
   <dialog id="catalog-editor"><div id="catalog-editor-content"></div></dialog>`;
   for(const key of selectFacets)root.querySelector('#recipe-catalog-'+key).value=query.get(key)||'';
@@ -85,6 +86,14 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
   const guide=root.querySelector('#recipe-category-guide');
   const mealsSection=root.querySelector('#recipe-meals-section');
   const mealsList=root.querySelector('#recipe-meals-list');
+  root.querySelector('#recipe-meal-create')?.addEventListener('click',event=>{
+   if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+   const editor=window.open('','_blank','popup,width=1080,height=850');
+   if(!editor)return;
+   event.preventDefault();
+   editor.opener=null;
+   editor.location.replace(event.currentTarget.href);
+  });
   const closed=new Set();
   const loadResults=()=>{
    const recipes=recipeEntries(data);
@@ -186,14 +195,6 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
    button.closest('.recipe-catalog-row-popover')?.hidePopover?.();
    const status=root.querySelector('#recipe-catalog-save-status');
    status.textContent='';
-   if(button.dataset.entryAction==='delete'){
-    if(item.entry_kind!=='meal')return;
-    confirmMealDeletion(dialog,content,item,data,e,async()=>{
-     await savePreferences('set.delete',{id:reference});
-     status.textContent=`已刪除「${item.title}」。`;
-    });
-    return;
-   }
    if(button.dataset.entryAction==='enabled'){
     const enabled=item.plate_enabled===false;
     const action=enabled?'啟用':'停用';

@@ -22,7 +22,7 @@ For readable Recipe review, use [purpose/metadata/composition and execution-gap 
 Use [unified Recipe definition authoring](recipe-definition-authoring.md): every recipe uses descriptor 0.3.0 and the same detail/content interface, with blank fields allowed. Reuse `opsfeast.recipe_authoring.new_definition/inspect/save` and its always-JSON module CLI; save milestones with the descriptor digest. No separate draft lifecycle/page, promotion or automatic placeholder exists. A valid real entrypoint and its existing runner contract enable execution actions. Preserve private bindings; authoring never authorizes execution.
 
 
-[Meal management](web-recipe-menu.md#recipes-review-and-execution-plate) uses the simple combined `/recipes` index and dedicated `?meal=ID` / `?meal=new` pages. Existing `opsfeast.menu_preferences.inspect/mutate/expand` and preferences POST now support `set.update` with complete definition fields plus stable ID. Graph/field validation, optimistic revisions and backups remain shared. Bundle meals are read-only, deletions clean incoming references, and edits invalidate old execution previews; no hosts or execution authority are saved.
+[Meal management](web-recipe-menu.md#recipes-review-and-execution-plate) starts from `/recipes`. Open `?meal=new` to create a Profile meal or `?meal=new&copy=ID` to prefill it with a meal’s direct Recipe members and field scopes. Edit or delete a Profile meal from `?meal=ID`. Bundle meal contents are read-only in the Web editor. Reuse `opsfeast.menu_preferences.inspect/mutate/expand` and the preferences POST for revision-checked writes. Deletions clean incoming references and edits invalidate stale previews. A saved meal contains no hosts and grants no execution authority.
 
 
 [Recipe discovery/review and execution plate](web-recipe-menu.md#recipes-review-and-execution-plate) are separate Web entrances: `/recipes` lists all cataloged recipes, including incomplete definitions; `/recipe-plate` owns composition, confirmed execution, saved rivers and report views. Reuse GET `/api/v1/recipe-menu` for source/status/errors and classification; the existing Python catalog and execution APIs are unchanged.
@@ -1030,4 +1030,4 @@ grouped routine workers. Reuse existing recipe-runs reads for that selection; it
 not an installable Recipe or a CLI resume reference. Report Agent/multiple stages
 remain unsupported. Preserve user/external Recipes and historical data.
 
-*Last modified: 2026-12-03 11:44:27*
+*Last modified: 2026-12-07 14:18:46*

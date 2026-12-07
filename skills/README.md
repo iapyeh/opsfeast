@@ -31,7 +31,7 @@ history. ESXi sources are IPv4-only; loopback is excluded from reference views.
 
 # AI Agent Guidance
 
-For reusable meal creation/modification/deletion, use the [recipes skill](opsfeast-recipes/SKILL.md) and [dedicated meal pages/shared preferences API](../docs/web-recipe-menu.md#recipes-review-and-execution-plate). The combined Recipes/meal index lists names; per-item operations stay on their own pages.
+For reusable meal creation, copying, modification and deletion, use the [recipes skill](opsfeast-recipes/SKILL.md) and [meal pages and preferences API](../docs/web-recipe-menu.md#recipes-review-and-execution-plate). Start from the Recipes index or open the Profile meal’s detail page to edit it or confirm deletion.
 
 
 For Web recipe review versus execution, route through the [recipes skill](opsfeast-recipes/SKILL.md): `/recipes` includes definitions and review pages; `/recipe-plate` owns the current selection and saved execution rivers. See [canonical paths](../docs/web-recipe-menu.md#recipes-review-and-execution-plate).
@@ -406,4 +406,4 @@ for ordered Agent/Python stages, including a threaded System configuration
 Inventory stage. Agent stages explicitly record their progress and hand off
 through the original execution ID.
 
-*Last modified: 2026-12-02 17:46:23*
+*Last modified: 2026-12-07 14:18:46*

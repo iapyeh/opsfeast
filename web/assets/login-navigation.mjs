@@ -19,7 +19,7 @@ export function loginDestination(search) {
   }
   if(typeof next==='string'&&(next==='/logs'||next.startsWith('/logs?')||next==='/recipes'||next.startsWith('/recipes?')||next==='/recipe-plate'||next.startsWith('/recipe-plate?'))){
     const target=new URL(next,'http://local.invalid'), keys=[...target.searchParams.keys()];
-    const allowed=target.pathname==='/recipes'?['profile','recipe','meal','q','source','status','category','kind']:target.pathname==='/recipe-plate'?['profile','add','meal','run','history','report','artifact']:['profile','entry','result'];
+    const allowed=target.pathname==='/recipes'?['profile','recipe','meal','copy','edit','q','source','status','category','kind']:target.pathname==='/recipe-plate'?['profile','add','meal','run','history','report','artifact']:['profile','entry','result'];
     if(target.origin==='http://local.invalid'&&['/logs','/recipes','/recipe-plate'].includes(target.pathname)&&!target.hash&&
        keys.every(key=>allowed.includes(key))&&new Set(keys).size===keys.length)return target.pathname+target.search;
   }
