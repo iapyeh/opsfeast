@@ -174,6 +174,8 @@ def preflight(root, host, recipe, cli_vars=None, assignments=(), *, explicit_hos
     info['scope'] = info['scope'] or Validator(info['root'])
     directory = info['scope'].path(info['pattern'], info['origin'])
     metadata = mapping(read_yaml(info['scope'].inside(directory / 'recipe.yaml')), 'recipe.yaml')
+    from opsfeast.recipe_targets import check_hosts
+    check_hosts(metadata, [host])
     if metadata.get('id') == 'inventory-system':
         from inventory_jobs import inspect_collection
         validate(directory, metadata)
@@ -528,6 +530,9 @@ def execute_hosts(root, recipe, inv, *, json_output=False, cli_vars=None, invent
             if excluded:
                 print(json.dumps({'hosts':[], 'excluded_hosts':excluded}))
             raise
+    if item is not None:
+        from opsfeast.recipe_targets import check_hosts
+        check_hosts(item['descriptor'], hosts)
     values = json_object(Path(inv['vars_file'])) if inv['vars_file'] else cli_vars
     from opsfeast.staged_execution import PythonStage, stages
     plan = stages(item['descriptor']) if item is not None else []

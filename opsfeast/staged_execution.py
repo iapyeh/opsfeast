@@ -209,8 +209,11 @@ class Executions:
 
 
 def binding(reference, metadata, fingerprint, hosts):
+    from .recipe_targets import check_hosts
+    hosts = list(hosts)
+    check_hosts(metadata, hosts)
     return {'reference': reference, 'version': metadata['version'],
-            'fingerprint': fingerprint, 'hosts': list(hosts)}
+            'fingerprint': fingerprint, 'hosts': hosts}
 
 
 class PythonStage:

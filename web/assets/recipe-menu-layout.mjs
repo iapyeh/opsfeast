@@ -1,6 +1,6 @@
 import {renderLayout,renderPlate,renderScopeEditor,renderActiveRunLink} from './locales/recipe-menu-zh-TW.mjs';
 import {categoriesFor,filterRecipes,mealEntries,recipeEntries} from './recipe-discovery.mjs';
-import {agentMeal,plateEnabled} from './recipe-launch.mjs';
+import {agentMeal,plateEnabled,hostOnly,hostMeal} from './recipe-launch.mjs';
 
 export function hostSelection(data,selected,kind,id,checked) {
   const enabled=new Set(data.hosts.filter(h=>h.enabled!==false).map(h=>h.host_id));
@@ -15,8 +15,9 @@ export function selectionMark(names,selected) {
   return {checked:names.length>0&&count===names.length,indeterminate:count>0&&count<names.length};
 }
 export function applyUserSet(data,saved) {
- const knownRecipes=new Set(data.items.filter(i=>i.runnable&&i.launch?.mode!=='agent').map(i=>i.reference)),knownHosts=new Set(data.hosts.map(h=>h.host_id));
- return {recipes:new Set(saved.recipes.filter(ref=>knownRecipes.has(ref))),hosts:new Set((saved.hosts||[]).filter(id=>knownHosts.has(id))),meals:new Set(saved.meals||[])};
+ const knownRecipes=new Set(data.items.filter(i=>!hostOnly(i)&&i.runnable&&i.launch?.mode!=='agent').map(i=>i.reference)),knownHosts=new Set(data.hosts.map(h=>h.host_id));
+ const excluded=new Set([...(data.sets||[]),...(data.user_sets||[])].filter(m=>hostMeal(m,data)).map(m=>m.id));
+ return {recipes:new Set(saved.recipes.filter(ref=>knownRecipes.has(ref))),hosts:new Set((saved.hosts||[]).filter(id=>knownHosts.has(id))),meals:new Set((saved.meals||[]).filter(id=>!excluded.has(id)))};
 }
 export function readScopeEditors(root,allowed=null) {
  const selections={};
@@ -61,14 +62,14 @@ export function mountMenuLayout(root,{data,profile,initialRecipe,initialMeal,e,o
    const restored=applyUserSet(data,draft);selectedRecipes=restored.recipes;selectedHosts=restored.hosts;selectedMeals=restored.meals;scopes=draft.scopes||{};
   }
  }catch{}
- const recipes=recipeEntries(data);
- const meals=mealEntries(data,recipes).map(meal=>agentMeal(meal,data)?{...meal,launch:{mode:'agent'}}:meal);
+ const recipes=recipeEntries(data).filter(item=>!hostOnly(item));
+ const meals=mealEntries(data,recipes).filter(m=>!hostMeal(m,data)).map(meal=>agentMeal(meal,data)?{...meal,launch:{mode:'agent'}}:meal);
  if(initialRecipe==='system/inventory/overview'){
   initialMeal=initialMeal||'bundle:inventory-overview';
   initialRecipe=null;
  }
  if(initialRecipe&&recipes.some(i=>i.reference===initialRecipe&&i.runnable&&plateEnabled(i)&&i.launch?.mode!=='agent'))selectedRecipes.add(initialRecipe);
- if(initialMeal&&meals.some(meal=>meal.id===initialMeal&&plateEnabled(meal)))selectedMeals.add(initialMeal);
+ if(initialMeal&&meals.some(meal=>meal.id===initialMeal&&plateEnabled(meal)&&meal.launch?.mode!=='agent'))selectedMeals.add(initialMeal);
  const items=[...meals,...recipes.filter(item=>!item.is_meal)]
   .sort((a,b)=>a.reference.localeCompare(b.reference));
  root.innerHTML=renderLayout(data,items,categoriesFor(data.custom_categories||data.preferences?.categories),profile,e);

@@ -131,6 +131,11 @@ def prepare_pair(root, reference, host, variables, inputs, selection=None):
     if item['kind'] == 'operation':
         if inputs or host is None:
             raise RecipeRunError('operation_requires_host_without_report_inputs')
+        from .recipe_targets import check_hosts
+        try:
+            check_hosts(item['descriptor'], [host])
+        except ConfigError as exc:
+            raise RecipeRunError(str(exc)) from exc
         from recipe_runner import preflight
         config, directory, digest, _ = preflight(root, host, reference, cli_vars=variables)
         policy = config.execution_recipe['execution']
@@ -251,7 +256,7 @@ class RecipeRuns:
             raise
 
     def _preview(self, body):
-        if not isinstance(body, dict) or set(body)-{'meals'} != {'profile', 'hosts', 'recipes', 'timeout'}:
+        if not isinstance(body, dict) or set(body)-{'meals','host_recipe'} != {'profile', 'hosts', 'recipes', 'timeout'}:
             raise RecipeRunError('invalid_recipe_selection')
         if not isinstance(body['profile'], str) or not body['profile']:
             raise RecipeRunError('explicit_profile_required')
@@ -260,10 +265,16 @@ class RecipeRuns:
                 or len(set(hosts)) != len(hosts) or not isinstance(recipes, list) or not (0 if body.get('meals') else 1) <= len(recipes) <= MAX_RECIPES
                 or type(timeout) not in (int, float) or not 1 <= timeout <= 120):
             raise RecipeRunError('invalid_recipe_selection')
+        host_recipe = body.get('host_recipe', False)
+        if type(host_recipe) is not bool or (host_recipe and (
+                len(hosts) != 1 or len(recipes) != 1 or 'meals' in body)):
+            raise RecipeRunError('invalid_host_recipe_selection')
         profile = Instance.open(self.product).profile(body['profile'])
         known = profile.hosts.list()
         if set(hosts) - set(known):
             raise RecipeRunError('unknown_host_id')
+        if host_recipe and not known[hosts[0]].get('enabled', True):
+            raise RecipeRunError('host_disabled')
         pairs, private, seen = [], [], set()
         for choice in recipes:
             if (not isinstance(choice, dict) or not {'reference', 'vars', 'inputs'} <= set(choice)
@@ -282,6 +293,9 @@ class RecipeRuns:
         for choice in recipes:
             from recipe_catalog import choose
             item = choose(profile.root, choice['reference'])
+            restricted = 'targets' in item['descriptor']
+            if restricted != host_recipe:
+                raise RecipeRunError('host_recipe_requires_host_page' if restricted else 'invalid_host_recipe_selection')
             if disabled and item['reference'] in disabled:
                 raise RecipeRunError('recipe_disabled_on_plate')
             targets = [None] if item['kind'] == 'report' else hosts

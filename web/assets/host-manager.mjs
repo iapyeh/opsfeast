@@ -1,3 +1,4 @@
+import {mountHostRecipes} from './host-recipes.mjs';
 import {mountHostNotes} from './host-notes.mjs';
 import {mountHostConsoleHistory} from './host-console-history.mjs';
 import {formatDateTime} from './i18n.mjs';
@@ -84,7 +85,7 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
     }
     if(view==='notes'){void mountHostNotes(detail,{profile,host_id:host.host_id,e,request});return;}
     if(view==='settings'){renderEditor(host,detail);return;}
-    if(view==='recipes'){detail.innerHTML=`<section class="panel"><h2>${e(l.recipes)}</h2><p>${e(l.recipesNote)}</p><ul>${host.recipe_references.map(reference=>`<li>${e(reference)}</li>`).join('')}</ul></section>`;return;}
+    if(view==='recipes'){void mountHostRecipes(detail,{profile,host,e,l,request});return;}
     if(view==='console'){void mountHostConsoleHistory(detail,{profile,host_id:host.host_id,e,request});return;}
     detail.className='host-overview';
     const observedAt=host.reference_ips.observed_at;

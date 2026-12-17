@@ -68,6 +68,14 @@ def menu(profile=None):
                          is_meal=runner.get('contract')=='recipe-meal',access_mode=meta.get('access_mode', 'not_declared'), platforms=meta.get('platforms', {}),
                          side_effects=meta.get('side_effects', []), permissions=meta.get('permissions', {}),
                          guide=('recipes/' + ref + '/README.md') if ref in GUIDANCE else None)
+        if 'targets' in meta:
+            from .recipe_targets import allowed_hosts
+            from . import ConfigError
+            try:
+                items[-1]['targets'] = {'hosts': allowed_hosts(meta)}
+            except ConfigError:
+                # Keep an invalid restriction out of general-purpose pickers.
+                items[-1]['targets'] = {'hosts': []}
         if source['source'] == 'repository':
             items[-1]['tags'] = bundle_tags(ref)
         if source['runnable'] and (meta.get('collection') or meta.get('inventory') or runner.get('contract')=='recipe-meal'):

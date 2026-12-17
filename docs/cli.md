@@ -1183,4 +1183,15 @@ include `river.session_id`, `reader_url`, `history_url`; recording errors are
 explicit and never authorize reruns. Read [workflow rivers](workflow-rivers.md)
 for prerequisites, exact interfaces, streaming limits and verification scope.
 
-*Last modified: 2026-12-03 11:44:27*
+## Recipe host restrictions
+
+Check [targets.hosts](recipe-authoring.md#restrict-operation-hosts) in the
+descriptor before choosing selectors. For example, use `--host worker-02`
+when that is the authorized ID. The list never supplies implicit CLI targets.
+`recipes run` checks the resolved selection after exclusions. One disallowed
+ID rejects the batch with `recipe_host_not_allowed` before workers start.
+Explicit hosts cannot override this restriction. `recipes execution begin`
+checks before creating a river. Check the Profile and narrow the selection
+within authorization before retrying. Keep Agent launch and review steps.
+
+*Last modified: 2026-12-16 12:35:31*

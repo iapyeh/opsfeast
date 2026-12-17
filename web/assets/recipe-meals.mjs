@@ -1,18 +1,19 @@
 import {mealEntries} from './recipe-discovery.mjs';
-import {agentMeal,plateEnabled} from './recipe-launch.mjs';
+import {agentMeal,plateEnabled,hostMeal} from './recipe-launch.mjs';
 import {mealTree,renderSetEditor,renderSetDelete,setEditorRecipes} from './locales/recipe-menu-zh-TW.mjs';
 import {bindRecipePicker,readScopeEditors} from './recipe-menu-layout.mjs';
 import {workspaceUrl} from './workspace-url.mjs';
 
 export function renderMealDetail(meal,data,{e,profile}) {
  const parents=[...(data.sets||[]),...(data.user_sets||[])].filter(m=>m.meals.includes(meal.id)||meal.id==='bundle:inventory-overview'&&(m.recipes||[]).includes('system/inventory/overview'));
+ const restricted=hostMeal(meal,data);
  const bundled=meal.id.startsWith('bundle:');
  return `<a href="${e(workspaceUrl('/recipes',profile))}">← Recipes 與套餐清單</a><article class="panel"><h1>${e(meal.title)}</h1><p>${e(meal.description)}</p>
  <p>套餐 · ${bundled?'Bundle':'Profile 自訂'} · ${meal.runnable?'可執行':'不可執行'}</p><code>${e(meal.id)}</code>
  <div class="recipe-actions">${bundled?'':'<button class="button" id="meal-edit">修改套餐</button><button class="button" id="meal-delete">刪除套餐</button>'}
- ${meal.runnable&&plateEnabled(meal)&&!agentMeal(meal,data)&&profile?`<a class="button" href="${e(workspaceUrl('/recipe-plate',profile,{meal:meal.id}))}">加入執行餐盤</a>`:''}</div>
+ ${!restricted&&meal.runnable&&plateEnabled(meal)&&!agentMeal(meal,data)&&profile?`<a class="button" href="${e(workspaceUrl('/recipe-plate',profile,{meal:meal.id}))}">加入執行餐盤</a>`:''}</div>
  ${!plateEnabled(meal)?`<p class="field-hint">${meal.plate_enabled===false?'此套餐已在餐盤停用。':'此套餐含餐盤已停用項目。'}</p>`:''}
- ${agentMeal(meal,data)?'<p>此套餐包含需要 agent 協助的 Recipe；請開啟下方各 Recipe 專頁，複製建議 prompt 到對話。</p>':''}<h2>套餐內容</h2><ul>${mealTree(meal,data,e,profile)}</ul>
+ ${restricted?'<p>此套餐含主機限定 Recipe，不能加入餐盤。請從主機專頁操作，或修改套餐移除限定項目。</p>':agentMeal(meal,data)?'<p>此套餐包含需要 agent 協助的 Recipe；請開啟下方各 Recipe 專頁，複製建議 prompt 到對話。</p>':''}<h2>套餐內容</h2><ul>${mealTree(meal,data,e,profile)}</ul>
  ${parents.length?`<h2>引用此套餐的套餐</h2><ul>${parents.map(m=>`<li><a href="${e(workspaceUrl('/recipes',profile,{meal:m.id}))}">${e(m.title)}</a></li>`).join('')}</ul>`:''}
  <p class="field-hint">修改會影響之後引用此套餐的執行；主機屬於執行餐盤，已保存的執行紀錄不變。可執行表示靜態內容可展開，不是 enabled 設定或主機可用性保證。</p>
  <p role="status" id="meal-notice"></p></article><div id="meal-editor"></div><dialog id="meal-delete-dialog"><div id="meal-delete-content"></div></dialog>`;

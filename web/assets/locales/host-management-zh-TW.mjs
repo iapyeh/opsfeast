@@ -32,7 +32,7 @@ export default {
  save:'儲存主機設定', create:'建立主機', cancel:'取消', saving:'正在驗證並儲存…', source:'設定來源', inventory:'已保存的 IP 資料', sampledAt:'資料時間', unknown:'尚無資料',
  summaryNote:'IP 來自已保存的 system inventory，僅供參考，不會用來替換 SSH 連線目標。完整 inventory 呈現尚待接入。',
  users:'已宣告帳號', usersNote:'管理這台主機設定中明確宣告的帳號。sudo 是允許嘗試的政策，不代表已驗證權限。', sudo:'sudo 設定', on:'啟用', off:'停用',
- recipesNote:'保留原有 recipe 設定。執行紀錄與 recipe 參數編輯尚待接入。',
+ recipesNote:'以下是主機設定中的 Recipe 參照，與上方依 Recipe 限定主機的清單分開顯示。',
  deleteTitle:'刪除主機設定', deleteIntro:'只移除此 Profile 中的主機定義。既有 observation、retention、工作紀錄與人類筆記會保留，也不會連線或刪除遠端主機，或停止已啟動的工作。',
  deletePrompt:'請輸入 Host ID「{host}」以確認刪除：', deleteConfirm:'確定刪除主機設定', deleteBusy:'正在驗證並刪除…', backupNote:'每次成功寫入前會在該 Profile 留下私人原檔備份，含原有敏感設定，請勿分享。',
  errors:{invalid_host_accounts:'帳號設定只接受 sudo 的啟用／停用。',host_account_not_found:'這筆帳號宣告已不存在，請重新載入確認。',revision_conflict:'設定已被其他人更新，請重新載入後再修改。',host_already_exists:'Host ID 已存在，請使用不同識別。',host_is_jump_dependency:'其他主機仍使用它作為跳板，請先調整那些連線設定。',host_confirmation_required:'確認文字必須與這台主機的 Host ID 完全相同。',candidate_configuration_invalid:'設定未通過完整驗證，請檢查連線、群組與既有 recipe 設定。原檔未套用這次變更。',yaml_alias_edit_unsupported:'這份來源含 YAML 錨點／別名，目前表單尚不支援編輯。請保留原檔，透過設定檔維護。',unsupported_connection_fields:'連線包含此表單尚未支援的欄位。',connection_mode_change_unsupported:'目前不支援直接改變既有主機的連線方式。',host_writer_dependency_missing:'Server 缺少主機設定寫入依賴，請安裝 requirements-host-settings.txt。',default:'無法確認操作結果。請重新載入核對目前設定，再決定是否重試。'}

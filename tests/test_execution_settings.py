@@ -49,7 +49,7 @@ class ThrottleTests(unittest.TestCase):
         def prepare(root,reference,host,variables,inputs,selection=None):
             return {'reference':reference,'host_id':host,'kind':'operation','invocation':[], 'composition':None,'fingerprint':'synthetic'},[]
         self.prepare=patch('opsfeast.recipe_runs.prepare_pair',side_effect=prepare);self.prepare.start();self.addCleanup(self.prepare.stop)
-        self.choose=patch('recipe_catalog.choose',return_value={'kind':'operation'});self.choose.start();self.addCleanup(self.choose.stop)
+        self.choose=patch('recipe_catalog.choose',return_value={'kind':'operation','descriptor':{}});self.choose.start();self.addCleanup(self.choose.stop)
 
     def body(self,**changes):
         return {'profile':'main','hosts':self.hosts,'recipes':[{'reference':r,'vars':{},'inputs':[]} for r in ('a','b')],'timeout':30,**changes}

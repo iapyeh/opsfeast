@@ -89,7 +89,7 @@ class RecipeRunTests(unittest.TestCase):
         self.hosts.write_text(json.dumps({'hosts':{h:{'connection':{'local':True}} for h in hosts}}))
         def pair(root,reference,host,variables,inputs,selection=None):
             return {'reference':reference,'host_id':host,'invocation':[],'composition':None},{}
-        with patch('opsfeast.recipe_runs.prepare_pair',side_effect=pair),patch('recipe_catalog.choose',return_value={'kind':'operation'}):
+        with patch('opsfeast.recipe_runs.prepare_pair',side_effect=pair),patch('recipe_catalog.choose',return_value={'kind':'operation','descriptor':{}}):
             body=self.selection(hosts=hosts[1:])
             body['recipes']=[{'reference':'synthetic-'+str(i),'vars':{},'inputs':[]} for i in range(32)]
             plan=self.service.preview(body)

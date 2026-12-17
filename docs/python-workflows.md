@@ -233,7 +233,10 @@ Invalid declarations fail static validation and authoring without executing code
 The catalog/content APIs expose normalized `launch` and `web_runnable`.
 `runnable` remains static runner readiness; `web_runnable` additionally requires
 direct launch. A recipe can therefore be executable and require agent initiation.
-Agent-mode detail pages show a readonly suggested prompt and copy button instead
+For [host-restricted Recipes](web-recipe-menu.md#restricted-host-selection),
+follow a host link on the detail page and copy the scoped prompt on that
+host's Recipes tab. Only the two documented host-page tokens are substituted.
+For other Agent-mode Recipes, detail pages show a readonly suggested prompt and copy button instead
 of an execution/plate link. Copying has no API, browser, command or notification
 effect; paste it into the agent conversation. Clipboard denial leaves selectable
 text. The stored prompt is displayed literally/escaped and is never evaluated.
@@ -290,4 +293,4 @@ limits and fail-closed behavior. `context.river` is optional; the shared guarded
 browser-command service uses it when present. Completed old runs are not replayed
 or backfilled. River records do not change human confirmation requirements.
 
-*Last modified: 2026-11-18 15:27:06*
+*Last modified: 2026-12-16 12:49:38*

@@ -182,6 +182,8 @@ def mutate(product,*,profile,expected_revision,action,changes):
                 from recipe_catalog import catalog
                 available={r['reference']:r for r in catalog(selected.root)['recipes'] if r['runnable']}
                 if any(ref not in available for ref in changes['recipes']):raise MenuError('set_contains_unavailable_recipes')
+                if any('targets' in available[ref]['descriptor'] for ref in changes['recipes']):
+                    raise MenuError('host_recipe_requires_host_page')
                 if any(is_overview(ref) or available[ref]['descriptor'].get('runner',{}).get('contract')=='recipe-meal'
                        for ref in set(changes['recipes'])-set(current.get('recipes',()))):
                     raise MenuError('nested_meal_members_not_supported')

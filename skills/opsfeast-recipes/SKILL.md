@@ -3,6 +3,18 @@ name: opsfeast-recipes
 description: Help OpsFeast users discover, run, author and share operation/report recipes, and review third-party candidates before authorized installation. Use for turning interactive discovery into repeatable recipe/config/retention/consumer workflows, recipe discovery, existing tool/module reuse, tool selection, platform implementation authoring and authorized inventory/Python-session execution; prefer SSHScript when suitable while supporting other tools.
 ---
 
+Before selecting hosts, read [operation host restrictions](../../docs/recipe-authoring.md#restrict-operation-hosts).
+For descriptor 0.3.0, match `targets.hosts` exactly in the selected Profile.
+Find restricted operations in Recipes → 主機限定 Recipe. Follow the host
+link to its [Recipes tab](../../docs/web-recipe-menu.md#restricted-host-selection).
+Use the one-host review for direct operations or copy the scoped Agent
+prompt. Verify the selected ID against the code and authorization, including
+any conflicting literal names. Keep restricted entries out of Web meals and
+the plate. Copying text never starts a run. For example, if only worker-02
+is listed, use `--host worker-02` only within authorization. On
+`recipe_host_not_allowed`, report the mismatch and stop. Never widen the
+list or switch Profiles to make an invocation pass.
+
 For unified Recipe package/flow-plan design and cross-agent handoff, use the
 [flow-plan skill](../opsfeast-recipe-flows/SKILL.md) and
 [architecture specification](../../docs/recipe-flow-design.md). A Python-style
@@ -1067,4 +1079,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-12-07 14:18:46*
+*Last modified: 2026-12-16 12:49:38*

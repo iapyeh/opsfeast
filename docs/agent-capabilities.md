@@ -1030,4 +1030,15 @@ grouped routine workers. Reuse existing recipe-runs reads for that selection; it
 not an installable Recipe or a CLI resume reference. Report Agent/multiple stages
 remain unsupported. Preserve user/external Recipes and historical data.
 
-*Last modified: 2026-12-07 14:18:46*
+## Operation host restrictions
+
+Use descriptor 0.3.0 [targets.hosts](recipe-authoring.md#restrict-operation-hosts)
+for Profile-specific operations, for example `targets: {hosts: [worker-02]}`.
+Find these operations under [Recipes → 主機限定 Recipe](web-recipe-menu.md#restricted-host-selection)
+and launch from the chosen host's Recipes tab. Direct actions use one-host
+review. Agent actions copy a scoped prompt. The Web plate and meal editor
+exclude these operations. Web, CLI and staged Agent runs use the same exact-ID restriction. See the
+[CLI failure contract](cli.md#recipe-host-restrictions). No Recipe-side import
+is required. The checkout validator is internal.
+
+*Last modified: 2026-12-16 12:49:38*

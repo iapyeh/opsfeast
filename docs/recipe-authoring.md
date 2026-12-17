@@ -43,6 +43,42 @@ For new Core recipes use [python-recipe 0.1.0](core-api.md#runner-integration-an
 
 For standalone operational Python tools, use the [existing configuration loader](hosts-yaml.md#read-host-configuration-from-python), supplying a Feast root/profile and host ID at invocation time. Reuse its include and validation behavior; do not independently parse hosts.yaml or freeze private connection values into generated code. For runner-managed recipes, consume the borrowed Session and `context.host_id`/`context.vars` from the [execution contract](recipe-execution.md#entrypoint-and-available-capabilities); declare task inputs rather than reconnecting or assuming the context carries complete host settings. Keep portable recipe code separate from private bindings and credentials.
 
+## Restrict operation hosts
+
+For a Profile-specific operation, set this optional top-level field in
+`recipe.yaml` (descriptor 0.3.0).
+
+```yaml
+targets:
+  hosts: [worker-02]
+```
+
+Use a nonempty list of unique, case-sensitive Profile host IDs. Each listed
+ID is eligible individually. Groups, patterns, aliases for other IDs and
+additional keys are unsupported. Omit the entire field for unrestricted
+targeting. Empty, malformed or duplicate entries fail validation. Offline
+reports cannot declare it. Static inspection validates syntax only.
+
+Ask your agent to “Limit this Recipe to worker-02 in the current Profile,
+verify the menu and rejection of other targets without running it.” Check the
+Profile mapping before authoring or importing. The same ID in another Profile
+can identify a different machine. Keep private IDs out of published packages.
+Changing the descriptor changes its fingerprint. Review pinned jobs and start
+a fresh authorized execution if the previous binding no longer matches.
+
+The runner checks selected destination IDs before connecting. This does not
+verify machine identity, restrict jump hosts or sandbox arbitrary Recipe code.
+Keep operation-specific checks and authorization for external effects.
+For Agent prompts on the host page, use literal `{{host_id}}` and `{{profile}}`
+tokens, for example `Review the current job on {{host_id}} in {{profile}}.`
+The Web copy action adds the selected Profile, host and Recipe reference.
+Only those two tokens are substituted. Avoid hard-coded conflicting host
+names. Before adding another ID, check any fixed runner guards, commands,
+paths, permissions and instructions for the new host.
+
+See [host-page execution](web-recipe-menu.md#restricted-host-selection) and
+[CLI targeting](cli.md#recipe-host-restrictions).
+
 ## Design for the shared vision
 
 Read the [vision and design principles](vision.md) before creating or changing a recipe. Recipe authors and product developers contribute to the same ecosystem with distinct responsibilities: DevOps users express operational intent and author specialized recipes using existing capabilities, while product developers broaden and stabilize reusable product support to reduce that authoring burden. Both preserve reviewed logic as code for repeatable execution under human authorization.
@@ -178,4 +214,4 @@ Prefer [portable retention declarations](portable-contracts.md) for user-defined
 
 Return optional `assessment: {label, severity, summary}` to interpret findings while retaining fixed execution status. Operator-selected account policy is applied before `execute(recipe)`; continue using the supplied scoped Recipe/session. Do not add per-recipe root/account vars or switching loops. See [contracts, examples and transport limits](recipe-results-and-accounts.md).
 
-*Last modified: 2026-11-06 14:07:41*
+*Last modified: 2026-12-16 12:49:38*

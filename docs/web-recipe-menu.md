@@ -913,13 +913,49 @@ Add **OS 套件弱點分析套餐**, select default-Profile hosts and review/con
 
 ## Agent-required Recipe launch
 
-An executable definition with `launch.mode: agent` shows a suggested prompt and a
-copy button on its Recipe page, replacing the plate execution link. Copying never
-starts or notifies anything. Paste it into an agent conversation to review scope,
-arrange tools and start one authorized CLI invocation. These recipes are disabled
-in the plate picker; Web preview also rejects direct or expanded-meal attempts.
-Meals retain static readiness but suppress Web launch when a nested recipe needs
-an agent. See [launch guidance 0.1.0](python-workflows.md#agent-conversation-as-the-launch-surface)
-for fields, API readiness semantics, errors and authorization limits.
+For unrestricted operations with `launch.mode: agent`, copy the suggested prompt
+on the Recipe page. These entries are disabled in the plate picker. Web preview
+rejects Agent launch, including expanded meals. See [launch guidance 0.1.0](python-workflows.md#agent-conversation-as-the-launch-surface).
 
-*Last modified: 2026-12-04 17:00:01*
+## Restricted host selection
+
+**Recipes → 主機限定 Recipe** lists [restricted operations](recipe-authoring.md#restrict-operation-hosts)
+once, with links to the Recipe and each configured host. Search and filters
+also apply here. Missing hosts are labelled. An unfinished definition with
+a valid restriction remains discoverable for review.
+
+Open **Hosts → selected host → Recipes**. Only matching IDs appear above
+the original configuration references. Opening this tab only reads saved
+configuration and catalog data. Disabled hosts and incomplete definitions
+show details without launch controls.
+
+- **執行** opens one-time typed settings for this host. Leave fields blank to
+  inherit existing values. Keep credentials out of this form. Review the
+  resolved target, permissions, parameters and effects. Return to edit or
+  confirm once. Follow the existing run view for results and partial failures.
+  A disabled Web execution setting also blocks this direct path.
+- **複製 Agent Prompt** copies instructions scoped to this Profile and host.
+  Review the text or copy manually if clipboard access fails. Pasting into
+  an agent conversation starts review. Copying grants no execution authority.
+  Stop on any conflicting targets. See [prompt fields](recipe-authoring.md#restrict-operation-hosts).
+
+The plate excludes these Recipes and meals containing them, including nested
+references, restored drafts and add links. Existing meal definitions remain
+on disk. Remove restricted members in the editor before saving. The Web menu
+returns `items[].targets.hosts` for restricted entries. A direct host review
+uses the existing authenticated `POST /api/v1/recipe-runs/preview` with this
+example payload.
+
+```json
+{"profile":"demo","host_recipe":true,"hosts":["worker-02"],"timeout":30,
+ "recipes":[{"reference":":example/check","vars":{},"inputs":[]}]}
+```
+
+Supply exactly one restricted operation, one allowed host and no `meals`
+key. Invalid shapes fail with `invalid_host_recipe_selection`. Ordinary plate
+requests containing a restricted member fail with `host_recipe_requires_host_page`.
+The server validates IDs independently and rechecks the definition before
+starting. A preview is neither a connection nor an approval. Use the existing
+confirmation, execution and history contracts. CLI targeting is unchanged.
+
+*Last modified: 2026-12-16 12:49:38*

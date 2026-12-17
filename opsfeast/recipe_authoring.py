@@ -32,6 +32,8 @@ def validate(metadata):
     plain_values(metadata, 'recipe definition')
     from .recipe_launch import describe as launch
     launch(metadata)
+    from .recipe_targets import allowed_hosts
+    allowed_hosts(metadata)
     if 'draft' in metadata or 'lifecycle' in metadata:
         raise ConfigError('obsolete recipe draft fields; use an ordinary descriptor')
     if metadata.get('descriptor_version', '') not in ('', '0.3.0'):

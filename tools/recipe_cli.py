@@ -135,6 +135,8 @@ def execute_meal(root, meal, settings, inv, *, json_output, variables, inventory
                 if not excluded or any(entry['reason_code']!='host_disabled' for entry in excluded):
                     raise
                 hosts=[]
+            from opsfeast.recipe_targets import check_hosts
+            check_hosts(item['descriptor'], hosts)
             for host in hosts:
                 preflight(root,host,choice['reference'],choice['vars'],explicit_host=host in explicit)
         plan.append((choice,member_inv,item['kind']))

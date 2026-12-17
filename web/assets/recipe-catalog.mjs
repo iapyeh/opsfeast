@@ -1,3 +1,4 @@
+import {hostOnly,hostLinks} from './recipe-launch.mjs';
 import {mountRecipeDetail} from './recipe-detail.mjs';
 import {categoriesFor,entryKind,filterRecipes,mealEntries,recipeDomains,recipeEntries} from './recipe-discovery.mjs';
 import {recipeTags,renderCategoryEditor,renderCategoryGuide} from './locales/recipe-menu-zh-TW.mjs';
@@ -15,7 +16,7 @@ function renderEntryActions(item,e,profile,id) {
  return `<div class="recipe-catalog-row-actions">
  <button type="button" class="button recipe-catalog-row-menu" popovertarget="${e(id)}" aria-label="管理 ${e(item.title)}">管理</button>
  <div id="${e(id)}" popover class="recipe-catalog-row-popover recipe-catalog-manage-actions">
- <button type="button" data-entry-action="enabled">${enabled?'停用':'啟用'}</button>
+ ${hostOnly(item)&&item.launch?.mode==='agent'?'':`<button type="button" data-entry-action="enabled">${enabled?'停用':'啟用'}</button>`}
  ${recipe?'<button type="button" data-entry-action="categories">修改分類</button>':''}
  ${meal?`<a href="${e(workspaceUrl('/recipes',profile,{meal:'new',copy:item.reference}))}">複製</a>`:''}
  ${meal&&item.source==='profile'?`<a href="${e(workspaceUrl('/recipes',profile,{meal:item.reference,edit:'1'}))}">修改</a>`:''}
@@ -28,6 +29,16 @@ export function renderRecipeTable(items,{e,profile},heading) {
  <tr data-entry-kind="${item.entry_kind==='meal'?'meal':'recipe'}" data-entry-ref="${e(item.reference)}"><td><a href="${e(workspaceUrl('/recipes',profile,{[item.entry_kind==='meal'?'meal':'recipe']:item.reference}))}">${e(item.title)}</a><br><small class="field-hint">${e(item.reference)}</small></td>
  <td>${entryKind(item)==='meal'?'套餐':'Recipe'}</td><td>${e(item.source==='repository'?'Bundle':item.source==='profile'?'Profile 自訂':item.source)}</td><td>${e(item.purpose||'')}</td>
  <td>${profile?renderEntryActions(item,e,profile,`${heading}-actions-${index}`):item.runnable?'可執行':'不可執行'}${profile&&!item.runnable?'<small>未通過執行檢查</small>':''}${item.has_disabled_member?'<small>含餐盤已停用項目</small>':''}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+export function renderRestricted(items,{profile,hosts,e}) {
+ return `<h2>主機限定 Recipe</h2><p class="field-hint">選擇主機前往該主機的 Recipes 頁籤。這些操作不會列入執行餐盤。</p>
+ <div class="table-scroll"><table class="roadmap-table"><thead><tr><th>名稱</th><th>限定主機</th><th>執行方式</th><th>管理</th></tr></thead>
+ <tbody>${items.map((item,index)=>`<tr data-entry-kind="recipe" data-entry-ref="${e(item.reference)}">
+ <td><a href="${e(workspaceUrl('/recipes',profile,{recipe:item.reference}))}">${e(item.title)}</a><br><small>${e(item.reference)}</small></td>
+ <td>${hostLinks(item.targets.hosts,profile,e,hosts)}</td>
+ <td>${!item.runnable?'尚不可執行':item.launch?.mode==='agent'?'Agent':item.plate_enabled===false?'網頁執行已停用':'直接執行'}</td>
+ <td>${profile?renderEntryActions(item,e,profile,'host-only-'+index):''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchImpl=fetch}) {
@@ -70,6 +81,7 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
   ${profile?'<p class="field-hint">啟用開關適用於此 Profile 的網頁餐盤。執行仍需通過 Recipe 檢查並確認本次選擇。</p>':''}
   <p role="status" id="recipe-catalog-save-status"></p>
   </div>
+  <section class="panel" id="restricted-recipes" hidden></section>
   <section class="panel" id="recipe-meals-section" aria-labelledby="recipe-meals-heading" hidden><div class="panel-heading recipe-catalog-section-heading"><h2 id="recipe-meals-heading">套餐</h2>${profile?`<a class="button" id="recipe-meal-create" href="${e(workspaceUrl('/recipes',profile,{meal:'new'}))}" target="_blank" rel="noopener">建立套餐</a>`:''}</div><div id="recipe-meals-list"></div></section>
   <section id="recipe-catalog-section" aria-labelledby="recipe-list-heading"><div class="panel-heading recipe-catalog-section-heading"><h2 id="recipe-list-heading">Recipe</h2>${profile?'<button type="button" class="button" id="recipe-catalog-categories">管理自訂分類</button>':''}</div><div id="recipe-category-guide"></div></section>
   <dialog id="catalog-editor"><div id="catalog-editor-content"></div></dialog>`;
@@ -84,6 +96,7 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
   categoryChoices(query.getAll('category'));
   let items=[];
   const guide=root.querySelector('#recipe-category-guide');
+  const restricted=root.querySelector('#restricted-recipes');
   const mealsSection=root.querySelector('#recipe-meals-section');
   const mealsList=root.querySelector('#recipe-meals-list');
   root.querySelector('#recipe-meal-create')?.addEventListener('click',event=>{
@@ -121,12 +134,15 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
    root.querySelector('#recipe-catalog-filter-count').textContent=filterCount?`（${filterCount}）`:'';
    const matches=filterRecipes(items,filters);
    const active=filterCount>0||filters.q.trim();
+   const specific=matches.filter(hostOnly);
+   restricted.hidden=!specific.length;
+   restricted.innerHTML=specific.length?renderRestricted(specific,{profile,e,hosts:data.hosts}):'';
    const meals=matches.filter(item=>entryKind(item)==='meal');
    mealsSection.hidden=filters.kind==='recipe'||(!meals.length&&filters.kind!=='meal'&&!!active);
    mealsList.innerHTML=renderRecipeTable(meals,{e,profile},'recipe-meals-heading');
    root.querySelector('#recipe-catalog-section').hidden=filters.kind==='meal';
    const grouped=new Map();
-   for(const item of matches)for(const id of recipeDomains(item)){
+   for(const item of matches.filter(i=>!hostOnly(i)))for(const id of recipeDomains(item)){
     if(!grouped.has(id))grouped.set(id,[]);
     grouped.get(id).push(item);
    }
@@ -198,7 +214,7 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
    if(button.dataset.entryAction==='enabled'){
     const enabled=item.plate_enabled===false;
     const action=enabled?'啟用':'停用';
-    content.innerHTML=`<form><h2>確認${action}</h2><p>確定要在此 Profile 的網頁餐盤${action}「${e(item.title)}」嗎？</p>
+    content.innerHTML=`<form><h2>確認${action}</h2><p>確定要在此 Profile 的${hostOnly(item)?'主機頁面':'網頁餐盤'}${action}「${e(item.title)}」嗎？</p>
     <p role="alert" id="menu-editor-error"></p><div class="recipe-actions"><button type="button" class="button" data-editor-cancel autofocus>取消</button><button type="submit" class="button primary">確認${action}</button></div></form>`;
     const form=content.querySelector('form');
     const cancel=form.querySelector('[data-editor-cancel]');
@@ -240,6 +256,7 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
    });
    dialog.showModal();
   };
+  restricted.addEventListener('click',editEntry);
   guide.addEventListener('click',editEntry);
   mealsList.addEventListener('click',editEntry);
   root.querySelector('#recipe-catalog-refresh').addEventListener('click',async event=>{

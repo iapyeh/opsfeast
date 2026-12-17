@@ -33,6 +33,11 @@ seconds; missing times stay unknown and unparseable source strings stay visible.
 Partial or failed results remain explicit and link to the existing result view.
 No search, filter, summary or navigation action collects data or executes commands.
 
+The [Recipes tab](web-recipe-menu.md#restricted-host-selection) lists operations
+whose descriptor names this host, separately from configured references.
+Use **執行** for a one-time review on this host or **複製 Agent Prompt** for
+Agent-only workflows. Changes to invocation inputs do not edit host settings.
+
 See [Web design and review](web-design.md) for the implementation, design source
 and repeatable review procedure. Host service schemas, mutation authorization,
 revision checks and storage are unchanged by this presentation update.
@@ -247,4 +252,4 @@ later removed. Viewing history does not verify the host's present health.
 
 The host detail now includes a **主機筆記** tab with real shared profile-local notes, search, add/edit and confirmed delete. See [host notes 0.1.0](host-notes.md) for UUID/source/timestamp, CLI/API, concurrency and merge semantics. These notes are independent of configuration backups and preserved Vault README files.
 
-*Last modified: 2026-11-13 15:53:30*
+*Last modified: 2026-12-16 12:49:38*

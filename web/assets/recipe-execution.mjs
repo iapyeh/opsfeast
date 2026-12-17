@@ -27,7 +27,7 @@ export async function reviewPlate(root,{profile,selection,e,api,onEdit,onStarted
  const began=clock(),stopTimer=()=>{if(timer!==null){clearIntervalFn(timer);timer=null;}};
  const waiting=()=>`正在驗證主機設定、菜色參數與檔案指紋，已等候 ${Math.max(0,Math.floor((clock()-began)/1000))} 秒。完成後才能勾選；尚未連線或執行。`;
  const draw=plan=>{
-  root.innerHTML=renderReview({...plan,threads:runtimeThreads},e,catalog);
+  root.innerHTML=renderReview({...plan,host_recipe:selection.host_recipe,threads:runtimeThreads},e,catalog);
   const confirm=root.querySelector('#recipe-confirm'),start=root.querySelector('#recipe-start'),threads=root.querySelector('#recipe-threads');
   const edit=root.querySelector('#recipe-edit');
   const status=root.querySelector('#recipe-start-status');
@@ -94,7 +94,7 @@ export async function reviewPlate(root,{profile,selection,e,api,onEdit,onStarted
   if(root.recipeReviewRequest===request)draw(plan);
  }catch(error){
   if(root.recipeReviewRequest!==request)return;
-  root.querySelector('#recipe-preview-status').textContent='驗證未完成，不能執行。請查看上方錯誤說明或返回選菜。';
+  root.querySelector('#recipe-preview-status').textContent='驗證未完成，不能執行。請查看上方錯誤說明。';
   root.querySelector('#recipe-execution-error').textContent=error.message;
  }finally{stopTimer();}
 }
