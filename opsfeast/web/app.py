@@ -168,6 +168,10 @@ def create_app(installation=None, *, data_root=None, agent_token=None, edit_toke
     install_console_records(app,root=root,product=product,web_root=WEB_ROOT,options=console_options,
                             check_origin=check_origin,authenticated=authenticated,agent_authorized=agent_authorized,require_admin=require_admin,json_body=json_body)
 
+    from .external_console import install as install_external_console
+    install_external_console(app, product=product, check_origin=check_origin,
+                             human_authenticated=human_authenticated, json_body=json_body)
+
     from .host_api import install as install_hosts
     install_hosts(app,product=product,require_admin=require_admin,json_body=json_body)
 

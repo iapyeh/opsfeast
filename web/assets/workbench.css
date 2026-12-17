@@ -1733,3 +1733,29 @@ footer { color:var(--ui-muted); border-color:var(--ui-border); gap:16px; flex-wr
 .recipe-transcript-stderr { color:#ffc3ae; }
 .recipe-transcript-meta { display:flex; flex-wrap:wrap; gap:4px 12px; color:var(--ui-terminal-muted); font-size:.8125rem; }
 .recipe-transcript a { color:#c1e4ac; }
+
+.agent-guide { max-width: 840px; display:grid; gap:18px; line-height:1.75; }
+.agent-guide .panel { min-width:0; padding:clamp(18px,3vw,30px); }
+.agent-guide h2 { font-size:1.15rem; margin:0; }
+.agent-guide p { margin:10px 0 16px; }
+.agent-guide blockquote { margin:14px 0; padding:14px 18px; border-left:3px solid #397767; background:#f2f7f5; overflow-wrap:anywhere; }
+.agent-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.agent-prompt a { color:#236353; text-decoration:underline; text-underline-offset:4px; overflow-wrap:anywhere; }
+.agent-guide [role=status] { color:#356658; font-size:.9rem; }
+.agent-guide details { border-top:1px solid #dce5df; padding:12px 0; }
+.agent-guide summary { font-weight:600; cursor:pointer; }
+.agent-approval { overflow-wrap:anywhere; }
+.agent-approval code { display:block; background:#f3f5f3; padding:8px; white-space:pre-wrap; unicode-bidi:isolate; }
+.agent-approval li { margin-bottom:6px; }
+.agent-approval .agent-actions { margin-top:18px; }
+.agent-approval button:disabled { opacity:.48; cursor:not-allowed; }
+.agent-approval a:not(.button) { color:#236353; text-decoration:underline; }
+.agent-tabs { display:flex; max-width:840px; gap:clamp(10px,3vw,28px); margin-bottom:20px; border-bottom:1px solid #cddbd5; }
+.agent-tabs a { display:flex; align-items:center; padding:10px 2px; text-align:center; border-bottom:3px solid transparent; color:#50635c; }
+.agent-tabs a:hover { color:#106b55; background:#edf4f0; }
+.agent-tabs a[aria-current] { border-color:#106b55; color:#106b55; font-weight:700; }
+.agent-steps { list-style:none; padding:0; margin:22px 0; counter-reset:step; }
+.agent-steps li { position:relative; padding-left:46px; counter-increment:step; }
+.agent-steps li::before { content:counter(step); position:absolute; left:0; top:0; width:32px; line-height:32px; text-align:center; border-radius:50%; background:#e5f1eb; color:#106b55; font-weight:700; }
+.agent-steps li p { margin-top:3px; color:#50635c; }
+@media(max-width:480px) { .agent-tabs { gap:6px; justify-content:space-between; font-size:14px; } }

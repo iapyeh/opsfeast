@@ -3,6 +3,15 @@ name: opsfeast-recipes
 description: Help OpsFeast users discover, run, author and share operation/report recipes, and review third-party candidates before authorized installation. Use for turning interactive discovery into repeatable recipe/config/retention/consumer workflows, recipe discovery, existing tool/module reuse, tool selection, platform implementation authoring and authorized inventory/Python-session execution; prefer SSHScript when suitable while supporting other tools.
 ---
 
+For external agents exploring a task before writing a Recipe, see the
+[capability map](../../docs/agent-capabilities.md) and [external Console
+0.2.0](../../web/assets/agent.md). On the running Web origin, share
+`/assets/agent.md` and request a reviewed plan such as login-only `hostname`.
+Check the recorded results before adapting commands. On uncertain outcomes
+inspect the original river without replay. A Console grant covers only the
+approved lines. Keep bearer tokens out of Recipes and use the Recipe runner
+with separate execution authorization for repeatable work.
+
 Before selecting hosts, read [operation host restrictions](../../docs/recipe-authoring.md#restrict-operation-hosts).
 For descriptor 0.3.0, match `targets.hosts` exactly in the selected Profile.
 Find restricted operations in Recipes → 主機限定 Recipe. Follow the host
@@ -1084,4 +1093,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-12-16 12:49:38*
+*Last modified: 2026-12-17 15:59:55*

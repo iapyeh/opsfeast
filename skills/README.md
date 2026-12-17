@@ -1,3 +1,8 @@
+For a project outside this checkout, use [external Console 0.2.0](../web/assets/agent.md)
+through the [interactive skill](opsfeast-interactive/SKILL.md). Humans can
+copy the current origin and prompt from `/docs?guide=agent`. A separate
+human review authorizes each ordered plan.
+
 For normal first-use setup, follow [include and launch the Web workspace](../docs/getting-started.md#include-and-launch-the-web-workspace). Include Web dependencies, persistent installation data, available/saved loopback port, startup, HTTP checks and long-lived process ownership in the concrete plan. Once that plan is approved, start Web with the selected interpreter, verify the actual ready URL, give the human a clickable address and keep the service running after the reply. Preserve existing identity/admin/Profile data; do not assume a fixed port or run host operations. Clone-only scope remains read-only setup planning; an explicit CLI-only/no-Web choice takes precedence. Missing process persistence is a blocker to explain, not permission to omit Web silently. Before handing off an installation without an administrator, require `/api/v1/setup` to report `agent_control_available: true`; HTTP 200 alone is insufficient. Immediately issue a private first-account Web link using the retained controller `admin.setup-form` and the approved first-use scope; do not ask for credentials in chat or wait for a copied prompt. The human fills credentials only in Web; check `/api/v1/setup` for completion without retrieving secrets. Link issue is not account completion. Preserve existing accounts; expired links require reissue, not reset. Follow the canonical private first-account form workflow in the administrator guide. If browser-only startup blocked onboarding, follow the copyable recovery instruction in the original chat, preserving data/port and reconciling active work before a restart.
 
 For login-to-river handoff, use [browser readiness 0.1.0](../docs/browser-events.md): open the exact river so login retains its scoped next URL, then continue already-authorized work without waiting for a "logged in" reply. The reader reports `reader.opened` and the owner controller pushes `browser_event` on its existing stdout; this is readiness evidence, never approval or automatic model wakeup. Separate installations use namespaced authentication/editing cookies.
@@ -406,4 +411,4 @@ for ordered Agent/Python stages, including a threaded System configuration
 Inventory stage. Agent stages explicitly record their progress and hand off
 through the original execution ID.
 
-*Last modified: 2026-12-07 14:18:46*
+*Last modified: 2026-12-17 15:41:29*

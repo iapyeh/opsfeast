@@ -1,3 +1,18 @@
+### Connect an external agent
+
+Open 教科書與文件 → 連結 AI Agent (`/docs?guide=agent`) for the overview.
+Select 在其他 Agent 使用 (`&tab=use`) to copy the prompt
+with the current [guide URL](../web/assets/agent.md). The sample includes the URL, so
+even a new agent can begin with the task. The separate reading check is
+optional and useful when changing agents, environments or URLs. Each new
+command plan still requires approval. Replace the sample host with your own
+default-Profile host ID before sending the Console example. Compare the
+request ID, host, account, impact and exact commands with your conversation.
+The review link opens 審核與連線 directly. You can also select this tab
+(`&tab=review`) to list active requests. Sign in and decide within five minutes. Open the river
+to watch. Use the request list to revoke active grants or the host's Console
+history to review completed work. See [administration and limits](console-agent.md#external-console-administration).
+
 # Saved-data Web workspace 0.1.0
 
 The `/recipes` entrance is now a simple combined Recipe/meal table. Open names for all per-item actions; create meals through `?meal=new` and manage them through `?meal=ID`. Static labels **可執行 / 不可執行** are distinct from enabled flags. See [meal management and state semantics](web-recipe-menu.md#recipes-review-and-execution-plate).
@@ -401,4 +416,4 @@ overall status and successful receipts while preserving processing problems. Hos
 links open separately. Package counts describe acquired installed-package input
 records, not findings or evidence that all packages were assessed.
 
-*Last modified: 2026-12-02 17:46:23*
+*Last modified: 2026-12-17 15:58:27*

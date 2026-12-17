@@ -57,6 +57,20 @@ class WebPreviewTests(unittest.IsolatedAsyncioTestCase):
                      "/assets/i18n.mjs", "/assets/locales/zh-TW.mjs", "/assets/site-settings.mjs", "/assets/site-assets.mjs", "/assets/workspace.mjs", "/assets/locales/workspace-zh-TW.mjs"):
             self.assertEqual((await self.request(path))[0], 200)
 
+    async def test_public_agent_guide(self):
+        from opsfeast.web.security import login_destination
+        review = '/docs?guide=agent&tab=review'
+        self.assertEqual(login_destination(review), review)
+        self.assertEqual(login_destination(review+'&redirect=x'), '/workspace')
+        for route in ('/docs?guide=agent', '/docs?guide=agent&tab=use', review,
+                      '/assets/agent-guide.mjs', '/assets/agent-approval.mjs'):
+            self.assertEqual((await self.request(route))[0], 200)
+        status, _, guide = await self.request('/assets/agent.md')
+        self.assertEqual(status, 200)
+        self.assertIn(b'OpsFeast external Console 0.2.0', guide)
+        self.assertNotIn(str(self.root).encode(), guide)
+        self.assertEqual((await self.request('/assets/agent.md', 'POST'))[0], 405)
+
     async def test_no_private_file_or_arbitrary_spa_fallback(self):
         for path in ("/AGENTS.local.md", "/hosts.yaml", "/.git/config", "/missing", "/assets/../index.html"):
             with self.subTest(path=path):

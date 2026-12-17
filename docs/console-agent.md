@@ -1,3 +1,7 @@
+External project agents should start with the [external Console protocol](../web/assets/agent.md)
+and [human review](#external-console-administration). They do not need to
+launch this worker themselves or access the owner's controller.
+
 For login-to-river handoff, use [browser readiness 0.1.0](browser-events.md): open the exact river so login retains its scoped next URL, then continue already-authorized work without waiting for a "logged in" reply. The reader reports `reader.opened` and the owner controller pushes `browser_event` on its existing stdout; this is readiness evidence, never approval or automatic model wakeup. Separate installations use namespaced authentication/editing cookies.
 
 # Chat-owned Console worker 0.3.0
@@ -336,4 +340,39 @@ shell state, active close, control validation, duplicate refusal and no retry.
 Native local tests also verify that a nonzero command preserves cwd/environment for the next explicitly submitted command and that prompt/input share a block. A real local Console test executes the saved displayed dollar expression itself, including quoted Unicode, dollar signs and backslashes. Profile-selection regressions cover a non-main locator default, an explicit override without registry changes, unknown/missing selection with no fallback, and local mode without profile loading. Core tests cover configured sudo policy and output hooks. These are local/mocked
 evidence, not proof of current connectivity or sudo policy on a real host.
 
-*Last modified: 2026-11-06 15:10:22*
+## External Console administration
+
+Use the same loopback Web process and installation. Restart older versions
+after reconciling active work. This service is independent of the owner
+controller and the optional exact-plan interactive adapter. No new listener
+or persisted client secret is needed. A configured Web administrator must
+log in. Only share the document URL. Protect the OS account, browser and
+checkout. This is not isolation against other code running as the owner.
+
+Open the request link or refresh the request list on the guide page.
+Match its ID with your own conversation. Anyone reaching loopback can submit
+an unverified label and plan. Review the resolved Profile, SSH endpoint,
+login, requested account and every line. Treat the client and output as
+untrusted. Login can itself be privileged. Approval authorizes the complete
+effects of these shell lines and disclosure of output to the token holder.
+Deny unexpected requests. Approve only the intended scope. Use the river
+link to watch and the review page to revoke. Refresh for current status.
+Reload and review if the default or resolved target changes before approval.
+After approval the worker uses that named Profile and checks the fingerprint
+again before connecting. No automatic fallback to another account or host.
+
+The Web process owns up to 64 volatile requests including recent terminal
+states. The human-only list and review routes use the administrator cookie.
+GET the base path for active requests or append /{id}/review for the plan and
+target revision. Web decisions POST to that review path with X-OpsFeast-Review
+set to 1 and op approve plus revision, or op deny/revoke alone. Browser
+origin checks apply. Approval creates a recorded authorization and reserves
+the worker. One thread runs the existing Worker and Core Console. Records
+writes commit directly to the Console store. SSE discovers these commits
+through its periodic recheck. Record failure stops further dispatch. A crash
+or storage failure can leave incomplete output or cleanup. No detached job
+recovery, remote kill guarantee, automated client identity or unrestricted
+shell delegation is provided. See tests/test_external_console.py for local
+Bash, simulated sudo and HTTP authorization coverage.
+
+*Last modified: 2026-12-17 15:41:29*

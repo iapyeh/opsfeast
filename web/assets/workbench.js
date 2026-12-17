@@ -7,6 +7,7 @@ import {mountProfiles} from "./profiles-settings.mjs";
 import {mountWorkspace, workspacePaths, workspaceCopy, mountSidebarToggle} from "./workspace.mjs";
 import {siteAssetUrl} from "./site-assets.mjs";
 import {loginDestination} from "./login-navigation.mjs";
+import {mountAgentGuide} from "./agent-guide.mjs";
 import {mountFirstUse} from "./first-use.mjs";
 import {mountVersions} from "./updates.mjs";
 import {mountExecutionSettings} from "./execution-settings.mjs";
@@ -62,7 +63,8 @@ if(!path.startsWith('/settings')&&profileState?.default_profile){
   }});
 }
 
-const key = path === "/workspace" ? "home" : path === "/settings/site" ? "site" : path.slice(1);
+const agentGuide = path === "/docs" && new URLSearchParams(location.search).get("guide") === "agent";
+const key = agentGuide ? "agent" : path === "/workspace" ? "home" : path === "/settings/site" ? "site" : path.slice(1);
 const settingsPage = path === "/settings" || path.startsWith("/settings/");
 const settingsCategory = path.startsWith("/settings/") ? path.split("/")[2] : null;
 let settingsCatalog = null;
@@ -75,7 +77,7 @@ if (settingsPage) {
 }
 const firstUsePage=path==="/setup" || (["/","/login"].includes(path)&&!authState.unavailable&&!authState.configured);
 const publicPage = firstUsePage || path === "/" || path === "/login";
-const title = workspacePaths.includes(path) ? workspaceCopy.titles[path] : path === "/" ? s.entry : path === "/login" ? a.loginTitle : settingsPage ? (m.settings.categories[settingsCategory]?.title || m.settings.title) : path === "/hosts" ? s.hosts : s.home;
+const title = agentGuide ? s.agent : workspacePaths.includes(path) ? workspaceCopy.titles[path] : path === "/" ? s.entry : path === "/login" ? a.loginTitle : settingsPage ? (m.settings.categories[settingsCategory]?.title || m.settings.title) : path === "/hosts" ? s.hosts : s.home;
 document.documentElement.lang = locale;
 document.title = `${siteName} · ${title}`;
 document.querySelector('link[rel="icon"]').href = siteAssetUrl(site, "logo");
@@ -119,7 +121,7 @@ function sidebarView() {
     </div>
     <div class="workspace"><span class="workspace-icon">O</span><div>${e(s.workspace)}<small>${e(authState.authenticated?(profileState?(new URLSearchParams(location.search).get("profile")||profileState.default_profile||m.profiles.none):m.profiles.unknown):s.noProfile)}</small></div></div>
     <div class="nav-label">${e(s.area)}</div><nav aria-label="${e(s.area)}">${links.map(nav).join("")}</nav>
-    <div class="nav-label second-label">${e(s.reference)}</div><nav aria-label="${e(s.reference)}">${[["learn", "/learn", "learn"], ["docs", "/docs", "docs"], ["skills", "/skills", "skills"]].map(nav).join("")}</nav>
+    <div class="nav-label second-label">${e(s.reference)}</div><nav aria-label="${e(s.reference)}">${[["learn", "/learn", "learn"], ["docs", "/docs", "docs"], ["skills", "/skills", "skills"], ["agent", "/docs?guide=agent", "agent"]].map(nav).join("")}</nav>
     <div class="sidebar-bottom"><span class="status-dot"></span>${e(s.local)}<small>${e(s.server)}</small></div>
   </aside>`;
 }
@@ -170,7 +172,8 @@ document.getElementById("language").addEventListener("change", event => {
   location.reload();
 });
 if(path==="/hosts") mountHostManager(document.getElementById("roadmap-view"),{m,e,search:location.search,setBreadcrumb});
-if (workspacePaths.includes(path)) mountWorkspace(document.getElementById("roadmap-view"), {path,e,siteName,search:location.search,profiles:profileState});
+if (agentGuide) mountAgentGuide(document.getElementById("roadmap-view"), {copy:m.agentGuide, e, origin:location.origin, authenticated:authState.authenticated, search:location.search});
+else if (workspacePaths.includes(path)) mountWorkspace(document.getElementById("roadmap-view"), {path,e,siteName,search:location.search,profiles:profileState});
 if (settingsPage&&!settingsCategory) {
   if(authState.authenticated) mountVersions(document.getElementById("installed-versions"), {e});
   if(settingsCatalog) mountSettingsHub(document.getElementById("settings-hierarchy"), {m,e,catalog:settingsCatalog,profiles:profileState,search:location.search});

@@ -1,3 +1,11 @@
+**External Console 0.2.0** — Share `/assets/agent.md` from the current Web
+origin via `/docs?guide=agent`. Use the [HTTP contract](../web/assets/agent.md)
+or the [optional Python 3.11+ client](../web/assets/console_client.py).
+For example, request login-only `hostname` with `POST /api/v1/agent/consoles`.
+The human reviews the ordered plan. Use the resulting scoped grant for
+connect, run by index, read recorded output and close. See [limits and
+revocation](console-agent.md#external-console-administration).
+
 For login-to-river handoff, use [browser readiness 0.1.0](browser-events.md): open the exact river so login retains its scoped next URL, then continue already-authorized work without waiting for a "logged in" reply. The reader reports `reader.opened` and the owner controller pushes `browser_event` on its existing stdout; this is readiness evidence, never approval or automatic model wakeup. Separate installations use namespaced authentication/editing cookies.
 
 For system profiling, first use `opsfeast.profiling.catalog()` or
@@ -1046,4 +1054,4 @@ exclude these operations. Web, CLI and staged Agent runs use the same exact-ID r
 [CLI failure contract](cli.md#recipe-host-restrictions). No Recipe-side import
 is required. The checkout validator is internal.
 
-*Last modified: 2026-12-16 12:49:38*
+*Last modified: 2026-12-17 15:41:29*

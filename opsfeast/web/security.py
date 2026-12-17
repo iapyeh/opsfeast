@@ -18,9 +18,11 @@ def login_destination(next_url):
     default = '/workspace'
     if not isinstance(next_url, str) or any(ord(char) < 32 or char == '\\' for char in next_url):
         return default
-    if next_url in ('/settings/profiles', '/settings/site', '/setup', '/hosts', '/interactive'):
+    if next_url in ('/docs?guide=agent', '/docs?guide=agent&tab=review', '/settings/profiles', '/settings/site', '/setup', '/hosts', '/interactive'):
         return next_url
     uuid = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+    if re.fullmatch(r'/docs\?guide=agent&request=' + uuid, next_url):
+        return next_url
     if re.fullmatch(r'/interactive\?work=' + uuid, next_url):
         return next_url
     try:
