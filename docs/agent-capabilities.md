@@ -969,6 +969,11 @@ Read the canonical signatures, storage/version contracts, failure behavior and
 synthetic verification limits before use. General browser tools are agent-provided;
 there is no installed unattended browser/provider broker or automatic agent wakeup.
 Different source parsers/argv builders are reviewed callback extension points.
+For staged human review of a saved browser snapshot, use the optional
+`approved_snapshot` argument after verifying the execution and approved digest.
+Show and open the original river before invoking a runner that can dispatch from
+saved evidence. The service still reserves the guard and selects the quote
+before connecting, without creating a browser request.
 The virtual-plan interpreter/closed flow importer remain unimplemented.
 
 ## Agent-required recipe launch guidance

@@ -36,6 +36,10 @@ river destination; do not require another execution grant or a logged-in reply.
 There is no automatic agent wakeup or automatic browser opening in the runner.
 Browser request and command deadlines continue; never restart a run to extend them.
 
+A staged Recipe that dispatches from approved saved evidence has no browser
+request to wait on. Show and open the original river before starting the Python
+runner, after obtaining the Recipe's required authorization.
+
 This river uses the Console reader and its normal live/history views. It records
 progress, actual connection identity supplied by the runner, reviewed argv,
 stdout/stderr and completion/failure. The finite command does not become a
@@ -119,4 +123,4 @@ before the first Agent stage. The runner claims the pending Python stage using
 dispatch. The single-runner flow above applies to workflows without
 `execution` stages.
 
-*Last modified: 2026-11-18 10:35:29*
+*Last modified: 2026-12-16 10:26:54*

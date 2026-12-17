@@ -7,7 +7,7 @@ from .operation_guard import OperationGuard
 
 
 def run(context, *, target_host, purpose, url, select_quote, build_argv, repeat_receipt=None,
-        command_completion_is_success=False):
+        command_completion_is_success=False, approved_snapshot=None):
     """Authorization is supplied by the human's run request, never by page content."""
     data = {} if command_completion_is_success else {'business_outcome': 'unverified', 'mail_delivery': 'unknown'}
     guard = None
@@ -23,7 +23,9 @@ def run(context, *, target_host, purpose, url, select_quote, build_argv, repeat_
         date.fromisoformat(month + '-15')
         wait = context.vars.get('browser_wait_seconds', 180)
         deadline = context.vars.get('command_timeout_seconds', 300)
-        if type(wait) is not int or not 1 <= wait <= 180 or type(deadline) is not int or not 1 <= deadline <= 300:
+        if type(deadline) is not int or not 1 <= deadline <= 300:
+            raise ConfigError('invalid_workflow_deadline')
+        if approved_snapshot is None and (type(wait) is not int or not 1 <= wait <= 180):
             raise ConfigError('invalid_workflow_deadline')
         guard = OperationGuard(context.root, key={'purpose': purpose, 'host': target_host, 'month': month},
                                run_id=context.run_id, repeat_receipt=repeat_receipt)
@@ -31,15 +33,23 @@ def run(context, *, target_host, purpose, url, select_quote, build_argv, repeat_
         if guard.repeat_of is not None:
             data['repeat_of'] = guard.repeat_of
             context.progress('Confirmed repeat of completed operation ' + guard.repeat_of['run_id'])
-        snapshot = browser_steps.acquire(context, url=url, target_month=month, wait_seconds=wait)
-        data.update(browser_request_id=snapshot['request_id'], snapshot_sha256=snapshot['snapshot_sha256'])
+        if approved_snapshot is None:
+            snapshot = browser_steps.acquire(context, url=url, target_month=month, wait_seconds=wait)
+            data.update(browser_request_id=snapshot['request_id'], snapshot_sha256=snapshot['snapshot_sha256'])
+        else:
+            snapshot = approved_snapshot
+            if (not isinstance(snapshot, dict) or snapshot.get('url') != url or snapshot.get('complete') is not True
+                    or snapshot.get('pagination_complete') is not True):
+                raise ConfigError('invalid_approved_browser_snapshot')
+            data['snapshot_sha256'] = browser_steps.digest(snapshot)
+            context.progress('01 using the saved, human-reviewed browser snapshot')
         context.progress('02 parse table; 03 select same-month spot bank-selling quote')
         quote = select_quote(snapshot, month)
         argv = build_argv(quote)
         if not isinstance(argv, list) or not argv or any(not isinstance(value, str) or not value or '\x00' in value for value in argv):
             raise ConfigError('invalid_command_argv')
         data.update(quote=quote, argv=argv)
-        guard.update('prepared', step='03', quote=quote, snapshot_sha256=snapshot['snapshot_sha256'], argv=argv)
+        guard.update('prepared', step='03', quote=quote, snapshot_sha256=data['snapshot_sha256'], argv=argv)
         context.progress('03 selected ' + quote['selected_date'] + ' USD spot bank sell ' + quote['sell_rate'])
         with context.connect() as session:
             # Persist uncertain intent BEFORE the command can have any remote effects.

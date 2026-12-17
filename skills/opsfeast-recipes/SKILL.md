@@ -1024,6 +1024,11 @@ before SSH. Follow the linked full response schema, stop conditions, business
 outcome limits and private export exclusions. No virtual-flow interpreter or
 unattended provider is implied.
 
+For a Recipe that explicitly uses a saved snapshot, follow its staged review
+contract and pass the verified `approved_snapshot` to the same guarded service.
+Expose and open the original river before starting that runner. It can dispatch
+once its own approval and evidence checks pass, with no browser request.
+
 ## Agent conversation launch
 
 For a recipe requiring an active agent, author `launch.mode: agent` and a readable

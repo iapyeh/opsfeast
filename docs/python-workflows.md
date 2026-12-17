@@ -150,9 +150,21 @@ selection it builds an argv list, connects through the context and uses SSHScrip
 program receives only the reviewed arguments; a quote month does not imply the
 remote program supports selecting a historical billing period.
 
+For a staged workflow with previously captured and human-reviewed browser
+evidence, pass `approved_snapshot=snapshot` instead of acquiring a new response.
+The calling Recipe must bind the saved snapshot to its execution, validate its
+digest against the approved output, and enforce its own capture-time and
+authorization rules. The mapping must contain the exact `url`, true `complete`
+and `pagination_complete` flags, and the fields required by `select_quote`.
+The service checks the URL and completeness before selection, records the
+snapshot SHA-256, and omits `browser_request_id` because no request is created.
+The browser wait setting applies only to the standard request path. With a live
+river, show and open the original reader before starting a runner that receives
+an approved snapshot, since it can dispatch without pausing for a browser.
+
 `opsfeast.operation_guard.OperationGuard` stores a durable Profile-local business
 key `{purpose,host,month}` in `.operation-guards/SHA256.json`. It reserves before
-browser work, binds an owner nonce and run ID, records quote/source hash/argv, and
+acquisition or selection, binds an owner nonce and run ID, records quote/source hash/argv, and
 writes `outcome_unknown` before dispatch. A concurrent, failed dispatched, or
 unknown attempt remains blocked. A completed command blocks another attempt
 unless the reviewed Recipe explicitly offers a confirmed repeat. Agents can

@@ -52,11 +52,32 @@ class BrowserWorkflowTests(unittest.TestCase):
         self.events.append(('command', argv, kwargs))
         return self.receipt
 
-    def invoke(self, repeat_receipt=None, *, command_completion_is_success=False):
+    def invoke(self, repeat_receipt=None, *, command_completion_is_success=False, approved_snapshot=None):
         return run(self.context, target_host='synthetic-host', purpose='synthetic-invoice',
                    url='https://example.test/table', select_quote=select,
                    build_argv=lambda quote: ['/opt/reviewed', '--usd-rate', quote['sell_rate']],
-                   repeat_receipt=repeat_receipt, command_completion_is_success=command_completion_is_success)
+                   repeat_receipt=repeat_receipt, command_completion_is_success=command_completion_is_success,
+                   approved_snapshot=approved_snapshot)
+
+    def test_approved_snapshot_dispatches_without_creating_a_request(self):
+        approved = dict(snapshot(), url='https://example.test/table')
+        del approved['request_id'], approved['snapshot_sha256']
+        with patch('opsfeast.browser_steps.acquire') as acquire:
+            result = self.invoke(command_completion_is_success=True, approved_snapshot=approved)
+        acquire.assert_not_called()
+        self.assertEqual(result['status'], 'success')
+        self.assertEqual(result['data']['snapshot_sha256'], browser.digest(approved))
+        self.assertNotIn('browser_request_id', result['data'])
+        self.assertEqual(self.events.count('connect'), 1)
+
+    def test_invalid_approved_snapshot_stops_before_connection(self):
+        approved = dict(snapshot(), url='https://example.test/table', pagination_complete=False)
+        with patch('opsfeast.browser_steps.acquire') as acquire:
+            result = self.invoke(approved_snapshot=approved)
+        acquire.assert_not_called()
+        self.assertEqual(result['reason_code'], 'failed_before_dispatch')
+        self.assertIn('invalid_approved_browser_snapshot', result['message'])
+        self.assertNotIn('connect', self.events)
 
     def test_parser_uses_spot_selling_and_skips_absent_fifteenth(self):
         self.assertEqual(select(snapshot(), '2032-04')['sell_rate'], '31.25')
