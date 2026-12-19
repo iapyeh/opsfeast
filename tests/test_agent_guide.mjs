@@ -54,9 +54,15 @@ test('review quotes submitted commands, withholds approval and retains scoped lo
   assert.doesNotMatch(render(), /data-decision="approve"|<script>/);
   data.target = {profile:'lab',login:'ops',hostname:'test'};
   assert.match(render(), /data-confirm/);
+  assert.deepEqual([...render().matchAll(/<option value="(\d+)"/g)].map(m=>Number(m[1])),
+    [1800,3600,14400,28800,86400]);
+  assert.match(render(), /value="28800" selected>8 小時/);
   assert.match(render(), /data-decision="approve"/);
   assert.match(render(), /echo &lt;script>/);
   data.state='approved';
+  data.lease_seconds = 14400;
+  assert.match(render(), /4 小時/);
+  assert.doesNotMatch(render(), /data-lease/);
   assert.doesNotMatch(render(), /data-decision="approve"/);
   assert.match(render(), /data-decision="revoke"/);
   const dest='/docs?guide=agent&request='+data.id;
@@ -88,4 +94,65 @@ test('overview, instructions, and review each show only their own content', asyn
   assert.equal(loginDestination('?next='+encodeURIComponent(dest)),dest);
   const request = '/docs?guide=agent&request=00000000-0000-0000-0000-000000000001';
   assert.ok((await render(request.slice(5))).includes(encodeURIComponent(request)));
+});
+
+test('the administrator sends the chosen lease with the approved revision', async t => {
+  const {mountApproval} = await import('../web/assets/agent-approval.mjs');
+  const approve = {dataset:{decision:'approve'}}, confirm = {};
+  const fields = {'[data-broad]':{checked:false}, '[data-lease]':{value:'86400'}, '[data-confirm]':confirm,
+    '[data-decision="approve"]':approve, '[data-refresh]':{}};
+  const node = {querySelector:key=>fields[key], querySelectorAll:()=>[approve]};
+  const original = globalThis.fetch;
+  t.after(()=>{globalThis.fetch=original;});
+  let body;
+  const data = {state:'pending', target:{revision:'r1'}, plan:{commands:['hostname']}};
+  globalThis.fetch = async (path, init) => {
+    if(init) body=JSON.parse(init.body);
+    return {ok:true,json:async()=>data};
+  };
+  await mountApproval(node,{copy:getMessages('zh-TW').agentGuide,e:String,authenticated:true,
+    search:'?request=00000000-0000-0000-0000-000000000001'});
+  assert.equal(approve.disabled,true);
+  confirm.onchange({target:{checked:true}});
+  assert.equal(approve.disabled,false);
+  await approve.onclick();
+  assert.deepEqual(body,{op:'approve',revision:'r1',lease_seconds:86400,broad:false});
+  fields['[data-broad]'].checked=true;
+  await approve.onclick();
+  assert.equal(body.broad,true);
+});
+
+test('review distinguishes a new record, continuation and unavailable history', () => {
+  const copy = getMessages('zh-TW').agentGuide;
+  const session_id = '00000000-0000-0000-0000-000000000002';
+  const data = {session_id, state:'pending', plan:{commands:['hostname']}, target:{}};
+  const render = () => reviewPlan(data, copy, String);
+  assert.ok(render().includes(copy.newSession));
+  assert.ok(render().includes(session_id));
+  assert.ok(!render().includes('/history'));
+  data.plan.session_id = session_id;
+  assert.ok(render().includes(copy.resumeSession));
+  assert.ok(render().includes('/console/'+session_id+'/history'));
+  data.target = null;
+  data.review_issue = 'external_task_busy';
+  assert.ok(render().includes(copy.sessionBusy));
+  assert.doesNotMatch(render(), /data-decision="approve"|\/history/);
+  data.review_issue = 'external_task_unavailable';
+  assert.ok(render().includes(copy.sessionUnavailable));
+});
+
+test('broad approval is opt-in and remains revocable after the shell closes', () => {
+  const copy = getMessages('zh-TW').agentGuide;
+  const data = {state:'pending', target:{}, plan:{commands:['hostname']}};
+  const render = () => reviewPlan(data, copy, String);
+  assert.ok(render().includes('type="checkbox" data-broad>'));
+  assert.ok(render().includes(copy.broadWarning));
+  data.state = 'closed';
+  data.broad_active = true;
+  assert.ok(render().includes(copy.revokeBroad));
+  assert.doesNotMatch(render(), /data-broad/);
+  data.auto_approved = true;
+  assert.ok(render().includes(copy.automatic));
+  data.broad_active = false;
+  assert.doesNotMatch(render(), /data-decision="revoke"/);
 });

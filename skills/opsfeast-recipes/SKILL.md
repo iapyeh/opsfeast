@@ -3,14 +3,29 @@ name: opsfeast-recipes
 description: Help OpsFeast users discover, run, author and share operation/report recipes, and review third-party candidates before authorized installation. Use for turning interactive discovery into repeatable recipe/config/retention/consumer workflows, recipe discovery, existing tool/module reuse, tool selection, platform implementation authoring and authorized inventory/Python-session execution; prefer SSHScript when suitable while supporting other tools.
 ---
 
+For authorized exploration from this checkout with Web running, follow
+[Project Console 0.1.0](../../docs/console-agent.md#project-console-010).
+Use `python -B -u -m opsfeast.console_agent --project --host web-01` from
+the checkout root. Check the created target and show reader_url before
+connect. Use the Recipe runner for repeatable work and keep credentials
+out of Recipe code.
+
 For external agents exploring a task before writing a Recipe, see the
 [capability map](../../docs/agent-capabilities.md) and [external Console
-0.2.0](../../web/assets/agent.md). On the running Web origin, share
+0.5.0](../../web/assets/agent.md). On the running Web origin, share
 `/assets/agent.md` and request a reviewed plan such as login-only `hostname`.
 Check the recorded results before adapting commands. On uncertain outcomes
 inspect the original river without replay. A Console grant covers only the
 approved lines. Keep bearer tokens out of Recipes and use the Recipe runner
 with separate execution authorization for repeatable work.
+Keep the returned `session_id` for this task. After cleanup, include it in
+each follow-up plan for the same client, Profile and host. Every plan gets
+its own token. For [optional broad approval](../../web/assets/agent.md#optional-broad-approval), keep the
+original client alive. Only when broad_active, send the next plan after
+confirmed cleanup using the original in-memory task_token and unchanged
+account. The initial deadline still applies. Without that credential use
+human review. Never expose either token. Never silently start a separate record
+on a continuation error or replay prior commands.
 
 Before selecting hosts, read [operation host restrictions](../../docs/recipe-authoring.md#restrict-operation-hosts).
 For descriptor 0.3.0, match `targets.hosts` exactly in the selected Profile.
@@ -1093,4 +1108,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-12-17 15:59:55*
+*Last modified: 2026-12-19 11:00:09*

@@ -58,13 +58,14 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         return json.loads(raw)
 
     async def create(self, plan=PLAN):
-        created = await self.api(BASE, plan)
+        created = await self.api(BASE, plan, headers=[])
         self.path = BASE+'/'+created['id']
         self.review = self.path+'/review'
         self.agent = [(b'authorization', ('Bearer '+created['token']).encode())]
         self.assertNotIn(created['token'], created['review_url'])
         self.revision = (await self.api(self.review, headers=self.human))['target']['revision']
-        self.accept = dict(op='approve', revision=self.revision)
+        self.accept = dict(op='approve', revision=self.revision, lease_seconds=28800)
+        return created
 
     async def approve(self):
         data = await self.api(self.review, self.accept, self.human)
@@ -108,6 +109,14 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         await self.api(self.path, {'op':'close'})
         await self.api(self.path, {'op':'connect'}, expected=409)
         self.assertEqual(self.opened,1)
+
+    async def test_project_label_cannot_bypass_review(self):
+        await self.api(BASE, {**PLAN, 'project': True}, expected=422)
+        await self.create({**PLAN, 'client': 'OpsFeast project Agent'})
+        self.assertEqual((await self.api(self.path))['state'], 'pending')
+        await self.api(self.path, {'op': 'connect'}, expected=409)
+        self.assertEqual(self.opened, 0)
+        await self.api(self.review, {'op': 'deny'}, self.human)
 
     async def test_authority_and_scope(self):
         await self.api(BASE, {**PLAN, 'commands':['echo x\ntrue']}, expected=422)
@@ -166,12 +175,63 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         await self.api(self.path, {'op':'run','index':0}, expected=409)
 
     async def test_lease_expiry(self):
-        await self.create()
-        with patch('opsfeast.web.external_console.LEASE', .1):
-            await self.approve()
-        await self.wait('expired')
-        await self.api(self.path, {'op':'connect'}, expected=409)
+        with patch('opsfeast.web.external_console.time') as clock:
+            clock.monotonic.return_value = 0
+            await self.create()
+            clock.monotonic.return_value = 1800
+            await self.api(self.review, self.accept, self.human, 409)
+            self.assertEqual((await self.api(self.path))['expired_by'], 'review')
+            for length in (1800, 3600, 14400, 28800, 86400):
+                await self.create()
+                self.accept['lease_seconds'] = length
+                await self.approve()
+                self.assertEqual((await self.api(self.path))['seconds_left'], length)
+                clock.monotonic.return_value += length
+                self.assertEqual((await self.api(self.path))['expired_by'], 'lease')
+                await self.api(self.path, {'op':'connect'}, expected=409)
         self.assertEqual(self.opened, 0)
+
+    async def test_invalid_duration(self):
+        await self.create()
+        await self.api(self.review, {'op':'approve','revision':self.revision}, self.human, 409)
+        for value in (900, 0, True, 3600.0, '3600', 86401):
+            await self.api(self.review, dict(self.accept, lease_seconds=value), self.human, 422)
+        await self.api(BASE, dict(PLAN, lease_seconds=86400), expected=422)
+        self.assertEqual((await self.api(self.path))['state'], 'pending')
+
+    async def test_idle_restarts_on_completion_only(self):
+        with patch('opsfeast.web.external_console.time') as clock:
+            clock.monotonic.return_value = 0
+            await self.create()
+            await self.approve()
+            await self.api(self.path, {'op':'connect'})
+            self.assertEqual((await self.wait('ready'))['seconds_left'], 1800)
+            clock.monotonic.return_value = 1799
+            self.assertEqual((await self.api(self.path))['seconds_left'], 1)
+            running = await self.api(self.path, {'op':'run','index':0})
+            self.assertEqual(running['seconds_left'], 28800 - 1799)
+            self.assertEqual((await self.wait('ready'))['seconds_left'], 1800)
+            clock.monotonic.return_value += 1799
+            self.assertEqual((await self.api(self.path))['seconds_left'], 1)
+            clock.monotonic.return_value += 1
+            self.assertEqual((await self.api(self.path))['expired_by'], 'idle')
+            await self.api(self.path, {'op':'run','index':1}, expected=409)
+
+    async def test_activity_cannot_extend_maximum(self):
+        with patch('opsfeast.web.external_console.time') as clock:
+            clock.monotonic.return_value = 0
+            await self.create()
+            self.accept['lease_seconds'] = 1800
+            await self.approve()
+            auth = self.records.snapshot(self.sid)['blocks'][0]
+            self.assertEqual(json.loads(auth['head'])['lease_seconds'], 1800)
+            await self.api(self.path, {'op':'connect'})
+            await self.wait('ready')
+            clock.monotonic.return_value = 1799
+            await self.api(self.path, {'op':'run','index':0})
+            self.assertEqual((await self.wait('ready'))['seconds_left'], 1)
+            clock.monotonic.return_value = 1800
+            self.assertEqual((await self.api(self.path))['expired_by'], 'lease')
 
     async def test_record_failure_blocks_dispatch(self):
         await self.create()
@@ -204,10 +264,17 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         await self.api(self.review, {'op':'deny'}, self.human)
 
     async def test_reusable_client_with_local_shell(self):
+        await self.exercise_client(False)
+
+    async def test_broad_client_keeps_token_private_across_plans(self):
+        await self.exercise_client(True)
+
+    async def exercise_client(self, broad):
         import io
         from web.assets import console_client
         loop = asyncio.get_running_loop()
         events = []
+        private = []
         base = 'http://localhost:9999'
 
         # Adapt only the HTTP transport. Browser decisions use the isolated
@@ -220,9 +287,14 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(code,200,body)
             if path == BASE:
                 response = json.loads(body)
+                private.append(response['token'])
+                if response['auto_approved']:
+                    self.assertTrue(broad)
+                    return io.BytesIO(body)
+                private.append(response['task_token'])
                 self.review = path+'/'+response['id']+'/review'
                 review = await self.api(self.review, headers=self.human)
-                self.accept = {'op':'approve','revision':review['target']['revision']}
+                self.accept = {'op':'approve','revision':review['target']['revision'], 'lease_seconds':28800, 'broad':broad}
                 await self.approve()
             return io.BytesIO(body)
 
@@ -233,13 +305,224 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
             events.append(event)
 
         plan = {**PLAN, 'commands':['printf client-ok']}
+        lines = 'connect\n'
+        if broad:
+            lines += '{"purpose":"next","commands":["printf followup-ok"]}\nconnect\ndone\n'
         with patch.object(console_client, 'build_opener', return_value=SimpleNamespace(open=open_request)), \
                 patch.object(console_client, 'emit', side_effect=emit), \
-                patch.object(console_client.sys, 'stdin', io.StringIO('connect\n')):
+                patch.object(console_client.sys, 'stdin', io.StringIO(lines)):
             code = await asyncio.to_thread(console_client.run, base+'/assets/agent.md', plan)
         self.assertEqual(code,0,events)
         self.assertIn('review_url',events[0])
+        self.assertEqual(events[0]['session_id'], self.sid)
+        self.assertIn('session_id', events[0]['session_hint'])
         self.assertIn('reader_url',events[1])
         self.assertIn('client-ok',str(events))
         self.assertNotIn('Bearer',str(events))
-        self.assertEqual(events[-1]['state'],'closed')
+        for credential in private:
+            self.assertNotIn(credential, str(events))
+        if broad:
+            self.assertIn('followup-ok', str(events))
+            self.assertEqual([e['auto_approved'] for e in events if 'id' in e], [False, True])
+            self.assertEqual(self.opened, 2)
+            self.assertEqual(events[-1]['waiting_for'], 'next_plan_or_done')
+        else:
+            self.assertEqual(events[-1]['state'],'closed')
+
+    async def close_and_wait(self):
+        await self.api(self.path, {'op':'close'})
+        for _ in range(200):
+            if (await self.api(self.path))['cleanup']:
+                return
+            await asyncio.sleep(.025)
+        self.fail('missing cleanup')
+
+    async def test_followup_preserves_river_but_never_grant_or_output(self):
+        first = await self.create(dict(PLAN, commands=['printf first']))
+        self.assertIn('session_id', first['session_hint'])
+        self.assertNotEqual(first['id'], first['session_id'])
+        self.assertFalse(self.records.list_sessions('test / fixture')['sessions'])
+        await self.approve()
+        sid = self.sid
+        self.assertEqual(first['session_id'], sid)
+        async def run():
+            await self.api(self.path, {'op':'connect'})
+            await self.wait('ready')
+            await self.api(self.path, {'op':'run','index':0})
+            return (await self.wait('ready'))['results'][0]['stdout_block']
+        old_block = await run()
+        old_path, old_token = self.path, self.agent
+        await self.close_and_wait()
+        before = self.records.snapshot(sid)
+        second = await self.create(dict(PLAN, session_id=sid, purpose='Next step', commands=['printf second']))
+        self.assertEqual(second['session_id'], sid)
+        self.assertNotEqual(first['id'], second['id'])
+        self.assertNotEqual(old_token, self.agent)
+        self.assertEqual(self.records.snapshot(sid), before)
+        status = await self.api(self.path)
+        self.assertEqual(status['session_id'], sid)
+        self.assertEqual(status['results'], [])
+        self.assertNotIn('reader_url', status)
+        await self.api(self.path, {'op':'connect'}, expected=409)
+        await self.api(self.path, headers=old_token, expected=401)
+        approved = await self.api(self.review, self.accept, self.human)
+        self.assertIn('/console/'+sid+'?', approved['reader_url'])
+        new_block = await run()
+        await self.api(self.path+'/output/'+old_block, expected=403)
+        await self.api(old_path+'/output/'+new_block, headers=old_token, expected=403)
+        self.assertIn('second', (await self.api(self.path+'/output/'+new_block))['text'])
+        await self.close_and_wait()
+        after = self.records.snapshot(sid)
+        self.assertEqual(after['blocks'][:len(before['blocks'])], before['blocks'])
+        self.assertEqual(len(self.records.list_sessions('test / fixture')['sessions']), 1)
+        approvals = [json.loads(b['head'])['grant'] for b in after['blocks'] if b['kind']=='authorization']
+        self.assertEqual(approvals, [first['id'], second['id']])
+        self.assertEqual(self.opened, 2)
+
+    async def test_reject_foreign_missing_or_busy_sessions(self):
+        import uuid
+        for invalid in (True, None, 'not-a-uuid', '../host', {}):
+            await self.api(BASE, dict(PLAN, session_id=invalid), expected=422)
+        await self.create()
+        await self.approve()
+        sid = self.sid
+        async def reject(reason, **changes):
+            result = await self.api(BASE, {**PLAN, 'session_id':sid, **changes}, headers=[])
+            review = BASE+'/'+result['id']+'/review'
+            data = await self.api(review, headers=self.human)
+            self.assertIsNone(data['target'])
+            self.assertEqual(data['review_issue'], reason)
+            await self.api(review, self.accept, self.human, 409)
+            await self.api(review, {'op':'deny'}, self.human)
+        await reject('external_task_busy')
+        await self.close_and_wait()
+        before = self.records.snapshot(sid)
+        other = str(uuid.uuid4())
+        self.records.create(dict(session_id=other, host_id='test / fixture',
+                                 title='External Agent · example', work_id=None))
+        for change in ({'client':'another'}, {'host':'another'}, {'session_id':other},
+                       {'session_id':str(uuid.uuid4())}):
+            await reject('external_task_unavailable', **change)
+        self.profile.name = 'different'
+        await reject('external_task_unavailable')
+        self.assertEqual(before, self.records.snapshot(sid))
+        self.assertEqual(self.opened, 0)
+
+    async def test_stale_continuation_requires_another_review(self):
+        await self.create()
+        await self.approve()
+        await self.close_and_wait()
+        plan = dict(PLAN, session_id=self.sid)
+        await self.create(plan)
+        stale_review, stale_body = self.review, self.accept
+        await self.create(plan)
+        await self.approve()
+        await self.close_and_wait()
+        await self.api(stale_review, stale_body, self.human, 409)
+        self.assertEqual((await self.api(stale_review, headers=self.human))['state'], 'pending')
+        self.assertEqual(self.opened, 0)
+
+    async def test_client_refuses_version_or_record_mismatch_before_review(self):
+        import io
+        from web.assets import console_client
+        base = 'http://localhost:9999'
+        for extra in ({}, {'session_id':'different', 'session_hint':'keep'}):
+            calls, events = [], []
+            def open_request(req, **kwargs):
+                calls.append(json.loads(req.data))
+                if len(calls) == 1:
+                    return io.BytesIO(json.dumps(dict(id='request', token='private-token',
+                                                      review_url='/review', **extra)).encode())
+                return io.BytesIO(b'{"state":"closed"}')
+            plan = dict(PLAN, session_id='00000000-0000-0000-0000-000000000001')
+            with patch.object(console_client, 'build_opener', return_value=SimpleNamespace(open=open_request)), \
+                    patch.object(console_client, 'emit', side_effect=lambda **e: events.append(e)):
+                self.assertEqual(console_client.run(base+'/assets/agent.md', plan), 1)
+            self.assertEqual(calls, [plan, {'op':'close'}])
+            self.assertNotIn('private-token', str(events))
+            self.assertIn('error', events[0])
+
+    async def test_broad_is_human_only_and_optional(self):
+        await self.api(BASE, dict(PLAN, broad=True), expected=422)
+        first = await self.create()
+        await self.api(self.review, dict(self.accept, broad=True), expected=401)
+        await self.api(self.review, dict(self.accept, broad=1), self.human, 422)
+        await self.approve()
+        await self.close_and_wait()
+        header = [(b'authorization', b'Bearer '+first['task_token'].encode())]
+        await self.api(BASE, dict(PLAN, session_id=self.sid), header, 403)
+        self.assertEqual(self.opened, 0)
+
+    async def test_broad_followup_token_scope_audit_and_revoke(self):
+        first = await self.create()
+        self.accept['broad'] = True
+        await self.approve()
+        original = self.review
+        await self.close_and_wait()
+        header = [(b'authorization', b'Bearer '+first['task_token'].encode())]
+        followup = dict(PLAN, session_id=self.sid, purpose='more', commands=['printf next'])
+        listing = await self.api(BASE, headers=self.human)
+        self.assertTrue(listing['requests'][0]['broad_active'])
+        self.assertNotIn(first['task_token'], str(listing))
+        await self.api(BASE, followup, self.agent, 403)
+        await self.api(self.path, headers=header, expected=401)
+        for changes in ({'host':'elsewhere'}, {'account':'root'}, {'client':'other'},
+                        {'session_id':'00000000-0000-0000-0000-000000000009'}):
+            bad = {**followup, **changes}
+            await self.api(BASE, bad, header, 403 if 'session_id' in changes or 'account' in changes else 409)
+        self.target['fingerprint'] = 'different'
+        await self.api(BASE, followup, header, 403)
+        self.target['fingerprint'] = 'a'
+        pending = await self.api(BASE, followup, [])
+        self.assertFalse(pending['auto_approved'])
+        await self.api(BASE+'/'+pending['id']+'/review', {'op':'deny'}, self.human)
+        second = await self.api(BASE, followup, header)
+        self.assertTrue(second['auto_approved'])
+        self.assertNotIn('task_token', second)
+        self.path = BASE+'/'+second['id']
+        self.agent = [(b'authorization', b'Bearer '+second['token'].encode())]
+        status = await self.api(self.path)
+        self.assertEqual(status['state'], 'approved')
+        self.assertEqual(status['broad_source'], first['id'])
+        self.assertEqual(self.opened, 0)
+        await self.api(BASE, followup, header, 409)
+        snapshot = self.records.snapshot(self.sid)
+        decisions = [json.loads(b['head'])['approval'] for b in snapshot['blocks'] if b['kind']=='authorization']
+        self.assertEqual(decisions, ['broad', 'automatic'])
+        for token in (first['task_token'], first['token'], second['token']):
+            self.assertNotIn(token, str(snapshot))
+        await self.api(original, {'op':'revoke'}, self.human)
+        self.assertEqual((await self.api(self.path))['state'], 'revoked')
+        await self.api(self.path, {'op':'connect'}, expected=409)
+        await self.api(BASE, followup, header, 403)
+        self.assertEqual((await self.api(BASE, headers=self.human))['requests'], [])
+
+    async def test_broad_deadline_is_never_renewed(self):
+        with patch('opsfeast.web.external_console.time') as clock:
+            clock.monotonic.return_value = 0
+            first = await self.create()
+            self.accept.update(broad=True, lease_seconds=1800)
+            await self.approve()
+            await self.close_and_wait()
+            clock.monotonic.return_value = 1750
+            header = [(b'authorization', b'Bearer '+first['task_token'].encode())]
+            followup = dict(PLAN, session_id=self.sid)
+            second = await self.api(BASE, followup, header)
+            path = BASE+'/'+second['id']
+            token = [(b'authorization', b'Bearer '+second['token'].encode())]
+            self.assertEqual((await self.api(path, headers=token))['seconds_left'], 50)
+            clock.monotonic.return_value = 1800
+            await self.api(BASE, followup, header, 403)
+            self.assertEqual((await self.api(path, headers=token))['state'], 'expired')
+
+    async def test_manual_replacement_cancels_delegation(self):
+        first = await self.create()
+        self.accept.update(broad=True)
+        await self.approve()
+        await self.close_and_wait()
+        followup = dict(PLAN, session_id=self.sid)
+        await self.create(followup)
+        await self.approve()
+        await self.close_and_wait()
+        header = [(b'authorization', b'Bearer '+first['task_token'].encode())]
+        await self.api(BASE, followup, header, 403)

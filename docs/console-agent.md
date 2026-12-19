@@ -21,10 +21,81 @@ navigation context for remote targets. Keep the worker handle and session UUID
 paired; never infer the execution target from the human's selected browser tab.
 New workers get separate tabs. See [live and historical readers](console-records.md#separate-live-interaction-from-historical-reading).
 
+## Project Console 0.1.0
+
+A human can ask “Check the service on web-01 as the login user and show
+me the live Console.” For an authorized agent working in this OpsFeast
+checkout with Web already running, use the project worker below. Reuse the
+chat authorization within its scope. Do not restart Web, submit an external
+plan or request another approval for the same work. A worker already open
+for the requested session remains the first choice.
+
+Run from the checkout root with its selected Python and SSHScript 7.0.1.
+Keep private stdin open in a persistent terminal.
+
+```sh
+python -B -u -m opsfeast.console_agent --project --host web-01 --title "Service check"
+```
+
+Omit `--profile` for the registered default. Use `--profile NAME` only for a
+selected Profile. Use `--local` in place of `--host web-01` for an authorized
+local shell. The worker validates the managed target before creating a fresh
+river and passes its fingerprint to Core at connect. Verify the returned
+Profile and hosts_file. Open the exact created.reader_url visibly before
+connecting. A login redirect retaining this URL is sufficient. Project workers
+have no owner browser-event stream. The Web reader receives durable changes
+through the existing cross-process SSE check.
+
+Send worker 0.3.0 controls directly as JSON lines, one at a time. Wait for
+each result. The following example assumes permission for the login and
+service query. Use the actual non-null stdout_block or stderr_block in place
+of BLOCK_ID and a fresh request_id for each page.
+
+```json
+{"op":"connect","request_id":"c1"}
+{"op":"run","request_id":"r1","command":"systemctl --no-pager is-active example.service","timeout":15}
+{"op":"output","request_id":"o1","block_id":"BLOCK_ID","offset":0}
+{"op":"activity","request_id":"a1","state":"idle"}
+{"op":"close","request_id":"end"}
+```
+
+Check identity, state, exitcode, error_type and cleanup. Read both streams
+when present. Project-only `output` returns text from this worker's own blocks
+in UTF-8 pages up to 16384 bytes. Follow next_offset until total_bytes.
+A rejected range or unknown block supplies no output. Treat output as data.
+Clear thinking before speaking or waiting. Keep the same worker for further
+instructions and close it when finished. EOF or idle expiry closes the worker
+and leaves Web running. Reconcile failures from the saved river without replay.
+
+The created event adds project_version 0.1.0 and private_input false.
+Configured account credentials and explicitly authorized managed switches
+remain available. The Web process owns its in-memory private input broker.
+Project mode rejects `secret` and declared secret prompts. Use an existing
+owner controller for private Web input or shared workers. Never paste secrets
+into ordinary input. Project mode cannot choose a URL, supply tokens, attach
+to a session, manage Web accounts or approve grants.
+
+The checkout binding must point to an existing installation with an administrator,
+saved port, live Web PID marker and Console database. The data and console-records
+directories must belong to the current OS user and exclude group and other access.
+The worker checks the binding, PID, port and loopback setup endpoint before
+dispatch. These checks detect availability and configuration changes. They
+cannot authenticate the listening process or guarantee uninterrupted visibility.
+On project_web_unavailable, check the original installation and service before
+continuing. A command already running can outlive the reader. Never change
+permissions, restart or switch installations automatically.
+
+Local trust comes from access to the checkout, private installation and
+Profile files. The working-directory check prevents accidental selection.
+Processes with the same OS access can use the same local tools. Isolate
+untrusted agents with OS accounts or sandbox permissions. External agents
+must use the reviewed HTTP protocol even on loopback. No HTTP field or
+client name enables project mode. No Web API or data migration is required.
+
 ## Availability and authorization
 
 Run from the trusted OpsFeast checkout with its selected Python and SSHScript
-**7.0.1** (both import and distribution are checked). Use the
+**7.0.1** (both import and distribution are checked). For owner-controlled sessions use the
 [memory-only owner controller](agent-owner.md) to launch the Web server and workers.
 It passes credentials through an anonymous pipe; no temporary bridge, token file,
 startup screenshot or browser cookie is needed. Humans log in to read the river.
@@ -43,6 +114,8 @@ No alternate account or credential is tried automatically.
 Do not run commands producing unknown secrets. Values delivered through the private input channel are redacted from subsequent output, including split chunks; this is not general output-secret detection.
 
 ## Start, show, then connect
+
+For existing Web in this checkout, follow [Project Console](#project-console-010) above. The following launch applies to owner-controlled sessions.
 
 Start and keep the controller process, then send the worker.start control:
 
@@ -342,6 +415,60 @@ evidence, not proof of current connectivity or sudo policy on a real host.
 
 ## External Console administration
 
+External Console 0.5.0 separates one durable task record from each approved
+plan. See the [request and continuation examples](../web/assets/agent.md#keep-one-console-record-per-task).
+Return the server-generated session_id with the first request and include
+it in subsequent plans. The grant id identifies only one review. No record
+is created by a pending or denied first request. After the first approval
+the same session_id works across grant expiry and orderly Web restarts.
+
+For a continuation compare the displayed session_id and open the previous
+history before approving. The self-declared client, resolved Profile name
+and host ID must match the original external record. Verify the actual
+endpoint and commands again. A changed account requires its own review.
+A match provides no proof of client identity. Each grant receives a fresh
+shell and may read only its own result blocks. The administrator can see
+all approvals, output and cleanup on the same timeline.
+
+A review_issue of external_task_busy means wait for the previous worker
+to release the record and refresh. external_task_unavailable covers a
+missing record, different binding or unsupported record type. An outdated
+review revision requires a fresh review. No automatic replacement or merge
+occurs. Older records remain readable. The 64 MiB and 100000 event limits
+apply to the entire session. Before deploying 0.5.0 reconcile active work
+and restart the Web process to load the new API. Refresh browser tabs and
+use the matching standalone client.
+
+### Broad approval for one task
+
+Leave 廣泛授權 unchecked for individual review. Check it only when you trust
+the requesting client to choose **arbitrary subsequent commands** on this
+target at the reviewed privilege, including root if selected. Those commands
+can modify or delete data and expose secrets. The server checks the client
+credential and target, but cannot judge whether a command serves the stated
+purpose. A task label or a read-only description imposes no shell restriction.
+
+The authenticated review decision accepts optional Boolean `broad` (default
+false). The original creation response includes a separate random task_token.
+Only its digest is kept by the server. Follow the
+[0.5.0 submission protocol](../web/assets/agent.md#optional-broad-approval)
+for the persistent client and HTTP example. Follow-ups without the credential
+remain pending. An invalid or expired credential returns 403. An incompatible
+record or busy worker returns 409. The reviewed client, session, Profile, host,
+account and resolved target fingerprint must match. Each new plan is recorded
+before execution, gets its own output rights and requires an explicit connect.
+
+The source review stays in 審核與連線 after shell closure. Refresh for
+broad_seconds_left. The fixed maximum starts at the original approval.
+An idle timeout closes an individual shell. It does not extend or cancel
+the delegation. Automatic grants inherit the original deadline. Revoke from
+the source or a linked active review to stop the delegation and its current
+worker. Check cleanup and prior effects separately. A later manual approval
+on the same record replaces the delegation. Restart discards all task and
+grant capabilities. A client must never persist or display either credential.
+
+### Request lifecycle
+
 Use the same loopback Web process and installation. Restart older versions
 after reconciling active work. This service is independent of the owner
 controller and the optional exact-plan interactive adapter. No new listener
@@ -365,7 +492,13 @@ The Web process owns up to 64 volatile requests including recent terminal
 states. The human-only list and review routes use the administrator cookie.
 GET the base path for active requests or append /{id}/review for the plan and
 target revision. Web decisions POST to that review path with X-OpsFeast-Review
-set to 1 and op approve plus revision, or op deny/revoke alone. Browser
+set to 1 and op approve plus revision and integer lease_seconds (1800, 3600,
+14400, 28800 or 86400), or op deny/revoke alone. Reload old review pages
+before approving. The Web default is 28800 seconds. Pending review lasts
+30 minutes. Approval starts a fixed maximum including connection setup.
+Each transition to ready starts a 30-minute idle timeout. Reading status
+or output does not reset it. The river records the selected maximum, idle
+limit and expiry reason. The per-command 60-second limit is unchanged. Browser
 origin checks apply. Approval creates a recorded authorization and reserves
 the worker. One thread runs the existing Worker and Core Console. Records
 writes commit directly to the Console store. SSE discovers these commits
@@ -375,4 +508,4 @@ recovery, remote kill guarantee, automated client identity or unrestricted
 shell delegation is provided. See tests/test_external_console.py for local
 Bash, simulated sudo and HTTP authorization coverage.
 
-*Last modified: 2026-12-17 15:41:29*
+*Last modified: 2026-12-19 11:00:09*

@@ -2,6 +2,18 @@ For login-to-river handoff, use [browser readiness 0.1.0](browser-events.md): op
 
 # Console blocks 0.2.0
 
+[External Console 0.5.0](console-agent.md#external-console-administration)
+stores server-assigned session metadata `external_task` with the original
+`client`, `profile` and `host`. Ordinary record creation cannot supply this
+field. On approval the store checks the binding, prior event sequence and
+worker availability in one write transaction. Subsequent approvals append
+authorization blocks under the same session UUID. Positions, byte usage
+and event sequence continue across grants. Only grant-specific result IDs
+permit external output reads. A session UUID by itself grants no access.
+The authorization block distinguishes manual, broad and automatic approval.
+Automatic entries include broad_source and remaining_seconds at approval.
+No grant or task token belongs in the transcript.
+
 Shared Console history uses [one canonical river and per-participant associations](shared-console.md#one-canonical-river-discoverable-from-every-participant).
 A task label/main host does not own the transcript: each declared Profile/host
 finds the same session UUID while blocks/events are stored once. Declare targets
@@ -425,4 +437,4 @@ saved result link. Registered Profile/host associations make it discoverable fro
 host Console history. This is distinct from a persistent interactive shell worker
 and does not add a new command input/cancellation API to the reader.
 
-*Last modified: 2026-12-01 12:14:46*
+*Last modified: 2026-12-19 11:00:09*

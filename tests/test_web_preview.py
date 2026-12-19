@@ -67,7 +67,7 @@ class WebPreviewTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.request(route))[0], 200)
         status, _, guide = await self.request('/assets/agent.md')
         self.assertEqual(status, 200)
-        self.assertIn(b'OpsFeast external Console 0.2.0', guide)
+        self.assertIn(b'OpsFeast external Console 0.5.0', guide)
         self.assertNotIn(str(self.root).encode(), guide)
         self.assertEqual((await self.request('/assets/agent.md', 'POST'))[0], 405)
 

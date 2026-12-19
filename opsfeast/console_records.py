@@ -156,7 +156,27 @@ class Records:
         if result['form'] and result['form']['expires_at']:
             result['expired']=time_value(result['form']['expires_at'])<=datetime.now(timezone.utc)
         return result
-    def create(self,body,*,recipe_execution=False,worker_pid=None):
+    def external_revision(self, sid, binding, *, db=None):
+        """Check a previously approved external task without exposing its blocks."""
+        if db is None:
+            with self.db() as connection:
+                connection.execute('BEGIN')
+                return self.external_revision(sid, binding, db=connection)
+        row = self._session(db, sid)
+        metadata = json.loads(row['metadata'])
+        if metadata.get('external_task') != binding:
+            raise RecordError('external_task_mismatch')
+        for worker in db.execute('SELECT pid FROM session_worker WHERE session=?', (sid,)):
+            try:
+                os.kill(worker['pid'], 0)
+            except ProcessLookupError:
+                continue
+            except PermissionError:
+                pass
+            raise RecordError('external_task_busy')
+        return row['seq']
+
+    def create(self,body,*,recipe_execution=False,worker_pid=None,external_task=None,expected_seq=None):
         shared=isinstance(body,dict) and 'targets' in body
         exact(body,'session_id title host_id work_id'+(' targets' if shared else ''))
         if shared:body={**body,'targets':targets(body['targets'], 10000 if recipe_execution else 16)}
@@ -167,6 +187,16 @@ class Records:
             if db.execute('SELECT 1 FROM deleted_session WHERE id=?',(sid,)).fetchone():
                 raise RecordError('unknown_session')
             prior=db.execute('SELECT metadata FROM session WHERE id=?',(sid,)).fetchone()
+            if external_task is not None:
+                # Server-only metadata. Never accept this marker in a public create body.
+                if shared or worker_pid is None or body['work_id'] is not None:
+                    raise RecordError('invalid_external_task')
+                if expected_seq is None:
+                    if prior:
+                        raise RecordError('session_conflict')
+                elif self.external_revision(sid, external_task, db=db) != expected_seq:
+                    raise RecordError('external_task_changed')
+                body = {**body, 'external_task': external_task}
             if prior:
                 metadata=json.loads(prior[0])
                 if ('targets' in metadata)!=shared or any(metadata.get(k)!=v for k,v in body.items()): raise RecordError('session_conflict')
@@ -175,6 +205,8 @@ class Records:
                 db.executemany('INSERT OR IGNORE INTO session_target VALUES(?,?)',[(sid,t['id']) for t in body['targets']])
             if worker_pid is not None:
                 db.execute('INSERT OR IGNORE INTO session_worker VALUES(?,?)', (sid, worker_pid))
+        if external_task is not None:
+            return {'session_id': sid}
         return self.snapshot(sid)
 
     def register_worker(self, sid, body):

@@ -1,10 +1,25 @@
-**External Console 0.2.0** — Share `/assets/agent.md` from the current Web
+For an authorized OpsFeast checkout agent with Web already running, use
+[Project Console 0.1.0](console-agent.md#project-console-010) from the checkout root.
+Run `python -B -u -m opsfeast.console_agent --project --host web-01` with persistent
+stdin. Show reader_url before connect, send direct worker controls and read
+`output` by block ID. Reuse chat scope even when agent_control_available is false.
+Keep Web running. External agents still require reviewed plans.
+
+**External Console 0.5.0** — Share `/assets/agent.md` from the current Web
 origin via `/docs?guide=agent`. Use the [HTTP contract](../web/assets/agent.md)
 or the [optional Python 3.11+ client](../web/assets/console_client.py).
 For example, request login-only `hostname` with `POST /api/v1/agent/consoles`.
-The human reviews the ordered plan. Use the resulting scoped grant for
+The human reviews the ordered plan and chooses a maximum duration. Use the resulting scoped grant for
 connect, run by index, read recorded output and close. See [limits and
 revocation](console-agent.md#external-console-administration).
+Keep the returned `session_id` for this task. After cleanup, include it in
+each follow-up plan for the same client, Profile and host. Every plan gets
+its own token. For [optional broad approval](../web/assets/agent.md#optional-broad-approval), keep the
+original client alive. Only when broad_active, send the next plan after
+confirmed cleanup using the original in-memory task_token and unchanged
+account. The initial deadline still applies. Without that credential use
+human review. Never expose either token. Never silently start a separate record
+on a continuation error or replay prior commands.
 
 For login-to-river handoff, use [browser readiness 0.1.0](browser-events.md): open the exact river so login retains its scoped next URL, then continue already-authorized work without waiting for a "logged in" reply. The reader reports `reader.opened` and the owner controller pushes `browser_event` on its existing stdout; this is readiness evidence, never approval or automatic model wakeup. Separate installations use namespaced authentication/editing cookies.
 
@@ -1054,4 +1069,4 @@ exclude these operations. Web, CLI and staged Agent runs use the same exact-ID r
 [CLI failure contract](cli.md#recipe-host-restrictions). No Recipe-side import
 is required. The checkout validator is internal.
 
-*Last modified: 2026-12-17 15:41:29*
+*Last modified: 2026-12-19 11:00:09*

@@ -109,11 +109,18 @@ class Transport:
 
 
 class Publisher:
-    def __init__(self, transport, *, title, host_id, session_id=None):
+    def __init__(self, transport, *, title, host_id, session_id=None, external_task=None):
         self.transport = transport
         self.sid = session_id or str(uuid.uuid4())
         self.target_id = None
         self.offsets = {}
+        if external_task is not None:
+            binding, expected_seq = external_task
+            transport.records.create({'session_id': self.sid, 'title': title,
+                                      'host_id': host_id, 'work_id': None},
+                                     worker_pid=os.getpid(), external_task=binding,
+                                     expected_seq=expected_seq)
+            return
         if session_id is not None:
             from .console_records import identifier
             identifier(session_id)
@@ -389,10 +396,24 @@ class Worker:
                    'enter': {'command','prompt','exit','secret_prompt','timeout'},
                    'input': {'text','timeout'}, 'secret': {'label','timeout'},
                    'poll': {'timeout'}, 'leave': {'timeout'}}
+        project = getattr(self.publisher.transport, 'project_mode', False) is True
+        if project:
+            allowed['output'] = {'block_id', 'offset'}
         if not isinstance(op, str) or op not in allowed or set(body) - {'op', 'request_id', 'purpose'} - allowed[op]:
             raise ControlError('unsupported_operation_or_fields')
         if self.closed:
             raise ControlError('worker_closed')
+        if project:
+            from .project_console import ProjectError
+            try:
+                if op == 'output':
+                    return self.publisher.transport.output(self.publisher, body)
+                if op == 'secret' or (op == 'enter' and body.get('secret_prompt')):
+                    raise ControlError('private_input_unavailable')
+                if op in ('connect', 'run', 'sudo', 'su', 'enter', 'input', 'leave'):
+                    self.publisher.transport.check_web()
+            except ProjectError as exc:
+                raise ControlError(str(exc)) from exc
         if body.get('purpose') is not None:
             self._line(body['purpose'], 'purpose', 1000)
             self.publisher.block('analysis', body['purpose'], title='執行目的', complete=True)
@@ -533,8 +554,9 @@ class Worker:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--url', default='http://127.0.0.1:8740')
+    parser.add_argument('--url')
     credentials = parser.add_mutually_exclusive_group(required=True)
+    credentials.add_argument('--project', action='store_true', help='Use this trusted checkout and its running Web record store')
     credentials.add_argument('--token-file', type=Path, help='Scoped-token integrations only; agent-owned launch uses a pipe')
     credentials.add_argument('--token-fd', type=int, help='Inherited anonymous pipe containing one capability line')
     target = parser.add_mutually_exclusive_group(required=True)
@@ -548,29 +570,37 @@ def main(argv=None):
     if not 1 <= args.idle_timeout <= 3600:
         parser.error('--idle-timeout must be 1–3600')
     if args.session and args.local:parser.error('--session requires a managed host')
+    if args.project and (args.url is not None or args.session is not None):
+        parser.error('--project uses the bound Web endpoint and a new session only')
     output = sys.stdout
     def emit(value):
         output.write(json.dumps(value, ensure_ascii=False) + '\n')
         output.flush()
-    worker = controls = None
+    worker = controls = publisher = None
     try:
         import importlib.metadata
         import sshscript
         if (importlib.metadata.version('sshscript') != '7.0.1'
                 or sshscript.__version__ != '7.0.1'):
             raise ControlError('sshscript_7_0_1_required')
-        if args.token_fd is not None:
-            with os.fdopen(args.token_fd, 'r') as secret:
-                token = secret.read(257).strip()
-            if not 32 <= len(token) <= 256:raise ControlError('invalid_token_pipe')
+        if args.project:
+            from .project_console import ProjectTransport
+            transport = ProjectTransport()
         else:
-            token = args.token_file.read_text().strip()
-        transport = Transport(args.url, token)
-        del token
+            if args.token_fd is not None:
+                with os.fdopen(args.token_fd, 'r') as secret:
+                    token = secret.read(257).strip()
+                if not 32 <= len(token) <= 256:raise ControlError('invalid_token_pipe')
+            else:
+                token = args.token_file.read_text().strip()
+            transport = Transport(args.url or 'http://127.0.0.1:8740', token)
+            del token
         profile = None
         if not args.local:
             from opsfeast import Instance
             profile = Instance.open().profile(args.profile)
+            if args.project:
+                target = profile.sessions.console_target(args.host)
         publisher = Publisher(transport, title=args.title,
                               host_id='localhost' if args.local else profile.name + ' / ' + args.host,
                               **({'session_id':args.session} if args.session else {}))
@@ -586,8 +616,8 @@ def main(argv=None):
                                  password_func=lambda prompt: worker.password(prompt)) as console:
                         yield console
             else:
-                target = profile.sessions.console_target(args.host)
-                with profile.sessions.console(args.host, expected_fingerprint=target['fingerprint'],
+                selected = target if args.project else profile.sessions.console_target(args.host)
+                with profile.sessions.console(args.host, expected_fingerprint=selected['fingerprint'],
                                               switch_authorizer=worker.authorize_switch, stdout=stdout, stderr=stderr,
                                               password_func=lambda prompt: worker.password(prompt)) as console:
                     yield console
@@ -599,6 +629,7 @@ def main(argv=None):
         controls = Controls(sys.stdin.fileno())
         # Configuration is read-only; no SSH connection occurs before connect.
         emit({'type': 'created', 'protocol_version': VERSION, 'session_id': publisher.sid,
+              **({'project_version': '0.1.0', 'private_input': False} if args.project else {}),
               'reader_url': transport.origin + '/console/' + publisher.sid + ('' if profile is None else
                   '?' + urlencode({'profile': profile.name, 'host_id': args.host})),
               'profile': None if profile is None else profile.name,
@@ -617,7 +648,12 @@ def main(argv=None):
         return 0
     except BaseException as exc:
         # Never print arbitrary exception messages, config, credentials or tracebacks.
-        emit({'type': 'failed', 'error_type': type(exc).__name__, 'cleanup': 'unknown'})
+        error = type(exc).__name__
+        if args.project:
+            from .project_console import ProjectError
+            if isinstance(exc, ProjectError):
+                error = str(exc)
+        emit({'type': 'failed', 'error_type': error, 'cleanup': 'unknown'})
         if worker:
             try:
                 worker.stdout.finish('interrupted')
@@ -634,6 +670,11 @@ def main(argv=None):
                 emit({'type': 'cleanup_failed', 'error_type': type(exc).__name__, 'cleanup': 'unknown'})
         if controls:
             controls.close()
+        if args.project and publisher is not None:
+            try:
+                transport.records.release_worker(publisher.sid, os.getpid())
+            except Exception:
+                emit({'type': 'registration_cleanup_failed', 'session_id': publisher.sid})
 
 
 if __name__ == '__main__':

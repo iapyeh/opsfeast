@@ -1,4 +1,4 @@
-"""Optional Python 3.11+ loopback client for OpsFeast external Console 0.2.0."""
+"""Optional Python 3.11+ loopback client for OpsFeast external Console 0.5.0."""
 import json
 import re
 import sys
@@ -18,6 +18,23 @@ def emit(**event):
 
 
 def run(guide, plan):
+    task = {}
+    while True:
+        code = run_plan(guide, plan, task)
+        if code or not task.get('active'):
+            return code
+        emit(waiting_for='next_plan_or_done', session_id=task['session_id'])
+        line = sys.stdin.readline().strip()
+        if not line or line == 'done':
+            return 0
+        plan = json.loads(line)
+        if not isinstance(plan, dict) or any(plan.get(k, task[k]) != task[k]
+                                             for k in ('session_id', 'host', 'client', 'account')):
+            raise ValueError('task scope changed')
+        plan = {**{k: task[k] for k in ('session_id', 'host', 'client', 'account')}, **plan}
+
+
+def run_plan(guide, plan, task):
     if not re.fullmatch(r'http://(?:127\.0\.0\.1|localhost):[0-9]{1,5}/assets/agent\.md', guide):
         raise ValueError('expected loopback guide')
     origin = guide.removesuffix('/assets/agent.md')
@@ -42,16 +59,30 @@ def run(guide, plan):
             emit(state=status['state'], cleanup=status.get('cleanup'))
             raise RuntimeError('console unavailable')
 
+    if task:
+        headers['Authorization'] = 'Bearer ' + task['task_token']
     grant = call(plan)
     endpoint += '/' + grant['id']
     headers['Authorization'] = 'Bearer ' + grant['token']
     try:
-        emit(id=grant['id'], review_url=origin + grant['review_url'])
+        if not grant.get('session_id') or not grant.get('session_hint'):
+            emit(id=grant['id'], error='external_console_0.5.0_required',
+                 action='Check the Web version. Closing this request without connecting.')
+            return 1
+        if plan.get('session_id', grant['session_id']) != grant['session_id']:
+            emit(id=grant['id'], error='session_mismatch')
+            return 1
+        if not task and grant.get('task_token'):
+            task.update({k: plan[k] for k in ('client', 'host', 'account')},
+                        task_token=grant['task_token'], session_id=grant['session_id'])
+        emit(id=grant['id'], auto_approved=grant.get('auto_approved', False), review_url=origin + grant['review_url'],
+             session_id=grant['session_id'], session_hint=grant['session_hint'])
         status = wait('pending')
         if status['state'] != 'approved':
             emit(state=status['state'])
             return 1
-        emit(reader_url=origin + status['reader_url'], waiting_for='connect')
+        emit(reader_url=origin + status['reader_url'], waiting_for='connect',
+             broad_active=status.get('broad_active', False))
         if sys.stdin.readline().strip() != 'connect':
             return 1
         call({'op': 'connect'})
@@ -90,6 +121,8 @@ def run(guide, plan):
                 break
             time.sleep(.25)
             status = call()
+        task['active'] = bool(task.get('task_token') and status.get('broad_active')
+                              and status['state'] == 'closed' and status.get('cleanup') == 'confirmed')
         emit(state=status['state'], cleanup=status.get('cleanup'))
         if status.get('reader_url') and status.get('cleanup') in (None, 'unknown'):
             raise RuntimeError('cleanup unknown')

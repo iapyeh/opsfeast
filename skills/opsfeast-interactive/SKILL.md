@@ -3,14 +3,32 @@ name: opsfeast-interactive
 description: Operate a persistent SSHScript shell with a human through chat and a visible Web river; use the shipped Console worker for incremental instructions or the separate exact-plan executor when that approval mode is selected.
 ---
 
+For an authorized OpsFeast checkout agent with Web already running, use
+[Project Console 0.1.0](../../docs/console-agent.md#project-console-010) from the checkout root.
+Run `python -B -u -m opsfeast.console_agent --project --host web-01` with persistent
+stdin. Show reader_url before connect, send direct worker controls and read
+`output` by block ID. Reuse chat scope even when agent_control_available is false.
+Keep Web running. External plans require human review by default.
+
+
 For external agents, open `/docs?guide=agent` in Web and share the
-[external Console 0.2.0 guide](../../web/assets/agent.md) at `/assets/agent.md`
+[external Console 0.5.0 guide](../../web/assets/agent.md) at `/assets/agent.md`
 on that origin. Reading it grants no access. For example, ask an agent
 to request login-only `hostname` on a named default-Profile host. Use
 `POST /api/v1/agent/consoles`, human Web review, then the scoped bearer
 protocol in the guide. Show the river before connect. Indexed commands,
 output pages and cleanup use that one grant. Never borrow owner tokens
-or auto-approve.
+or auto-approve. Allow 30 minutes for review. Check seconds_left and
+expired_by. A ready shell times out after 30 idle minutes even if the
+human chose a longer maximum. Polling does not renew it.
+Keep the returned `session_id` for this task. After cleanup, include it in
+each follow-up plan for the same client, Profile and host. Every plan gets
+its own token. For [optional broad approval](../../web/assets/agent.md#optional-broad-approval), keep the
+original client alive. Only when broad_active, send the next plan after
+confirmed cleanup using the original in-memory task_token and unchanged
+account. The initial deadline still applies. Without that credential use
+human review. Never expose either token. Never silently start a separate record
+on a continuation error or replay prior commands.
 
 For login-to-river handoff, use [browser readiness 0.1.0](../../docs/browser-events.md): open the exact river so login retains its scoped next URL, then continue already-authorized work without waiting for a "logged in" reply. The reader reports `reader.opened` and the owner controller pushes `browser_event` on its existing stdout; this is readiness evidence, never approval or automatic model wakeup. Separate installations use namespaced authentication/editing cookies.
 
@@ -22,7 +40,7 @@ For an investigation involving several hosts in one visible river, follow [share
 For website access and administrator/password management, prefer the shipped
 [memory-only agent owner controller](../../docs/agent-owner.md): highest Web API
 capability, distinct from human login, no token files, no borrowed browser cookies.
-Use worker.start/worker.send for Console work and request for API operations;
+In owner mode use worker.start/worker.send for Console work and request for API operations;
 admin.password accepts a human-provided password or explicitly requested generation.
 Follow the human's task/consent; capability possession never supplies authorization.
 
@@ -220,4 +238,4 @@ that separate action was actually authorized and completed.
 
 For authorized updates, follow [preserve installation state](../../docs/update-preservation.md). Reuse external `web-server.json` (endpoint 0.2.0), the same administrator/identity/data root and every resolved Profile root; do not run init or replace menu/default/user-recipe files. Use `opsfeast.web_settings.read_port/configure_port/bind_server` with the resolved data root; `migrate_port` / `python -B -m opsfeast.web_settings migrate-port` is the explicit, backed-up old-registry port transfer only. Compare private before/after state, restore the same Web origin and keep service running. Saved categories, assignments, nested meals and field scopes remain unchanged; unsaved browser plates retain their tab/origin/root lifetime limits.
 
-*Last modified: 2026-12-17 15:36:38*
+*Last modified: 2026-12-19 11:01:22*

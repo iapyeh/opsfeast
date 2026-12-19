@@ -17,6 +17,37 @@ class RecordsTests(unittest.TestCase):
         self.body={'session_id':self.sid,'title':'synthetic','host_id':'test','work_id':None};self.records.create(self.body)
     def add(self,text='',kind='stdout',schema=None):
         body=block(text,kind,schema);self.records.add_block(self.sid,body);return body['block_id']
+    def test_external_task_survives_reopen_and_has_one_writer(self):
+        import os
+        sid = uid()
+        body = dict(self.body, session_id=sid, host_id='lab / node', title='External Agent · test')
+        binding = dict(profile='lab', host='node', client='test')
+        pid = os.getpid()
+        with self.assertRaisesRegex(RecordError, 'invalid_fields'):
+            self.records.create(dict(body, external_task=binding))
+        self.records.create(body, external_task=binding, worker_pid=pid)
+        self.records.release_worker(sid, pid)
+        reopened = Records(self.tmp.name)
+        seq = reopened.external_revision(sid, binding)
+
+        def reserve(_):
+            try:
+                reopened.create(body, external_task=binding, worker_pid=pid, expected_seq=seq)
+                return 'claimed'
+            except RecordError as exc:
+                return str(exc)
+
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            self.assertCountEqual(pool.map(reserve, range(2)), ['claimed', 'external_task_busy'])
+        reopened.release_worker(sid, pid)
+        reopened.add_block(sid, block('changed'))
+        self.assertEqual(reserve(None), 'external_task_changed')
+        with reopened.db() as db:
+            reopened.delete_activity_sessions(db, [sid])
+        self.assertEqual(reserve(None), 'unknown_session')
+        with self.assertRaises(RecordError):
+            reopened.snapshot(sid)
+
     def test_history_exact_scope_stable_pagination_and_bounded_summaries(self):
         ids=[str(uuid.UUID(int=i)) for i in range(1,5)]
         with patch('opsfeast.console_records.now',return_value='2000-01-01T00:00:00.000+00:00'):

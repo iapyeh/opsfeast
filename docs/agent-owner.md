@@ -1,3 +1,8 @@
+If Web is already running and the checkout agent needs a single interactive
+Console, use [Project Console](console-agent.md#project-console-010) directly.
+Keep the service running even when no owner handle is available. This route
+grants no administrative API access.
+
 For login-to-river handoff, use [browser readiness 0.1.0](browser-events.md): open the exact river so login retains its scoped next URL, then continue already-authorized work without waiting for a "logged in" reply. The reader reports `reader.opened` and the owner controller pushes `browser_event` on its existing stdout; this is readiness evidence, never approval or automatic model wakeup. Separate installations use namespaced authentication/editing cookies.
 
 # Agent-owned Web control 0.1.0
@@ -160,4 +165,4 @@ or multi-administrator management is implemented.
 
 Before updating/replacing a checkout, follow [update preservation](update-preservation.md): preserve the same external port/admin/data root and every Profile root. A necessary restart uses the saved external endpoint, never a fresh initialization or a guessed port. The one-time old-registry port transfer is explicit; do not reset credentials, rewrite menu preferences or replay host work.
 
-*Last modified: 2026-11-12 10:55:28*
+*Last modified: 2026-12-18 22:26:30*

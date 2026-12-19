@@ -1,3 +1,9 @@
+From the trusted checkout root, `python -B -u -m opsfeast.console_agent --project --host HOST`
+creates a new live reader on the running Web workspace. Keep stdin open for
+JSON lines. See [Project Console 0.1.0](console-agent.md#project-console-010)
+for target checks, output paging, failure states and private input limits.
+External HTTP plans default to human review. See [optional broad approval](console-agent.md#broad-approval-for-one-task) for the persistent client workflow.
+
 For agent-owned Web startup and password management, use [owner controller 0.1.0](agent-owner.md): `python -B -u -m opsfeast.web --agent-control`, then JSON-lines request/admin.password/worker.start/worker.send controls. No token files are generated.
 
 All bundled Recipes now declare [staged execution](staged-recipe-execution.md). Normal recipes run creates the execution/river automatically. The three offline reports use one controller-scoped Python stage with no host selection; their result JSON adds execution_id, execution_status and river, and still rejects --execution-id. Saved inventory and due dispatch retain their existing selectors and scheduling authorization. Changed Recipe versions/fingerprints require review of saved invocations; histories are preserved.
@@ -1194,4 +1200,4 @@ Explicit hosts cannot override this restriction. `recipes execution begin`
 checks before creating a river. Check the Profile and narrow the selection
 within authorization before retrying. Keep Agent launch and review steps.
 
-*Last modified: 2026-12-16 12:35:31*
+*Last modified: 2026-12-19 11:01:22*

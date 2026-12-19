@@ -3,12 +3,25 @@ name: opsfeast-console-records
 description: Publish durable Console blocks, stream bounded previews and read authenticated human form responses through the local OpsFeast service.
 ---
 
-For [external Console 0.2.0](../../web/assets/agent.md), the Web worker
-creates one recorded river on approval. Show its reader_url before connect.
+For an authorized checkout agent, [Project Console 0.1.0](../../docs/console-agent.md#project-console-010)
+publishes directly to the running installation's record store. Open reader_url
+before connecting. Use the worker's `output` control with stdout_block or
+stderr_block and next_offset. Never forward output a second time.
+
+For [external Console 0.5.0](../../web/assets/agent.md), the Web worker
+creates or continues the task river on approval. Show its reader_url before connect.
 Read completed command output by grant-scoped block ID and byte offset.
 Do not create a second river, forward the same text manually, or use a
 writer credential. For a missing result, reconcile the original history
 with the human instead of resubmitting commands.
+Keep the returned `session_id` for this task. After cleanup, include it in
+each follow-up plan for the same client, Profile and host. Every plan gets
+its own token. For [optional broad approval](../../web/assets/agent.md#optional-broad-approval), keep the
+original client alive. Only when broad_active, send the next plan after
+confirmed cleanup using the original in-memory task_token and unchanged
+account. The initial deadline still applies. Without that credential use
+human review. Never expose either token. Never silently start a separate record
+on a continuation error or replay prior commands.
 
 For login-to-river handoff, use [browser readiness 0.1.0](../../docs/browser-events.md): open the exact river so login retains its scoped next URL, then continue already-authorized work without waiting for a "logged in" reply. The reader reports `reader.opened` and the owner controller pushes `browser_event` on its existing stdout; this is readiness evidence, never approval or automatic model wakeup. Separate installations use namespaced authentication/editing cookies.
 
@@ -35,7 +48,7 @@ automatically acquire participants, and retroactive association is unsupported.
 For human-directed shell work, follow the [interactive chat-shell procedure](../opsfeast-interactive/references/chat-shell.md), including immediate reader display, no routine login screenshots and the agreed prompt/input presentation.
 
 Read the complete [0.2.0 contract](../../docs/console-records.md) before use.
-For chat-owned SSH Console execution, first use the shipped [worker 0.3.0](../../docs/console-agent.md), not an ad hoc bridge. Announce that this skill is being used. Use the [memory-only owner controller](../../docs/agent-owner.md): launch `python -B -u -m opsfeast.web --agent-control`, keep its handle, send worker.start, immediately show the created worker event reader_url, then send worker.send controls. No capability files or browser cookies are used. The agent owner token authorizes all Web operations, including password reset, but actions still require the human's actual task and applicable consent. Omit the worker profile field to use `.opsfeast.yaml` default_profile; override only for an explicitly selected scope and inspect returned profile/hosts_file before connecting. Prompt/input share one command block using valid escaped `$(...)` Console syntax for shell commands, with initial text in its creation write before execution. HTTP commits wake SSE readers immediately; do not wait for completion to publish output. The reader shows processing for streaming command/analysis/status blocks; finish them when the reported work ends. This is not a heartbeat. The worker owns execution; this service stores its records. A received human response should be acknowledged in chat immediately, before optional UI checks.
+For chat-owned SSH Console execution, first use the shipped [worker 0.3.0](../../docs/console-agent.md), not an ad hoc bridge. Announce that this skill is being used. For an owner-controlled launch use the [memory-only owner controller](../../docs/agent-owner.md): launch `python -B -u -m opsfeast.web --agent-control`, keep its handle, send worker.start, immediately show the created worker event reader_url, then send worker.send controls. No capability files or browser cookies are used. The agent owner token authorizes all Web operations, including password reset, but actions still require the human's actual task and applicable consent. Omit the worker profile field to use `.opsfeast.yaml` default_profile; override only for an explicitly selected scope and inspect returned profile/hosts_file before connecting. Prompt/input share one command block using valid escaped `$(...)` Console syntax for shell commands, with initial text in its creation write before execution. HTTP commits wake SSE readers immediately; do not wait for completion to publish output. The reader shows processing for streaming command/analysis/status blocks; finish them when the reported work ends. This is not a heartbeat. The worker owns execution; this service stores its records. A received human response should be acknowledged in chat immediately, before optional UI checks.
 
 This is a checkout-level record/response service, not a command executor, recipe
 retention/logger, SSH adapter, stop controller or model wakeup mechanism.
@@ -141,4 +154,4 @@ Historical readers provide no secret field. Old workers must be replaced and the
 Web service restarted after this update; preserve existing records and reconcile
 active work before doing so. No automatic reconnect or program replay exists.
 
-*Last modified: 2026-12-17 15:41:29*
+*Last modified: 2026-12-19 11:00:09*

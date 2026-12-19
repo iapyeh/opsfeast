@@ -1,3 +1,8 @@
+Ask your agent “Check the service on web-01 as the login user and let me watch.”
+An agent working in this checkout can use [Project Console](docs/console-agent.md#project-console-010)
+with the running Web workspace directly. External agents submit plans for review. The administrator can enable
+[廣泛授權](docs/console-agent.md#broad-approval-for-one-task) for later commands on the same task and target.
+
 For agent website operations, use the [memory-only owner controller](docs/agent-owner.md): independent highest Web capability, administrator/password setup, API requests and Console workers without token files. Human authorization remains required.
 
 # OpsFeast
@@ -390,4 +395,4 @@ PID markers refuse startup; ask your agent to inspect exceptions. See [manual
 startup and agent PID recovery](docs/web-server.md#manual-shell-launcher-and-pid-marker)
 for interpreter selection, background/controller mode and precise limits.
 
-*Last modified: 2026-11-17 15:20:50*
+*Last modified: 2026-12-19 11:01:22*

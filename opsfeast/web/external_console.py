@@ -15,11 +15,14 @@ from fastapi import HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
 from opsfeast import Instance
+from opsfeast.console_records import RecordError, identifier
+from opsfeast.console_transport import RecordTransport
 from opsfeast.console_agent import Publisher, Worker
 from .security import AgentCapability
 
 BASE = '/api/v1/agent/consoles'
-PENDING, LEASE, RETAIN = 300, 900, 300
+PENDING, IDLE, RETAIN = 1800, 1800, 300
+LEASES = (1800, 3600, 14400, 28800, 86400)
 FINAL = {'closed', 'failed', 'denied', 'revoked', 'expired'}
 
 
@@ -28,7 +31,12 @@ def validate(body):
         return (isinstance(value, str) and value.strip() and value.isprintable()
                 and len(value.encode()) <= limit)
 
-    if (set(body) != {'client', 'purpose', 'host', 'account', 'commands'}
+    if 'session_id' in body:
+        try:
+            identifier(body['session_id'])
+        except RecordError:
+            raise HTTPException(422, 'invalid_session_id') from None
+    if (set(body) - {'session_id'} != {'client', 'purpose', 'host', 'account', 'commands'}
             or not line(body['client'], 80) or not line(body['purpose'], 400)
             or not line(body['host'], 100) or body['account'] not in ('login', 'root')
             or not isinstance(body['commands'], list) or not 1 <= len(body['commands']) <= 20
@@ -36,40 +44,35 @@ def validate(body):
         raise HTTPException(422, 'invalid_console_plan')
 
 
-class RecordTransport:
-    """Only Worker uses this adapter. No owner or writer token changes hands."""
-    def __init__(self, records, broker):
-        self.records, self.broker = records, broker
+class TaskApproval:
+    """One human decision, shared by sequential plans until its original deadline."""
+    def __init__(self, grant, deadline):
+        self.source_id = grant.id
+        self.capability = grant.task_capability
+        self.binding = grant.binding(grant.reviewed['profile'])
+        self.account = grant.plan['account']
+        self.target = grant.target_info
+        self.deadline = deadline
+        self.revoked = False
 
-    def post(self, path, body):
-        if not path:
-            return self.records.create(body, worker_pid=os.getpid())
-        sid, kind, *tail = path.strip('/').split('/')
-        if kind == 'secret-requests':
-            if not tail:
-                return self.broker.create(sid, body)
-            method = {'take': self.broker.take, 'cancel': self.broker.cancel}[tail[1]]
-            return method(sid, tail[0], body)
-        if kind == 'activity':
-            return self.records.activity(sid, body)
-        if kind != 'blocks':
-            raise ValueError('unsupported_record')
-        if not tail:
-            return self.records.add_block(sid, body)
-        method = {'finish': self.records.finish, 'append': self.records.append}[tail[1]]
-        return method(sid, tail[0], body)
+    def active(self):
+        return not self.revoked and time.monotonic() < self.deadline
 
 
 class Grant:
-    def __init__(self, product, transport, plan, token):
+    def __init__(self, product, transport, plan, token, task_token):
         self.id = str(uuid.uuid4())
+        self.sid = plan.get('session_id') or str(uuid.uuid4())
         self.product, self.transport, self.plan = product, transport, plan
         self.capability = AgentCapability(token)
+        self.task_capability = AgentCapability(task_token)
+        self.task = None
         self.lock = threading.RLock()
         self.jobs = queue.Queue()
         self.state = 'pending'
         self.deadline = time.monotonic() + PENDING
         self.thread = self.publisher = self.cleanup = self.user = None
+        self.lease_seconds = self.idle_until = self.expired_by = None
         self.results = []
         self.read_until = self.deadline
 
@@ -77,34 +80,71 @@ class Grant:
         profile = Instance.open(self.product).profile(name)
         return profile, profile.sessions.console_target(self.plan['host'])
 
+    def binding(self, profile):
+        return {'client': self.plan['client'], 'profile': profile, 'host': self.plan['host']}
+
     def review(self):
         try:
             profile, target = self.target()
         except Exception:
             raise HTTPException(409, 'target_unavailable') from None
-        digest = hashlib.sha256(json.dumps([self.id, self.plan, profile.name, target],
+        seq = None
+        if 'session_id' in self.plan:
+            try:
+                seq = self.transport.records.external_revision(self.sid, self.binding(profile.name))
+            except RecordError as exc:
+                reason = 'external_task_busy' if str(exc) == 'external_task_busy' else 'external_task_unavailable'
+                raise HTTPException(409, reason) from None
+            except Exception:
+                raise HTTPException(503, 'river_unavailable') from None
+        digest = hashlib.sha256(json.dumps([self.id, self.sid, seq, self.plan, profile.name, target],
                                            sort_keys=True).encode()).hexdigest()
         return {'profile': profile.name, 'hostname': target['hostname'],
-                'login': target['username'], 'hops': target['hops'], 'revision': digest}, target
+                'login': target['username'], 'hops': target['hops'], 'revision': digest, 'session_seq': seq}, target
 
-    def approve(self, revision):
+    def approve(self, revision, lease_seconds, *, broad=False, inherited=None):
+        if type(broad) is not bool:
+            raise HTTPException(422, 'invalid_broad_approval')
+        if type(lease_seconds) is not int or lease_seconds not in LEASES:
+            raise HTTPException(422, 'invalid_lease_seconds')
         review, target = self.review()
-        if review['revision'] != revision:
+        if inherited is not None:
+            if (not inherited.active() or inherited.binding != self.binding(review['profile'])
+                    or inherited.target != target or inherited.account != self.plan['account']):
+                raise HTTPException(403, 'task_scope_mismatch')
+        elif review['revision'] != revision:
             raise HTTPException(409, 'review_target_again')
         self.reviewed, self.target_info = review, target
-        self.deadline = self.read_until = time.monotonic() + LEASE
+        self.expire()
+        if self.state != 'pending':
+            raise HTTPException(409, 'decision_conflict')
         host = review['profile'] + ' / ' + self.plan['host']
         try:
             self.publisher = Publisher(self.transport, title='External Agent · ' + self.plan['client'],
-                                       host_id=host)
+                                       host_id=host, session_id=self.sid,
+                                       external_task=(self.binding(review['profile']), review['session_seq']))
+        except RecordError:
+            raise HTTPException(409, 'review_session_again') from None
+        except Exception:
+            raise HTTPException(503, 'river_unavailable') from None
+        self.lease_seconds = lease_seconds
+        self.deadline = self.read_until = (inherited.deadline if inherited else time.monotonic() + lease_seconds)
+        self.task = TaskApproval(self, self.deadline) if broad else inherited
+        try:
             self.publisher.block('authorization', json.dumps({
-                'grant': self.id, 'profile': review['profile'], 'login': review['login'],
-                'lease_seconds': LEASE, **self.plan}, ensure_ascii=False),
-                title='管理員核准的外部 Agent 計畫（尚未執行）', complete=True)
+                'grant': self.id, 'session_id': self.sid, 'profile': review['profile'], 'login': review['login'],
+                'approval': 'automatic' if inherited else 'broad' if broad else 'manual',
+                'broad_source': self.task.source_id if self.task else None,
+                'remaining_seconds': max(0, int(self.deadline - time.monotonic())),
+                'lease_seconds': lease_seconds, 'idle_seconds': IDLE, **self.plan}, ensure_ascii=False),
+                title=('廣泛授權自動核准' if inherited else '管理員核准並開啟廣泛授權' if broad
+                       else '管理員核准') + '的外部 Agent 計畫（尚未執行）', complete=True)
             self.state = 'approved'
             self.thread = threading.Thread(target=self.serve, daemon=True)
             self.thread.start()
         except Exception:
+            if broad:
+                self.task.revoked = True
             self.stop('failed')
             self.release()
             raise HTTPException(503, 'river_unavailable') from None
@@ -117,19 +157,32 @@ class Grant:
         with self.lock:
             if self.state not in FINAL:
                 self.state = state
+                self.idle_until = None
                 self.deadline = time.monotonic() + RETAIN
                 self.read_until = min(self.read_until, self.deadline)
                 self.jobs.put(None)
 
+    def next_deadline(self):
+        idle = self.idle_until
+        return self.deadline if idle is None else min(self.deadline, idle)
+
     def expire(self):
-        if self.state not in FINAL and time.monotonic() >= self.deadline:
+        if self.state not in FINAL and time.monotonic() >= self.next_deadline():
+            self.expired_by = 'review' if self.state == 'pending' else (
+                'idle' if self.next_deadline() < self.deadline else 'lease')
             self.stop('expired')
 
     def status(self):
         self.expire()
-        result = {'id': self.id, 'state': self.state, 'results': list(self.results),
+        result = {'id': self.id, 'session_id': self.sid, 'state': self.state, 'results': list(self.results),
                   'effective_user': self.user, 'cleanup': self.cleanup,
-                  'seconds_left': max(0, int(self.read_until - time.monotonic()))}
+                  'lease_seconds': self.lease_seconds, 'expired_by': self.expired_by,
+                  'seconds_left': max(0, int(min(self.read_until, self.next_deadline()) - time.monotonic()))
+                  if self.state not in {'expired', 'denied', 'revoked'} else 0}
+        if self.task:
+            result.update(broad_active=self.task.active(), broad_source=self.task.source_id,
+                          auto_approved=self.id != self.task.source_id,
+                          broad_seconds_left=max(0, int(self.task.deadline - time.monotonic())) if self.task.active() else 0)
         if self.publisher:
             result['reader_url'] = '/console/' + self.publisher.sid + '?' + urlencode(
                 {'profile': self.reviewed['profile'], 'host_id': self.plan['host']})
@@ -145,6 +198,7 @@ class Grant:
         elif (self.state == 'ready' and type(body.get('index')) is int
               and body == {'op': 'run', 'index': len(self.results)}
               and len(self.results) < len(self.plan['commands'])):
+            self.idle_until = None
             self.state = 'running'
             self.jobs.put('run')
         else:
@@ -198,7 +252,7 @@ class Grant:
         try:
             while not self.cancelled():
                 try:
-                    op = self.jobs.get(timeout=max(.01, self.deadline - time.monotonic()))
+                    op = self.jobs.get(timeout=max(.01, self.next_deadline() - time.monotonic()))
                 except queue.Empty:
                     continue
                 if op is None or self.cancelled():
@@ -218,6 +272,7 @@ class Grant:
                 with self.lock:
                     if not self.cancelled():
                         self.state = 'ready'
+                        self.idle_until = time.monotonic() + IDLE
         except Exception as exc:
             self.stop('failed')
             try:
@@ -228,19 +283,33 @@ class Grant:
                 pass
         finally:
             try:
-                self.cleanup = self.worker.close() if not self.worker.closed else (
+                cleanup = self.worker.close() if not self.worker.closed else (
                     self.results[-1].get('cleanup', 'unknown') if self.results else 'unknown')
-                pub.status('External Console · ' + self.state)
+                pub.status('External Console · ' + self.state + (' · ' + self.expired_by if self.expired_by else ''))
             except Exception:
-                self.cleanup = 'unknown'
+                cleanup = 'unknown'
             finally:
-                self.release()
+                try:
+                    self.release()
+                    self.cleanup = cleanup
+                except Exception:
+                    self.cleanup = 'unknown'
 
 
 def install(app, *, product, check_origin, human_authenticated, json_body):
     transport = RecordTransport(app.state.console_records, app.state.console_secrets)
     grants = {}
     lock = threading.Lock()
+    # Serialize automatic approval, replacement and revocation, including
+    # the worker reservation. Never hold the registry lock across store I/O.
+    decisions = threading.Lock()
+
+    def task_members(sid):
+        with lock:
+            return [g for g in grants.values() if g.sid == sid]
+
+    def source(grant):
+        return grant.task and grant.task.source_id == grant.id and grant.task.active()
     previous = app.router.lifespan_context
 
     def sweep():
@@ -250,7 +319,7 @@ def install(app, *, product, check_origin, human_authenticated, json_body):
                     continue
                 try:
                     grant.expire()
-                    if (grant.state in FINAL and grant.deadline <= time.monotonic()
+                    if (grant.state in FINAL and not source(grant) and grant.deadline <= time.monotonic()
                             and not (grant.thread and grant.thread.is_alive())):
                         del grants[key]
                 finally:
@@ -304,13 +373,31 @@ def install(app, *, product, check_origin, human_authenticated, json_body):
         check_origin(request)
         plan = await json_body(request, 32768)
         validate(plan)
+        authorization = request.headers.get('authorization')
+        return await run_in_threadpool(submit, plan, authorization)
+
+    def submit(plan, authorization):
         token = secrets.token_urlsafe(32)
-        grant = Grant(product, transport, plan, token)
-        with lock:
-            if len(grants) >= 64:
-                raise HTTPException(429, 'too_many_grants')
-            grants[grant.id] = grant
-        return {'id': grant.id, 'token': token, 'review_url': '/docs?guide=agent&request=' + grant.id}
+        task_token = secrets.token_urlsafe(32) if authorization is None else None
+        grant = Grant(product, transport, plan, token, task_token)
+        with decisions:
+            with lock:
+                if len(grants) >= 64:
+                    raise HTTPException(429, 'too_many_grants')
+            if authorization is not None:
+                original = next((g for g in task_members(grant.sid) if source(g)
+                                 and g.task.capability.valid(authorization)), None)
+                if original is None:
+                    raise HTTPException(403, 'task_authorization_unavailable')
+                with grant.lock:
+                    grant.approve(None, original.lease_seconds, inherited=original.task)
+            with lock:
+                grants[grant.id] = grant
+        return {'id': grant.id, 'token': token, 'session_id': grant.sid,
+                **({'task_token': task_token} if task_token else {}),
+                'auto_approved': authorization is not None,
+                'session_hint': 'Reuse session_id for this task after cleanup. Only when broad_active, use the original task_token for the next plan as documented. Otherwise request review. Keep credentials private.',
+                'review_url': '/docs?guide=agent&request=' + grant.id}
 
     @app.get(BASE)
     def listing(request: Request):
@@ -321,8 +408,8 @@ def install(app, *, product, check_origin, human_authenticated, json_body):
         for grant in items:
             with grant.lock:
                 status = grant.status()
-                if grant.state not in FINAL:
-                    rows.append({'id': grant.id, 'state': grant.state, 'client': grant.plan['client']})
+                if grant.state not in FINAL or source(grant):
+                    rows.append({'id': grant.id, 'broad_active': bool(source(grant)), 'session_id': grant.sid, 'state': grant.state, 'client': grant.plan['client']})
         return {'requests': rows}
 
     @app.get(BASE + '/{gid}/review')
@@ -331,23 +418,38 @@ def install(app, *, product, check_origin, human_authenticated, json_body):
         grant = lookup(gid)
         with grant.lock:
             status = grant.status()
+            issue = None
             target = getattr(grant, 'reviewed', None)
             if grant.state == 'pending':
                 try:
                     target = grant.review()[0]
-                except HTTPException:
+                except HTTPException as exc:
+                    issue = exc.detail
                     target = None
-            return {**status, 'plan': grant.plan, 'target': target}
+            return {**status, 'review_issue': issue, 'plan': grant.plan, 'target': target}
 
     def decide(grant, body):
-        with grant.lock:
+        with decisions, grant.lock:
             grant.expire()
-            if grant.state == 'pending' and set(body) == {'revision', 'op'} and body['op'] == 'approve':
-                grant.approve(body['revision'])
+            if (grant.state == 'pending' and set(body) - {'broad'} == {'revision', 'op', 'lease_seconds'}
+                    and body['op'] == 'approve'):
+                grant.approve(body['revision'], body['lease_seconds'], broad=body.get('broad', False))
+                # A fresh manual decision supersedes any earlier delegation.
+                for other in task_members(grant.sid):
+                    if other is not grant and source(other):
+                        other.task.revoked = True
             elif body == {'op': 'deny'} and grant.state == 'pending':
                 grant.stop('denied')
-            elif body == {'op': 'revoke'} and grant.state not in FINAL:
-                grant.stop('revoked')
+            elif body == {'op': 'revoke'} and (grant.state not in FINAL or
+                                               (grant.task and grant.task.active())):
+                if grant.task:
+                    grant.task.revoked = True
+                    for member in task_members(grant.sid):
+                        if member.task is grant.task:
+                            member.stop('revoked')
+                    grant.publisher.status('管理員已撤銷廣泛授權 · ' + grant.task.source_id)
+                else:
+                    grant.stop('revoked')
             else:
                 raise HTTPException(409, 'decision_conflict')
             return grant.status()

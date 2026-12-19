@@ -4,12 +4,21 @@ Open 教科書與文件 → 連結 AI Agent (`/docs?guide=agent`) for the overvi
 Select 在其他 Agent 使用 (`&tab=use`) to copy the prompt
 with the current [guide URL](../web/assets/agent.md). The sample includes the URL, so
 even a new agent can begin with the task. The separate reading check is
-optional and useful when changing agents, environments or URLs. Each new
-command plan still requires approval. Replace the sample host with your own
+optional and useful when changing agents, environments or URLs. By default each new plan requires your review.
+For a trusted client you can check [廣泛授權](console-agent.md#broad-approval-for-one-task)
+to allow arbitrary follow-up commands in the same task at the same privilege.
+Only use this if you accept changes and data access without another prompt.
+Review the remaining time or revoke in 審核與連線 even after a shell closes. Replace the sample host with your own
 default-Profile host ID before sending the Console example. Compare the
 request ID, host, account, impact and exact commands with your conversation.
+The first request returns a session_id. Ask the agent to reuse that ID
+for later steps on the same host in this task. Check 接續既有 Console 紀錄
+and 核對先前紀錄 on follow-up reviews. Every approval opens a new connection
+when the agent connects. Previous commands remain in the same history.
 The review link opens 審核與連線 directly. You can also select this tab
-(`&tab=review`) to list active requests. Sign in and decide within five minutes. Open the river
+(`&tab=review`) to list active requests. Sign in and decide within 30 minutes.
+Select 30 minutes or 1, 4, 8 (default) or 24 hours starting at approval.
+An idle connected Console closes after 30 minutes even with a longer grant. Open the river
 to watch. Use the request list to revoke active grants or the host's Console
 history to review completed work. See [administration and limits](console-agent.md#external-console-administration).
 
@@ -416,4 +425,4 @@ overall status and successful receipts while preserving processing problems. Hos
 links open separately. Package counts describe acquired installed-package input
 records, not findings or evidence that all packages were assessed.
 
-*Last modified: 2026-12-17 15:58:27*
+*Last modified: 2026-12-19 11:00:09*
