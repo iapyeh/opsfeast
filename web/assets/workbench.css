@@ -1745,6 +1745,9 @@ footer { color:var(--ui-muted); border-color:var(--ui-border); gap:16px; flex-wr
 .agent-guide details { border-top:1px solid #dce5df; padding:12px 0; }
 .agent-guide summary { font-weight:600; cursor:pointer; }
 .agent-approval { overflow-wrap:anywhere; }
+.agent-note label { display:grid; gap:6px; margin-top:12px; }
+.agent-note input, .agent-note textarea { box-sizing:border-box; width:100%; min-width:0; padding:10px; font:inherit; }
+.agent-note textarea { resize:vertical; }
 .agent-approval code { display:block; background:#f3f5f3; padding:8px; white-space:pre-wrap; unicode-bidi:isolate; }
 .agent-approval li { margin-bottom:6px; }
 .agent-approval .agent-actions { margin-top:18px; }

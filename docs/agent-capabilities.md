@@ -5,7 +5,7 @@ stdin. Show reader_url before connect, send direct worker controls and read
 `output` by block ID. Reuse chat scope even when agent_control_available is false.
 Keep Web running. External agents still require reviewed plans.
 
-**External Console 0.5.0** — Share `/assets/agent.md` from the current Web
+**External Console 0.6.0** — Share `/assets/agent.md` from the current Web
 origin via `/docs?guide=agent`. Use the [HTTP contract](../web/assets/agent.md)
 or the [optional Python 3.11+ client](../web/assets/console_client.py).
 For example, request login-only `hostname` with `POST /api/v1/agent/consoles`.
@@ -20,6 +20,12 @@ confirmed cleanup using the original in-memory task_token and unchanged
 account. The initial deadline still applies. Without that credential use
 human review. Never expose either token. Never silently start a separate record
 on a continuation error or replay prior commands.
+
+For an external task, [submit one host note](../web/assets/agent.md#submit-a-host-note)
+after confirmed cleanup using the grant token and `POST /api/v1/agent/consoles/{id}/host-note`
+with title and content. Check can_submit_note. Review is the default.
+Direct creation requires explicit approval on that plan, independent of broad
+approval. Report note_state and note_uuid. Never replay work for a missing receipt.
 
 For login-to-river handoff, use [browser readiness 0.1.0](browser-events.md): open the exact river so login retains its scoped next URL, then continue already-authorized work without waiting for a "logged in" reply. The reader reports `reader.opened` and the owner controller pushes `browser_event` on its existing stdout; this is readiness evidence, never approval or automatic model wakeup. Separate installations use namespaced authentication/editing cookies.
 
@@ -1069,4 +1075,4 @@ exclude these operations. Web, CLI and staged Agent runs use the same exact-ID r
 [CLI failure contract](cli.md#recipe-host-restrictions). No Recipe-side import
 is required. The checkout validator is internal.
 
-*Last modified: 2026-12-19 11:00:09*
+*Last modified: 2026-12-19 11:44:18*

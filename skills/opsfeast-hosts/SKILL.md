@@ -384,6 +384,12 @@ Before retrying a host operation after an interpreter/package change, run the fa
 
 ## Host notes
 
+For an external task, [submit one host note](../../web/assets/agent.md#submit-a-host-note)
+after confirmed cleanup using the grant token and `POST /api/v1/agent/consoles/{id}/host-note`
+with title and content. Check can_submit_note. Review is the default.
+Direct creation requires explicit approval on that plan, independent of broad
+approval. Report note_state and note_uuid. Never replay work for a missing receipt.
+
 Use [host notes 0.1.0](../../docs/host-notes.md) for private knowledge: `python -B tools/opsfeast.py host-notes --profile NAME --host HOST list`. Read relevant notes before operations; assess age/evidence without treating notes as execution authority. Use the shared CLI/Python/API for create/update/delete/merge, explicit profile/host and current revision. Present exact proposed content and UUID removals for human confirmation before organization. Preserve semantic conflicts, never silently choose a winner; do not edit storage or generated Vault pages directly.
 
 
@@ -423,4 +429,4 @@ missing/failed/unparsed/ambiguous/stale evidence stays unknown. Inspect stage,
 retention and linked report receipts. No host execution or remediation follows
 from source inspection, download or offline reporting.
 
-*Last modified: 2026-11-13 23:25:46*
+*Last modified: 2026-12-19 11:44:18*

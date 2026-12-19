@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 from fastapi import HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
-from opsfeast import Instance
+from opsfeast import Instance, host_notes
 from opsfeast.console_records import RecordError, identifier
 from opsfeast.console_transport import RecordTransport
 from opsfeast.console_agent import Publisher, Worker
@@ -74,6 +74,10 @@ class Grant:
         self.thread = self.publisher = self.cleanup = self.user = None
         self.lease_seconds = self.idle_until = self.expired_by = None
         self.results = []
+        self.direct_note = False
+        self.note_state = 'none'
+        self.draft = self.note_uuid = None
+        self.note_until = 0
         self.read_until = self.deadline
 
     def target(self, name=None):
@@ -102,7 +106,9 @@ class Grant:
         return {'profile': profile.name, 'hostname': target['hostname'],
                 'login': target['username'], 'hops': target['hops'], 'revision': digest, 'session_seq': seq}, target
 
-    def approve(self, revision, lease_seconds, *, broad=False, inherited=None):
+    def approve(self, revision, lease_seconds, *, broad=False, direct_note=False, inherited=None):
+        if type(direct_note) is not bool:
+            raise HTTPException(422, 'invalid_direct_note')
         if type(broad) is not bool:
             raise HTTPException(422, 'invalid_broad_approval')
         if type(lease_seconds) is not int or lease_seconds not in LEASES:
@@ -127,6 +133,7 @@ class Grant:
             raise HTTPException(409, 'review_session_again') from None
         except Exception:
             raise HTTPException(503, 'river_unavailable') from None
+        self.direct_note = direct_note
         self.lease_seconds = lease_seconds
         self.deadline = self.read_until = (inherited.deadline if inherited else time.monotonic() + lease_seconds)
         self.task = TaskApproval(self, self.deadline) if broad else inherited
@@ -134,6 +141,7 @@ class Grant:
             self.publisher.block('authorization', json.dumps({
                 'grant': self.id, 'session_id': self.sid, 'profile': review['profile'], 'login': review['login'],
                 'approval': 'automatic' if inherited else 'broad' if broad else 'manual',
+                'direct_note': self.direct_note,
                 'broad_source': self.task.source_id if self.task else None,
                 'remaining_seconds': max(0, int(self.deadline - time.monotonic())),
                 'lease_seconds': lease_seconds, 'idle_seconds': IDLE, **self.plan}, ensure_ascii=False),
@@ -166,7 +174,60 @@ class Grant:
         idle = self.idle_until
         return self.deadline if idle is None else min(self.deadline, idle)
 
+    def can_submit_note(self):
+        return bool(self.state == 'closed' and self.cleanup == 'confirmed' and self.results
+                    and self.note_state == 'none' and time.monotonic() < self.read_until
+                    and (not self.task or self.task.active()))
+
+    def note_fields(self, body):
+        if set(body) != {'title', 'content'}:
+            raise HTTPException(422, 'invalid_note_input')
+        fields = host_notes.validate_content(dict(body, source='console'))
+        provenance = (f"External Agent / project (self-reported): {self.plan['client']}\n"
+                      f"Console: /console/{self.sid}/history · Grant: {self.id}\n"
+                      f"Approval: {'direct' if self.direct_note else 'reviewed'}")
+        return host_notes.validate_content(dict(fields, content=provenance + '\n\n' + fields['content']))
+
+    def save_note(self, body):
+        fields = self.note_fields(body)
+        profile = self.reviewed['profile']
+        scope = dict(profile=profile, host_id=self.plan['host'])
+        try:
+            _, target = self.target(profile)
+            if target != self.target_info:
+                raise HTTPException(409, 'note_target_changed')
+            revision = host_notes.inspect(self.product, **scope)['revision']
+            self.expire()
+            if not (self.can_submit_note() if self.direct_note else self.note_state == 'pending'):
+                raise HTTPException(409, 'note_unavailable')
+            saved = host_notes.mutate(self.product, action='create', **scope,
+                                      changes=fields, expected_revision=revision)
+        except (HTTPException, host_notes.HostNotesError):
+            raise
+        except Exception:
+            # A filesystem failure may follow a successful rename. Never replay.
+            self.note_state, self.draft = 'unknown', None
+            raise HTTPException(503, 'note_outcome_unknown') from None
+        self.note_state, self.draft = 'saved', None
+        self.note_uuid = saved['note']['uuid']
+
+    def submit_note(self, body):
+        self.expire()
+        if not self.can_submit_note():
+            raise HTTPException(409, 'note_unavailable')
+        if self.direct_note:
+            self.save_note(body)
+        else:
+            self.note_fields(body)
+            self.note_state, self.draft = 'pending', body
+            self.note_until = time.monotonic() + PENDING
+            # Keep the draft for human review without extending shell or output access.
+            self.deadline = self.note_until + RETAIN
+        return self.status()
+
     def expire(self):
+        if self.note_state == 'pending' and time.monotonic() >= self.note_until:
+            self.note_state, self.draft = 'expired', None
         if self.state not in FINAL and time.monotonic() >= self.next_deadline():
             self.expired_by = 'review' if self.state == 'pending' else (
                 'idle' if self.next_deadline() < self.deadline else 'lease')
@@ -175,6 +236,8 @@ class Grant:
     def status(self):
         self.expire()
         result = {'id': self.id, 'session_id': self.sid, 'state': self.state, 'results': list(self.results),
+                  'direct_note': self.direct_note, 'can_submit_note': self.can_submit_note(),
+                  'note_state': self.note_state, 'note_uuid': self.note_uuid,
                   'effective_user': self.user, 'cleanup': self.cleanup,
                   'lease_seconds': self.lease_seconds, 'expired_by': self.expired_by,
                   'seconds_left': max(0, int(min(self.read_until, self.next_deadline()) - time.monotonic()))
@@ -396,6 +459,7 @@ def install(app, *, product, check_origin, human_authenticated, json_body):
         return {'id': grant.id, 'token': token, 'session_id': grant.sid,
                 **({'task_token': task_token} if task_token else {}),
                 'auto_approved': authorization is not None,
+                'note_hint': 'After confirmed cleanup check can_submit_note. Submit one sanitized summary with this grant token to /host-note. See /assets/agent.md.',
                 'session_hint': 'Reuse session_id for this task after cleanup. Only when broad_active, use the original task_token for the next plan as documented. Otherwise request review. Keep credentials private.',
                 'review_url': '/docs?guide=agent&request=' + grant.id}
 
@@ -408,8 +472,8 @@ def install(app, *, product, check_origin, human_authenticated, json_body):
         for grant in items:
             with grant.lock:
                 status = grant.status()
-                if grant.state not in FINAL or source(grant):
-                    rows.append({'id': grant.id, 'broad_active': bool(source(grant)), 'session_id': grant.sid, 'state': grant.state, 'client': grant.plan['client']})
+                if grant.state not in FINAL or source(grant) or grant.draft or status["can_submit_note"]:
+                    rows.append({'id': grant.id, 'note_state': grant.note_state, 'broad_active': bool(source(grant)), 'session_id': grant.sid, 'state': grant.state, 'client': grant.plan['client']})
         return {'requests': rows}
 
     @app.get(BASE + '/{gid}/review')
@@ -426,21 +490,26 @@ def install(app, *, product, check_origin, human_authenticated, json_body):
                 except HTTPException as exc:
                     issue = exc.detail
                     target = None
-            return {**status, 'review_issue': issue, 'plan': grant.plan, 'target': target}
+            return {**status, 'draft': grant.draft, 'review_issue': issue, 'plan': grant.plan, 'target': target}
 
     def decide(grant, body):
         with decisions, grant.lock:
             grant.expire()
-            if (grant.state == 'pending' and set(body) - {'broad'} == {'revision', 'op', 'lease_seconds'}
+            if (grant.state == 'pending' and set(body) - {'broad', 'direct_note'} == {'revision', 'op', 'lease_seconds'}
                     and body['op'] == 'approve'):
-                grant.approve(body['revision'], body['lease_seconds'], broad=body.get('broad', False))
+                grant.approve(body['revision'], body['lease_seconds'], broad=body.get('broad', False),
+                              direct_note=body.get('direct_note', False))
                 # A fresh manual decision supersedes any earlier delegation.
                 for other in task_members(grant.sid):
                     if other is not grant and source(other):
                         other.task.revoked = True
+            elif body == {'op': 'reject_note'} and grant.draft:
+                grant.note_state, grant.draft = 'rejected', None
+            elif body.get('op') == 'save_note' and grant.draft:
+                grant.save_note({k: v for k, v in body.items() if k != 'op'})
             elif body == {'op': 'deny'} and grant.state == 'pending':
                 grant.stop('denied')
-            elif body == {'op': 'revoke'} and (grant.state not in FINAL or
+            elif body == {'op': 'revoke'} and (grant.state not in FINAL or grant.can_submit_note() or
                                                (grant.task and grant.task.active())):
                 if grant.task:
                     grant.task.revoked = True
@@ -449,6 +518,8 @@ def install(app, *, product, check_origin, human_authenticated, json_body):
                             member.stop('revoked')
                     grant.publisher.status('管理員已撤銷廣泛授權 · ' + grant.task.source_id)
                 else:
+                    if grant.can_submit_note():
+                        grant.note_state = 'revoked'
                     grant.stop('revoked')
             else:
                 raise HTTPException(409, 'decision_conflict')
@@ -459,7 +530,7 @@ def install(app, *, product, check_origin, human_authenticated, json_body):
         human(request)
         if request.headers.get('x-opsfeast-review') != '1':
             raise HTTPException(403, 'review_header_required')
-        return await run_in_threadpool(decide, lookup(gid), await json_body(request))
+        return await run_in_threadpool(decide, lookup(gid), await json_body(request, 131072))
 
     @app.get(BASE + '/{gid}')
     def status(gid: str, request: Request):
@@ -475,6 +546,16 @@ def install(app, *, product, check_origin, human_authenticated, json_body):
             with grant.lock:
                 return grant.dispatch(body)
         return await run_in_threadpool(dispatch)
+
+    @app.post(BASE + '/{gid}/host-note')
+    async def submit_note(gid: str, request: Request):
+        grant = lookup(gid, request)
+        body = await json_body(request, 131072)
+
+        def submit():
+            with decisions, grant.lock:
+                return grant.submit_note(body)
+        return await run_in_threadpool(submit)
 
     @app.get(BASE + '/{gid}/output/{bid}')
     def output(gid: str, bid: str, request: Request, offset: int = 0):

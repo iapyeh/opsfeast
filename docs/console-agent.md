@@ -415,7 +415,7 @@ evidence, not proof of current connectivity or sudo policy on a real host.
 
 ## External Console administration
 
-External Console 0.5.0 separates one durable task record from each approved
+External Console 0.6.0 separates one durable task record from each approved
 plan. See the [request and continuation examples](../web/assets/agent.md#keep-one-console-record-per-task).
 Return the server-generated session_id with the first request and include
 it in subsequent plans. The grant id identifies only one review. No record
@@ -435,9 +435,30 @@ to release the record and refresh. external_task_unavailable covers a
 missing record, different binding or unsupported record type. An outdated
 review revision requires a fresh review. No automatic replacement or merge
 occurs. Older records remain readable. The 64 MiB and 100000 event limits
-apply to the entire session. Before deploying 0.5.0 reconcile active work
+apply to the entire session. Before deploying 0.6.0 reconcile active work
 and restart the Web process to load the new API. Refresh browser tabs and
 use the matching standalone client.
+
+### Review a host note
+
+The [grant submission procedure](../web/assets/agent.md#submit-a-host-note)
+accepts a single title and content after confirmed close. Default to review.
+In 審核與連線 refresh the request list and open 主機紀錄待審核. Check the
+self-declared Agent/project against the river, redact the draft and approve
+or reject within 30 minutes. Reloading discards unsaved edits. Only the human
+review endpoint returns draft text. The submitting Agent receives a receipt.
+Pending drafts use server memory and disappear on restart. Saved notes use
+the existing [private store](host-notes.md) with source console.
+
+Checking 允許直接寫入主機紀錄 adds Boolean `direct_note: true` to the
+human approval of this plan only. It allows unreviewed persistent text.
+It defaults to false even for automatically approved follow-ups. Revoke
+before submission to block it. Revocation does not remove stored notes.
+A pending draft still requires a separate human decision. Use the normal
+authenticated POST to `G/review` with the review header and either
+`{"op":"reject_note"}` or `{"op":"save_note","title":"…","content":"…"}`.
+Check the host notes on any uncertain result. Isolated route tests cover
+local Bash and private test storage without contacting managed hosts.
 
 ### Broad approval for one task
 
@@ -451,7 +472,7 @@ purpose. A task label or a read-only description imposes no shell restriction.
 The authenticated review decision accepts optional Boolean `broad` (default
 false). The original creation response includes a separate random task_token.
 Only its digest is kept by the server. Follow the
-[0.5.0 submission protocol](../web/assets/agent.md#optional-broad-approval)
+[0.6.0 submission protocol](../web/assets/agent.md#optional-broad-approval)
 for the persistent client and HTTP example. Follow-ups without the credential
 remain pending. An invalid or expired credential returns 403. An incompatible
 record or busy worker returns 409. The reviewed client, session, Profile, host,
@@ -508,4 +529,4 @@ recovery, remote kill guarantee, automated client identity or unrestricted
 shell delegation is provided. See tests/test_external_console.py for local
 Bash, simulated sudo and HTTP authorization coverage.
 
-*Last modified: 2026-12-19 11:00:09*
+*Last modified: 2026-12-19 11:44:18*

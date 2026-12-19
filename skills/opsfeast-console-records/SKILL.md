@@ -8,7 +8,7 @@ publishes directly to the running installation's record store. Open reader_url
 before connecting. Use the worker's `output` control with stdout_block or
 stderr_block and next_offset. Never forward output a second time.
 
-For [external Console 0.5.0](../../web/assets/agent.md), the Web worker
+For [external Console 0.6.0](../../web/assets/agent.md), the Web worker
 creates or continues the task river on approval. Show its reader_url before connect.
 Read completed command output by grant-scoped block ID and byte offset.
 Do not create a second river, forward the same text manually, or use a
@@ -22,6 +22,12 @@ confirmed cleanup using the original in-memory task_token and unchanged
 account. The initial deadline still applies. Without that credential use
 human review. Never expose either token. Never silently start a separate record
 on a continuation error or replay prior commands.
+
+For an external task, [submit one host note](../../web/assets/agent.md#submit-a-host-note)
+after confirmed cleanup using the grant token and `POST /api/v1/agent/consoles/{id}/host-note`
+with title and content. Check can_submit_note. Review is the default.
+Direct creation requires explicit approval on that plan, independent of broad
+approval. Report note_state and note_uuid. Never replay work for a missing receipt.
 
 For login-to-river handoff, use [browser readiness 0.1.0](../../docs/browser-events.md): open the exact river so login retains its scoped next URL, then continue already-authorized work without waiting for a "logged in" reply. The reader reports `reader.opened` and the owner controller pushes `browser_event` on its existing stdout; this is readiness evidence, never approval or automatic model wakeup. Separate installations use namespaced authentication/editing cookies.
 
@@ -154,4 +160,4 @@ Historical readers provide no secret field. Old workers must be replaced and the
 Web service restarted after this update; preserve existing records and reconcile
 active work before doing so. No automatic reconnect or program replay exists.
 
-*Last modified: 2026-12-19 11:00:09*
+*Last modified: 2026-12-19 11:44:18*

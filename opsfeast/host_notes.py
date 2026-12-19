@@ -49,7 +49,8 @@ def _uuid(value):
     return value
 
 
-def _content(changes):
+def validate_content(changes):
+    """Validate and normalize a proposed note without touching storage."""
     if not isinstance(changes, dict) or not {'title', 'content', 'source'} <= set(changes) or set(changes)-{'title','content','source','recipe_references','tags'}:
         _fail('invalid_note_input')
     _text(changes['title'], 200)
@@ -121,7 +122,7 @@ def _read(selected):
                     raise ValueError()
                 seen.add(note['uuid'])
                 _text(note['host_id'], 200)
-                metadata=_content({k:note[k] for k in ('title','content','source','recipe_references','tags') if k in note})
+                metadata=validate_content({k:note[k] for k in ('title','content','source','recipe_references','tags') if k in note})
                 note.update({key:metadata.get(key,[]) for key in ('recipe_references','tags')})
                 from .note_bundles import validate_references
                 note['attachments']=validate_references(note.get('attachments',[]))
@@ -178,7 +179,7 @@ def mutate(installation, *, profile, host_id, action, expected_revision,
     if action != 'create':
         _uuid(note_uuid)
     if action != 'delete':
-        changes = _content(changes)
+        changes = validate_content(changes)
     elif changes is not None:
         _fail('invalid_note_input')
     if action == 'merge':

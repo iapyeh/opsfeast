@@ -178,6 +178,16 @@ with one note. Mutations return action, profile/host, revision, note (null on de
 and deleted UUIDs. No write proves human approval; local OS authority and the
 agent's authorization discipline remain necessary.
 
+## External Console submissions
+
+Use [external Console 0.6.0](../web/assets/agent.md#submit-a-host-note)
+for a grant-scoped addition. It uses the same plain-text validation
+(`opsfeast.host_notes.validate_content(changes)` checks a proposed note
+without writing) and revision-checked create operation. The server adds
+provenance to content and stores source console. The client label is
+self-reported. This grants no access to the management API below.
+See [human review](console-agent.md#review-a-host-note) for scope and expiry.
+
 ## HTTP and failure behavior
 
 All endpoints require a signed-in administrator and same-origin checks. Console worker and site-edit tokens cannot manage notes. The installation owner
@@ -337,4 +347,4 @@ any host or prove arbitrary filesystem-writer isolation.
 
 Host notes now support [immutable document bundles](host-note-attachments.md): Markdown with local images and explicitly opened, isolated HTML/three.js previews. Plain note edits preserve attachments; merges union them; note deletion removes their references and reports physical cleanup. Preserve `.host-note-attachments/` alongside `.host-notes.json` on update. Use the shared bundle service for file copy/validation rather than injecting paths into notes. Reader/search/export/limits and scoped preview authorization are documented in that guide.
 
-*Last modified: 2026-11-12 12:30:01*
+*Last modified: 2026-12-19 11:44:18*

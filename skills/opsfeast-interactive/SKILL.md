@@ -12,7 +12,7 @@ Keep Web running. External plans require human review by default.
 
 
 For external agents, open `/docs?guide=agent` in Web and share the
-[external Console 0.5.0 guide](../../web/assets/agent.md) at `/assets/agent.md`
+[external Console 0.6.0 guide](../../web/assets/agent.md) at `/assets/agent.md`
 on that origin. Reading it grants no access. For example, ask an agent
 to request login-only `hostname` on a named default-Profile host. Use
 `POST /api/v1/agent/consoles`, human Web review, then the scoped bearer
@@ -29,6 +29,12 @@ confirmed cleanup using the original in-memory task_token and unchanged
 account. The initial deadline still applies. Without that credential use
 human review. Never expose either token. Never silently start a separate record
 on a continuation error or replay prior commands.
+
+For an external task, [submit one host note](../../web/assets/agent.md#submit-a-host-note)
+after confirmed cleanup using the grant token and `POST /api/v1/agent/consoles/{id}/host-note`
+with title and content. Check can_submit_note. Review is the default.
+Direct creation requires explicit approval on that plan, independent of broad
+approval. Report note_state and note_uuid. Never replay work for a missing receipt.
 
 For login-to-river handoff, use [browser readiness 0.1.0](../../docs/browser-events.md): open the exact river so login retains its scoped next URL, then continue already-authorized work without waiting for a "logged in" reply. The reader reports `reader.opened` and the owner controller pushes `browser_event` on its existing stdout; this is readiness evidence, never approval or automatic model wakeup. Separate installations use namespaced authentication/editing cookies.
 
@@ -238,4 +244,4 @@ that separate action was actually authorized and completed.
 
 For authorized updates, follow [preserve installation state](../../docs/update-preservation.md). Reuse external `web-server.json` (endpoint 0.2.0), the same administrator/identity/data root and every resolved Profile root; do not run init or replace menu/default/user-recipe files. Use `opsfeast.web_settings.read_port/configure_port/bind_server` with the resolved data root; `migrate_port` / `python -B -m opsfeast.web_settings migrate-port` is the explicit, backed-up old-registry port transfer only. Compare private before/after state, restore the same Web origin and keep service running. Saved categories, assignments, nested meals and field scopes remain unchanged; unsaved browser plates retain their tab/origin/root lifetime limits.
 
-*Last modified: 2026-12-19 11:01:22*
+*Last modified: 2026-12-19 11:44:18*

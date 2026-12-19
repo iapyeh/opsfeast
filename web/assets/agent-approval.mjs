@@ -9,6 +9,7 @@ export function reviewPlan(data, c, e) {
   const durations = [[1800,c.halfHour], ...[1,4,8,24].map(h => [h*3600, h+c.hours])];
   const pending = state === 'pending';
   const live = ['approved','connecting','ready','running'].includes(state);
+  const note = data.note_state && data.note_state !== 'none' ? data.note_state : null;
   const button = op => `<button ${op === 'approve' ? 'disabled' : ''} class="button" data-decision="${op}">${e(op === 'revoke' && data.broad_active ? c.revokeBroad : c[op])}</button>`;
   return `<h2>${e(c.review)}</h2>
     <p>${e(c.state)} <strong>${e(c.states[state] || state)}</strong> · ${e(data.id)}</p>
@@ -28,10 +29,22 @@ export function reviewPlan(data, c, e) {
         `<option value="${seconds}"${seconds === 28800 ? ' selected' : ''}>${e(label)}</option>`).join('')}</select>
       </label><p>${e(c.idle)}</p>
       <label><input type="checkbox" data-broad> <strong>${e(c.broad)}</strong></label>
-      <p class="detail-note">${e(c.broadWarning)}</p><label><input type="checkbox" data-confirm> ${e(c.confirm)}</label>` : ''}
+      <p class="detail-note">${e(c.broadWarning)}</p>
+      <label><input type="checkbox" data-direct-note> <strong>${e(c.directNote)}</strong></label>
+      <p class="detail-note">${e(c.directNoteHelp)}</p>
+      <label><input type="checkbox" data-confirm> ${e(c.confirm)}</label>` : ''}
+    ${!pending && data.direct_note ? `<p><strong>${e(c.directNote)}</strong> · ${e(c.thisPlan)}</p>` : ''}
+    ${note ? `<h3>${e(c.notes[note])}</h3>` : ''}
+    ${data.note_uuid ? `<p><a href="/hosts?profile=${encodeURIComponent(target.profile)}&amp;host=${encodeURIComponent(plan.host)}&amp;view=notes">${e(c.viewNotes)}</a> · ${e(data.note_uuid)}</p>` : ''}
+    ${data.draft ? `<section class="agent-note">
+      <p>${e(c.draftHelp)}</p>
+      <label>${e(c.noteTitle)}<input data-note-title maxlength="200" required></label>
+      <label>${e(c.noteContent)}<textarea data-note-content rows="10" required></textarea></label>
+      <div class="agent-actions">${button('reject_note')}${button('save_note')}</div>
+    </section>` : ''}
     <div class="agent-actions">
       ${reader_url ? `<a class="button primary" href="${e(reader_url)}" target="_blank" rel="noopener">${e(c.open)}</a>` : ''}
-      ${pending ? button('deny') + (target ? button('approve') : '') : (live || data.broad_active) ? button('revoke') : ''}
+      ${pending ? button('deny') + (target ? button('approve') : '') : (live || data.broad_active || data.can_submit_note) ? button('revoke') : ''}
       <button class="button" data-refresh>${e(c.refresh)}</button>
       <a href="${e(reviewList)}">${e(c.back)}</a>
     </div><p role="status"></p>`;
@@ -55,13 +68,17 @@ export async function mountApproval(node, {copy:c, e, authenticated, search}) {
     const data = await response.json();
     if (!id) {
       node.innerHTML = `<h2>${e(c.requests)}</h2><p>${e(c.requestsHelp)}</p>
-        ${data.requests.length ? data.requests.map(row=>`<p><a href="${reviewUrl(row.id)}">${row.broad_active ? e(c.broadActive)+" · " : ""}${e(c.states[row.state])} · <bdi>${e(row.client)}</bdi> · ${e(row.id)}</a>${row.session_id ? ` · ${e(c.session)} <code>${e(row.session_id)}</code>` : ''}</p>`).join('') : `<p class="detail-note">${e(c.empty)}</p>`}
+        ${data.requests.length ? data.requests.map(row=>`<p><a href="${reviewUrl(row.id)}">${row.note_state === 'pending' ? e(c.notes.pending)+' · ' : ''}${row.broad_active ? e(c.broadActive)+" · " : ""}${e(c.states[row.state])} · <bdi>${e(row.client)}</bdi> · ${e(row.id)}</a>${row.session_id ? ` · ${e(c.session)} <code>${e(row.session_id)}</code>` : ''}</p>`).join('') : `<p class="detail-note">${e(c.empty)}</p>`}
         <button class="button" data-refresh>${e(c.refresh)}</button><p>${e(c.history)}</p>`;
       node.querySelector('[data-refresh]').onclick = reload;
       return;
     }
     node.innerHTML = reviewPlan(data, c, e);
     node.querySelector('[data-refresh]').onclick = reload;
+    if (data.draft) {
+      node.querySelector('[data-note-title]').value = data.draft.title;
+      node.querySelector('[data-note-content]').value = data.draft.content;
+    }
     const approve = node.querySelector('[data-decision="approve"]');
     if (approve) {
       approve.disabled = true;
@@ -69,13 +86,34 @@ export async function mountApproval(node, {copy:c, e, authenticated, search}) {
     }
     const buttons = node.querySelectorAll('[data-decision]');
     for (const button of buttons) button.onclick = async () => {
-      buttons.forEach(item => item.disabled = true);
       const op = button.dataset.decision;
+      const body = {op};
+      if (op === 'approve') {
+        body.revision = data.target.revision;
+        body.broad = node.querySelector('[data-broad]').checked;
+        body.direct_note = node.querySelector('[data-direct-note]').checked;
+        body.lease_seconds = Number(node.querySelector('[data-lease]').value);
+      } else if (op === 'save_note') {
+        body.title = node.querySelector('[data-note-title]').value;
+        body.content = node.querySelector('[data-note-content]').value;
+        if (!body.title.trim() || !body.content.trim()) {
+          node.querySelector('[role="status"]').textContent = c.noteRequired;
+          return;
+        }
+      }
+      buttons.forEach(item => item.disabled = true);
       try {
         const res = await fetch(path, {method:'POST',
           headers:{'Content-Type':'application/json','X-OpsFeast-Review':'1'},
-          body: JSON.stringify(op==='approve' ? {op, revision:data.target.revision, broad:node.querySelector('[data-broad]').checked, lease_seconds:Number(node.querySelector('[data-lease]').value)} : {op})});
-        if (!res.ok) throw Error();
+          body: JSON.stringify(body)});
+        if (!res.ok) {
+          if (op === 'save_note' && res.status === 422) {
+            buttons.forEach(item => item.disabled = false);
+            node.querySelector('[role="status"]').textContent = c.noteRequired;
+            return;
+          }
+          throw Error();
+        }
         await load();
       } catch {
         node.querySelector('[role="status"]').textContent = c.error;

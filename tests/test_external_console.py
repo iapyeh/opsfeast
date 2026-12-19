@@ -248,6 +248,102 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.wait('failed'))['results'], [])
         await self.api(self.path, {'op':'run','index':0}, expected=409)
 
+    def note_profile(self):
+        (self.root/'test').mkdir()
+        (self.root/'.opsfeast.yaml').write_text(json.dumps({
+            'schema_version':2,'default_profile':'test','profiles':{'test':{'root':'test'}}}))
+        (self.root/'test'/'hosts.yaml').write_text(
+            'hosts:\n  fixture:\n    connection: {local: true}\n')
+
+    async def note_grant(self, **options):
+        self.note_profile()
+        created = await self.create(dict(PLAN, commands=['printf observed']))
+        self.note_path = self.path + '/host-note'
+        self.note = dict(title='Observation', content='Synthetic result')
+        await self.api(self.note_path, self.note, expected=409)
+        await self.api(self.review, dict(self.accept, direct_note=1), self.human, 422)
+        self.accept.update(options)
+        await self.approve()
+        await self.api(self.path, {'op':'connect'})
+        await self.wait('ready')
+        await self.api(self.path, {'op':'run','index':0})
+        await self.wait('ready')
+        await self.api(self.note_path, self.note, expected=409)
+        await self.close_and_wait()
+        self.assertTrue((await self.api(self.path))['can_submit_note'])
+        await self.api(self.note_path, self.note, [(b'authorization', b'Bearer '+created['task_token'].encode())],401)
+        await self.api(self.note_path, dict(self.note, host_id='elsewhere'), expected=422)
+        await self.api(self.note_path, dict(self.note, source='user'), expected=422)
+        await self.api(self.note_path, dict(self.note, content=' '), expected=422)
+
+    def saved_notes(self):
+        from opsfeast.host_notes import inspect
+        return inspect(self.root, profile='test', host_id='fixture')['notes']
+
+    async def test_note_review_edit_and_private_receipt(self):
+        await self.note_grant(broad=True)
+        status = await self.api(self.note_path, self.note)
+        self.assertEqual(status['note_state'], 'pending')
+        self.assertNotIn('draft', status)
+        self.assertEqual(self.saved_notes(), [])
+        self.assertEqual((await self.api(BASE, headers=self.human))['requests'][0]['note_state'], 'pending')
+        self.assertEqual((await self.api(self.review, headers=self.human))['draft'], self.note)
+        await self.api(self.note_path, self.note, expected=409)
+        edit = dict(op='save_note', title='Verified', content='private edits')
+        await self.api(self.review, edit, expected=401)
+        await self.api(self.review, edit, self.human[:1], 403)
+        await self.api(self.review, edit, self.human)
+        await self.api(self.review, edit, self.human, 409)
+        status = await self.api(self.path)
+        self.assertNotIn('private edits', str(status))
+        saved, = self.saved_notes()
+        self.assertEqual(saved['uuid'], status['note_uuid'])
+        self.assertEqual(saved['title'], 'Verified')
+        self.assertEqual(saved['source'], 'console')
+        for text in ('example', self.sid, status['id'], 'private edits'):
+            self.assertIn(text, saved['content'])
+
+    async def test_direct_note_scope_and_single_write(self):
+        await self.api(BASE, dict(PLAN, direct_note=True), expected=422)
+        await self.note_grant(direct_note=True)
+        self.target['fingerprint'] = 'changed'
+        await self.api(self.note_path, self.note, expected=409)
+        self.assertEqual(self.saved_notes(), [])
+        self.target['fingerprint'] = 'a'
+        status = await self.api(self.note_path, self.note)
+        self.assertEqual(status['note_state'], 'saved')
+        await self.api(self.note_path, self.note, expected=409)
+        self.assertEqual([n['uuid'] for n in self.saved_notes()], [status['note_uuid']])
+
+    async def test_reject_note_after_close(self):
+        await self.note_grant()
+        await self.api(self.note_path, self.note)
+        result = await self.api(self.review, dict(op='reject_note'), self.human)
+        self.assertEqual(result['note_state'], 'rejected')
+        await self.api(self.note_path, self.note, expected=409)
+        self.assertEqual(self.saved_notes(), [])
+
+    async def test_revoke_direct_note_after_close(self):
+        await self.note_grant(direct_note=True)
+        await self.api(self.review, dict(op='revoke'), self.human)
+        await self.api(self.note_path, self.note, expected=409)
+        self.assertEqual(self.saved_notes(), [])
+
+    async def test_pending_note_expires_without_extending_output(self):
+        await self.note_grant()
+        await self.api(self.note_path, self.note)
+        import time
+        now = time.monotonic()
+        with patch('opsfeast.web.external_console.time') as clock:
+            clock.monotonic.return_value = now + 310
+            status = await self.api(self.path)
+            self.assertEqual(status['seconds_left'], 0)
+            self.assertEqual(status['note_state'], 'pending')
+            clock.monotonic.return_value = now + 1801
+            self.assertEqual((await self.api(self.path))['note_state'], 'expired')
+            await self.api(self.review, dict(self.note, op='save_note'), self.human, 409)
+        self.assertEqual(self.saved_notes(), [])
+
     async def test_real_profile_review_without_connection(self):
         self.target_patch.stop()
         (self.root/'lab').mkdir()
@@ -306,12 +402,14 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
 
         plan = {**PLAN, 'commands':['printf client-ok']}
         lines = 'connect\n'
+        if not broad:
+            lines += json.dumps(dict(title='Note', content='Observed')) + '\n'
         if broad:
             lines += '{"purpose":"next","commands":["printf followup-ok"]}\nconnect\ndone\n'
         with patch.object(console_client, 'build_opener', return_value=SimpleNamespace(open=open_request)), \
                 patch.object(console_client, 'emit', side_effect=emit), \
                 patch.object(console_client.sys, 'stdin', io.StringIO(lines)):
-            code = await asyncio.to_thread(console_client.run, base+'/assets/agent.md', plan)
+            code = await asyncio.to_thread(console_client.run, base+'/assets/agent.md', plan, offer_note=not broad)
         self.assertEqual(code,0,events)
         self.assertIn('review_url',events[0])
         self.assertEqual(events[0]['session_id'], self.sid)
@@ -327,7 +425,8 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.opened, 2)
             self.assertEqual(events[-1]['waiting_for'], 'next_plan_or_done')
         else:
-            self.assertEqual(events[-1]['state'],'closed')
+            self.assertEqual(events[-2]['waiting_for'],'host_note_or_skip')
+            self.assertEqual(events[-1]['note_state'],'pending')
 
     async def close_and_wait(self):
         await self.api(self.path, {'op':'close'})
@@ -426,7 +525,8 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         import io
         from web.assets import console_client
         base = 'http://localhost:9999'
-        for extra in ({}, {'session_id':'different', 'session_hint':'keep'}):
+        for extra in ({}, {'session_id':'different', 'session_hint':'keep'},
+                      {'session_id':'00000000-0000-0000-0000-000000000001', 'session_hint':'keep'}):
             calls, events = [], []
             def open_request(req, **kwargs):
                 calls.append(json.loads(req.data))
@@ -437,7 +537,8 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
             plan = dict(PLAN, session_id='00000000-0000-0000-0000-000000000001')
             with patch.object(console_client, 'build_opener', return_value=SimpleNamespace(open=open_request)), \
                     patch.object(console_client, 'emit', side_effect=lambda **e: events.append(e)):
-                self.assertEqual(console_client.run(base+'/assets/agent.md', plan), 1)
+                self.assertEqual(console_client.run(base+'/assets/agent.md', plan,
+                    offer_note=extra.get('session_id') == plan['session_id']), 1)
             self.assertEqual(calls, [plan, {'op':'close'}])
             self.assertNotIn('private-token', str(events))
             self.assertIn('error', events[0])
@@ -455,7 +556,7 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_broad_followup_token_scope_audit_and_revoke(self):
         first = await self.create()
-        self.accept['broad'] = True
+        self.accept.update(broad=True, direct_note=True)
         await self.approve()
         original = self.review
         await self.close_and_wait()
@@ -484,6 +585,7 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         status = await self.api(self.path)
         self.assertEqual(status['state'], 'approved')
         self.assertEqual(status['broad_source'], first['id'])
+        self.assertFalse(status['direct_note'])
         self.assertEqual(self.opened, 0)
         await self.api(BASE, followup, header, 409)
         snapshot = self.records.snapshot(self.sid)

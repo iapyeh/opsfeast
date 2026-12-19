@@ -22,6 +22,12 @@ export default {
     workspaceLink: "開啟工作台", loginLink: "登入", entry: "入口"
   },
   agentGuide: {
+    directNote: "允許直接寫入主機紀錄", thisPlan: "僅限本次申請",
+    directNoteHelp: "只允許這份計畫在執行並確認關閉後，免審新增一筆主機紀錄。未勾選時可先審閱、修改或拒絕草稿。廣泛授權不會把此權限帶到下一份計畫。",
+    notes: {pending:"主機紀錄待審核",saved:"主機紀錄已儲存",rejected:"主機紀錄已拒絕",expired:"草稿已過期",revoked:"提交權限已撤銷",unknown:"寫入結果不明，請先核對主機紀錄"},
+    draftHelp: "請在提交後 30 分鐘內核對執行結果並移除敏感資訊。儲存時會自動加上申請者、Console 紀錄編號、申請編號及時間。重新整理會捨棄未儲存的修改。",
+    noteTitle: "標題", noteContent: "內容", save_note: "核准並新增主機紀錄", reject_note: "拒絕草稿", viewNotes: "查看主機紀錄",
+    noteRequired: "請檢查標題與內容是否空白、過長或含有不支援的字元。標題上限 200 字，內容含來源資訊上限 32,000 字。",
     broad: "廣泛授權", broadActive: "廣泛授權生效中", automatic: "依廣泛授權自動核准", revokeBroad: "撤銷廣泛授權並關閉相關連線", remaining: "剩餘", seconds: "秒",
     broadWarning: "勾選後，持有任務憑證的 Agent 在本次期限內可對同一紀錄、主機與執行身分送出任意後續指令，無須逐次審核。指令可能修改或刪除資料、讀取機密，選擇 root 時也適用。系統無法判斷指令是否符合原任務。關閉單次連線後授權仍有效，可在「審核與連線」撤銷。未勾選時每份計畫都要審核。",
     session: "紀錄編號", newSession: "新建 Console 紀錄", resumeSession: "接續既有 Console 紀錄", checkHistory: "核對先前紀錄",
@@ -51,8 +57,8 @@ export default {
     prompt: "請讀取 {url} ，用繁體中文告訴我文件版本、你目前能做哪些事，以及若要使用 Console 還缺少什麼。這次只閱讀文件，不要連線主機、切換帳號或變更設定。",
     action: "複製檢查用提示詞", done: "已複製，請貼到 Agent 的對話框。", urlDone: "已複製文件網址。", manual: "瀏覽器無法自動複製，請手動複製選取的文字。",
     check: "第一次也可以直接使用上方範例。若換了 Agent、執行環境或網址，想先測試能否讀取文件，可貼上這段提示詞。",
-    result: "如果 Agent 能讀取文件，它會回報指引版本 0.5.0，並說明如何申請使用 Console。",
-    limit: "同一任務、同一主機請沿用 session_id，讓每次申請寫入同一份 Console 紀錄。預設逐份審核。勾選「廣泛授權」後，同一任務在原授權範圍與期限內可自動核准後續計畫。點選 Agent 回傳的審核連結，或到「審核與連線」查看申請。請勿在對話中提供密碼、Token 或瀏覽器 Cookie。",
+    result: "如果 Agent 能讀取文件，它會回報指引版本 0.6.0，並說明如何申請使用 Console。",
+    limit: "同一任務、同一主機請沿用 session_id，讓每次申請寫入同一份 Console 紀錄。預設逐份審核。勾選「廣泛授權」後，同一任務在原授權範圍與期限內可自動核准後續計畫。點選 Agent 回傳的審核連結，或到「審核與連線」查看申請。連線結束後可請 Agent 提交主機紀錄。預設由你審稿，也可在核准計畫時勾選「允許直接寫入主機紀錄」。請勿在對話中提供密碼、Token 或瀏覽器 Cookie。",
     trouble: "Agent 打不開網址怎麼辦？",
     recovery: "瀏覽器能開啟這一頁，Agent 仍可能受沙盒或網路權限限制。若 Agent 在雲端、容器或另一台電腦執行，127.0.0.1 指的是它自己的環境。請改用能存取這台電腦上 OpsFeast 的 Agent。若只想閱讀指引，也可以貼上文件內容。",
     next: "日常使用 · 請 Agent 提出 Console 申請",

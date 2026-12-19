@@ -99,7 +99,7 @@ test('overview, instructions, and review each show only their own content', asyn
 test('the administrator sends the chosen lease with the approved revision', async t => {
   const {mountApproval} = await import('../web/assets/agent-approval.mjs');
   const approve = {dataset:{decision:'approve'}}, confirm = {};
-  const fields = {'[data-broad]':{checked:false}, '[data-lease]':{value:'86400'}, '[data-confirm]':confirm,
+  const fields = {'[data-direct-note]':{checked:false}, '[data-broad]':{checked:false}, '[data-lease]':{value:'86400'}, '[data-confirm]':confirm,
     '[data-decision="approve"]':approve, '[data-refresh]':{}};
   const node = {querySelector:key=>fields[key], querySelectorAll:()=>[approve]};
   const original = globalThis.fetch;
@@ -116,10 +116,16 @@ test('the administrator sends the chosen lease with the approved revision', asyn
   confirm.onchange({target:{checked:true}});
   assert.equal(approve.disabled,false);
   await approve.onclick();
-  assert.deepEqual(body,{op:'approve',revision:'r1',lease_seconds:86400,broad:false});
+  assert.deepEqual(body,{op:'approve',revision:'r1',lease_seconds:86400,broad:false,direct_note:false});
   fields['[data-broad]'].checked=true;
   await approve.onclick();
   assert.equal(body.broad,true);
+  assert.equal(body.direct_note,false);
+  fields['[data-direct-note]'].checked=true;
+  fields['[data-broad]'].checked=false;
+  await approve.onclick();
+  assert.equal(body.direct_note,true);
+  assert.equal(body.broad,false);
 });
 
 test('review distinguishes a new record, continuation and unavailable history', () => {
@@ -155,4 +161,42 @@ test('broad approval is opt-in and remains revocable after the shell closes', ()
   assert.ok(render().includes(copy.automatic));
   data.broad_active = false;
   assert.doesNotMatch(render(), /data-decision="revoke"/);
+});
+
+test('note drafts use text fields, with separate decisions and no injected HTML', () => {
+  const c = getMessages('zh-TW').agentGuide;
+  const data = {state:'pending', target:{profile:'lab'}, plan:{commands:[],host:'test'}};
+  const render = () => reviewPlan(data,c,String);
+  assert.ok(render().includes('type="checkbox" data-direct-note>'));
+  assert.match(render(), /允許直接寫入主機紀錄/);
+  Object.assign(data,{state:'closed',note_state:'pending',draft:{title:'<img>',content:'</textarea><script>'}});
+  assert.doesNotMatch(render(), /<img>|<script>|data-direct-note/);
+  assert.match(render(), /data-decision="save_note"/);
+  assert.match(render(), /data-decision="reject_note"/);
+});
+
+test('administrator reviews plain text and sends edits only to the review endpoint', async t => {
+  const {mountApproval} = await import('../web/assets/agent-approval.mjs');
+  const id = '00000000-0000-0000-0000-000000000001';
+  const data = {state:'closed', target:{profile:'lab'}, plan:{commands:[],host:'test'},
+    note_state:'pending', draft:{title:'Title',content:'<script>untrusted</script>'}};
+  const fields = {'[data-note-title]':{}, '[data-note-content]':{}, '[data-refresh]':{}};
+  const button = {dataset:{decision:'save_note'}};
+  const node = {querySelector:key=>fields[key],querySelectorAll:()=>[button]};
+  const original = globalThis.fetch;
+  t.after(()=>{globalThis.fetch=original;});
+  let payload;
+  globalThis.fetch = async (path, init) => {
+    assert.equal(path, '/api/v1/agent/consoles/'+id+'/review');
+    if (init) {
+      assert.equal(init.headers['X-OpsFeast-Review'],'1');
+      payload = JSON.parse(init.body);
+    }
+    return {ok:true,json:async()=>data};
+  };
+  await mountApproval(node,{copy:getMessages('zh-TW').agentGuide,e:String,authenticated:true,search:'?request='+id});
+  assert.equal(fields['[data-note-content]'].value,data.draft.content);
+  fields['[data-note-content]'].value = 'Checked';
+  await button.onclick();
+  assert.deepEqual(payload,{op:'save_note',title:'Title',content:'Checked'});
 });

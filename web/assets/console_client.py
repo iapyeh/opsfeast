@@ -1,4 +1,4 @@
-"""Optional Python 3.11+ loopback client for OpsFeast external Console 0.5.0."""
+"""Optional Python 3.11+ loopback client for OpsFeast external Console 0.6.0."""
 import json
 import re
 import sys
@@ -17,10 +17,10 @@ def emit(**event):
     print(json.dumps(event), flush=True)
 
 
-def run(guide, plan):
+def run(guide, plan, *, offer_note=False):
     task = {}
     while True:
-        code = run_plan(guide, plan, task)
+        code = run_plan(guide, plan, task, offer_note)
         if code or not task.get('active'):
             return code
         emit(waiting_for='next_plan_or_done', session_id=task['session_id'])
@@ -34,7 +34,7 @@ def run(guide, plan):
         plan = {**{k: task[k] for k in ('session_id', 'host', 'client', 'account')}, **plan}
 
 
-def run_plan(guide, plan, task):
+def run_plan(guide, plan, task, offer_note=False):
     if not re.fullmatch(r'http://(?:127\.0\.0\.1|localhost):[0-9]{1,5}/assets/agent\.md', guide):
         raise ValueError('expected loopback guide')
     origin = guide.removesuffix('/assets/agent.md')
@@ -65,8 +65,9 @@ def run_plan(guide, plan, task):
     endpoint += '/' + grant['id']
     headers['Authorization'] = 'Bearer ' + grant['token']
     try:
-        if not grant.get('session_id') or not grant.get('session_hint'):
-            emit(id=grant['id'], error='external_console_0.5.0_required',
+        if (not grant.get('session_id') or not grant.get('session_hint')
+                or (offer_note and not grant.get('note_hint'))):
+            emit(id=grant['id'], error='external_console_0.6.0_required',
                  action='Check the Web version. Closing this request without connecting.')
             return 1
         if plan.get('session_id', grant['session_id']) != grant['session_id']:
@@ -124,13 +125,21 @@ def run_plan(guide, plan, task):
         task['active'] = bool(task.get('task_token') and status.get('broad_active')
                               and status['state'] == 'closed' and status.get('cleanup') == 'confirmed')
         emit(state=status['state'], cleanup=status.get('cleanup'))
+        if offer_note and status.get('can_submit_note'):
+            emit(waiting_for='host_note_or_skip', direct_note=status['direct_note'],
+                 seconds_left=status['seconds_left'])
+            line = sys.stdin.readline().strip()
+            if line and line != 'skip':
+                receipt = call(json.loads(line), '/host-note')
+                emit(note_state=receipt['note_state'], note_uuid=receipt['note_uuid'],
+                     review_url=origin + grant['review_url'])
         if status.get('reader_url') and status.get('cleanup') in (None, 'unknown'):
             raise RuntimeError('cleanup unknown')
 
 
 if __name__ == '__main__':
     try:
-        sys.exit(run(sys.argv[1], json.loads(sys.stdin.readline())))
+        sys.exit(run(sys.argv[1], json.loads(sys.stdin.readline()), offer_note=sys.argv[2:] == ["--note"]))
     except (Exception, KeyboardInterrupt) as error:
         emit(error=type(error).__name__, http_status=error.code if isinstance(error, HTTPError) else None,
              action='Check the river and review page. Do not replay.')

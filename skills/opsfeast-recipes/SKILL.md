@@ -12,7 +12,7 @@ out of Recipe code.
 
 For external agents exploring a task before writing a Recipe, see the
 [capability map](../../docs/agent-capabilities.md) and [external Console
-0.5.0](../../web/assets/agent.md). On the running Web origin, share
+0.6.0](../../web/assets/agent.md). On the running Web origin, share
 `/assets/agent.md` and request a reviewed plan such as login-only `hostname`.
 Check the recorded results before adapting commands. On uncertain outcomes
 inspect the original river without replay. A Console grant covers only the
@@ -26,6 +26,12 @@ confirmed cleanup using the original in-memory task_token and unchanged
 account. The initial deadline still applies. Without that credential use
 human review. Never expose either token. Never silently start a separate record
 on a continuation error or replay prior commands.
+
+For an external task, [submit one host note](../../web/assets/agent.md#submit-a-host-note)
+after confirmed cleanup using the grant token and `POST /api/v1/agent/consoles/{id}/host-note`
+with title and content. Check can_submit_note. Review is the default.
+Direct creation requires explicit approval on that plan, independent of broad
+approval. Report note_state and note_uuid. Never replay work for a missing receipt.
 
 Before selecting hosts, read [operation host restrictions](../../docs/recipe-authoring.md#restrict-operation-hosts).
 For descriptor 0.3.0, match `targets.hosts` exactly in the selected Profile.
@@ -1108,4 +1114,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-12-19 11:00:09*
+*Last modified: 2026-12-19 11:44:18*

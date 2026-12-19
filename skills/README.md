@@ -5,7 +5,7 @@ stdin. Show reader_url before connect, send direct worker controls and read
 `output` by block ID. Reuse chat scope even when agent_control_available is false.
 Keep Web running. External plans require human review by default.
 
-For a project outside this checkout, use [external Console 0.5.0](../web/assets/agent.md)
+For a project outside this checkout, use [external Console 0.6.0](../web/assets/agent.md)
 through the [interactive skill](opsfeast-interactive/SKILL.md). Humans can
 copy the current origin and prompt from `/docs?guide=agent`. Individual human review is the default.
 Keep the returned `session_id` for this task. After cleanup, include it in
@@ -16,6 +16,12 @@ confirmed cleanup using the original in-memory task_token and unchanged
 account. The initial deadline still applies. Without that credential use
 human review. Never expose either token. Never silently start a separate record
 on a continuation error or replay prior commands.
+
+For an external task, [submit one host note](../web/assets/agent.md#submit-a-host-note)
+after confirmed cleanup using the grant token and `POST /api/v1/agent/consoles/{id}/host-note`
+with title and content. Check can_submit_note. Review is the default.
+Direct creation requires explicit approval on that plan, independent of broad
+approval. Report note_state and note_uuid. Never replay work for a missing receipt.
 
 For normal first-use setup, follow [include and launch the Web workspace](../docs/getting-started.md#include-and-launch-the-web-workspace). Include Web dependencies, persistent installation data, available/saved loopback port, startup, HTTP checks and long-lived process ownership in the concrete plan. Once that plan is approved, start Web with the selected interpreter, verify the actual ready URL, give the human a clickable address and keep the service running after the reply. Preserve existing identity/admin/Profile data; do not assume a fixed port or run host operations. Clone-only scope remains read-only setup planning; an explicit CLI-only/no-Web choice takes precedence. Missing process persistence is a blocker to explain, not permission to omit Web silently. Before handing off an installation without an administrator, require `/api/v1/setup` to report `agent_control_available: true`; HTTP 200 alone is insufficient. Immediately issue a private first-account Web link using the retained controller `admin.setup-form` and the approved first-use scope; do not ask for credentials in chat or wait for a copied prompt. The human fills credentials only in Web; check `/api/v1/setup` for completion without retrieving secrets. Link issue is not account completion. Preserve existing accounts; expired links require reissue, not reset. Follow the canonical private first-account form workflow in the administrator guide. If browser-only startup blocked onboarding, follow the copyable recovery instruction in the original chat, preserving data/port and reconciling active work before a restart.
 
@@ -425,4 +431,4 @@ for ordered Agent/Python stages, including a threaded System configuration
 Inventory stage. Agent stages explicitly record their progress and hand off
 through the original execution ID.
 
-*Last modified: 2026-12-19 11:01:22*
+*Last modified: 2026-12-19 11:44:18*
