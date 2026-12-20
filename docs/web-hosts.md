@@ -10,6 +10,235 @@ addresses and notes case-insensitively; group selection uses exact catalog IDs. 
 new implicit groups, preserving ordered membership. The enclosing group of a
 bulk host remains its first membership under the canonical loader rules.
 
+## Single-file host transfer 0.1.0
+
+Open **主機與群組 → 匯入／匯出** on the running Web origin. Confirm the
+default Profile. The scope includes disabled hosts and all loaded sources,
+regardless of list filters. Only a signed-in human administrator can use the
+dialog. Enter the administrator password there for each download and import.
+Do not send passwords or YAML through chat. This is a configuration operation.
+It never tests credentials or connects to a host.
+
+### Export
+
+- **匯出 hosts.yaml（不含密碼）** removes supported nonempty login, sudo
+  and su password values and their Secret references. Empty strings, null
+  and the sudo control string "false" retain their configuration meaning.
+  Review free-form variables, commands and other private data before sharing.
+  This option cannot identify arbitrary secrets embedded in text.
+- **匯出 hosts.yaml（含明文密碼）** resolves those references in memory.
+  An unavailable record or key stops the download. Store the file privately,
+  outside synced folders and source control. Remove the plaintext copy after
+  verifying the move. The server does not stage a plaintext export on disk.
+
+Both downloads contain one UTF-8 YAML document with grouped and ordinary
+hosts, defaults and Recipe source declarations. External files, keys, local
+Recipes and operational history are separate. Use [Profile management](profile-management.md)
+for a wider backup. Check paths on the destination computer.
+
+### Import
+
+Choose **匯入 hosts.yaml**, select a trusted file and preview changes. The
+limit is 2 MiB. Uploaded includes, anchors, aliases, duplicate keys, invalid
+references and imported Secret IDs are rejected. Export from the source
+installation first. A relative Recipe selector in an included subdirectory
+can change meaning when flattened and blocks transfer.
+
+- **合併，保留既有同名設定** adds new hosts and keeps conflicting hosts.
+- **合併，採用檔案中的同名設定** replaces each conflicting host as a whole.
+  Both strategies retain unlisted hosts. Group settings are selected per
+  group and membership follows each host. The same conflict rule applies
+  to the entire default and recipe_sources sections individually.
+- **取代全部** removes unlisted definitions. Review removals, account changes,
+  shared settings, addresses, proxy commands and Recipe sources before
+  confirming. Only import files whose later execution effects you trust.
+
+Omitted password keys on matching accounts retain existing values. Keep
+the enclosing account or legacy su/sudo mapping. Explicit empty values or
+removed accounts can remove credentials. Changes to the connection or jump
+chain block implicit reuse. The default checkbox converts plaintext for
+applied hosts to locally protected Secrets, including retained plaintext.
+Unselected hosts in a merge keep their original storage. Clearing the checkbox
+allows plaintext to be written. Reopen Secrets to check the resulting references.
+
+The server validates the candidate and checks the Profile and all source
+revisions under the normal writer locks. It replaces only hosts.yaml atomically.
+Formatting and comments are lost. Old includes remain on disk, disconnected
+from the new entry file, and may contain secrets. Keep them for recovery.
+When conversion creates a batch, the encrypted original is stored under
+.opsfeast-secrets/BACKUP_ID with the normal provider key. Otherwise the
+original is in .host-settings-backups/BACKUP_ID/original.yaml and may contain
+plaintext. Keep the backup ID. If verification fails, the entry remains intact.
+A failed preparation can leave an unused backup or encrypted batch. After a
+lost response check the current inventory before attempting another import.
+
+### Web contract
+
+Human-session JSON POST routes under /api/v1/hosts/transfer/ reject bearer
+credentials. All use profile and expected_revision from the host list.
+Export takes plaintext (Boolean) and admin_password and returns a no-store
+hosts.yaml attachment. Preview takes text, mode (keep, overwrite or replace)
+and convert (Boolean). It returns host ID lists, counts, a shared settings
+indicator and preview_id. Import takes those same inputs, preview_id and
+admin_password. Its receipt includes backup_id, converted and remote_effects.
+A stale preview returns 409. Reopen the page and review again. A failed
+administrator check returns 403 and repeated failures can return 429.
+The host secret audit records actions and outcomes without file contents.
+An audit_warning on a receipt means the import succeeded but its final audit
+event failed. Never retry solely to generate that event.
+
+## Manage host secrets 0.1.0
+
+Open **Hosts → Secrets 密碼管理** (`/hosts?view=secrets`) as the human
+administrator. Confirm the default Profile. The list shows configured secret
+references only. Search by host, account, purpose, reference or file. Expand a
+source to identify every row sharing that reference. The list does not decrypt
+records or prove availability. Follow [conversion](#host-secret-conversion-010)
+for passwords still stored as literals. Unreferenced files, custom variables and
+remote password management are outside this page.
+
+For every action below enter the current **OpsFeast administrator** password
+in the dialog. Never send credentials through an agent, chat, command line or
+screenshot. Five failed verifications in a rolling minute temporarily block
+further verifications on this server. A separate browser session is still
+required. Treat the operator's computer, browser extensions, local service
+account and installation owner as trusted. This is a Web authorization boundary,
+not isolation from a privileged local process.
+
+| Action | Scope and outcome |
+| --- | --- |
+| 顯示 | Decrypt one selected record. The dialog clears after 30 seconds, on close, when the document becomes hidden or on page exit. |
+| 複製 | Request one value for the clipboard without displaying it. If blocked, use the retry button within the same 30-second window or check browser permissions. Clear the system clipboard and history after use. OS sync and clipboard managers may retain copies. |
+| 新增密碼 | Select a missing password or sudo-password field on a declared account or known login. Declare other accounts on the host first. Existing literal and control fields are excluded. |
+| 修改 | Enter the new host password twice. The updated reference keeps its host, user and field, including converted su/sudo overrides. |
+| 刪除 | Remove the selected field. SSH may lose its authentication source, and privilege selection can fall back to other configured credentials. Inspect the [selection rules](inventory-access.md) before confirming. |
+| 檢查完整性 | Read and authenticate each referenced record without returning values. An unavailable key, altered binding or corrupted record can all cause an unavailable result. This does not test remote access, backups or orphaned files. |
+
+Only the local Profile changes. Each write checks the reviewed revision, uses
+the Profile and host-settings locks, verifies a newly encrypted batch and
+original YAML backup, then atomically replaces the defining file. Update and
+delete reject multiple known credential bindings to the same record. They
+remove the previous encrypted record after the YAML write. A cleanup warning
+means the YAML change succeeded but removal is unconfirmed. Refresh before
+reconciling. An encrypted backup of the old YAML may refer to a removed record.
+It is **not** a recoverable copy of the previous password. Prior backups, keys,
+synced copies and already loaded snapshots are not erased. Reload long-running
+consumers and review scheduled key access after changes.
+
+### Browser contract
+
+The same-origin human administrator session uses JSON POST requests under
+`/api/v1/secrets/` with a 64 KiB body limit. Authorization headers are rejected.
+All responses use `Cache-Control: no-store`. The browser keeps credentials out of
+URLs and Web storage. Do not trace sensitive bodies in proxies or developer tools.
+
+- `list` takes `profile` and returns `schema_version`, `profile`, `provider`,
+  `revision`, `rows` and `available`. Rows include `host`, `user` (null for host
+  scope), `field`, `source`, `reference` and `uses`. Available slots omit the last two.
+- All other actions take `profile`, `expected_revision` and `admin_password`.
+  `check` returns `checks` with binding, source and `verified` or `unavailable`.
+  Other actions require a listed `host`, `user` and `field`. The server selects
+  the record. It never accepts a caller-supplied secret ID or path.
+- `add` and `update` also take a nonempty `password`. The reserved sudo value
+  `"false"` is excluded. These writes and `delete` return `backup_id`,
+  `previous_record` and `remote_effects: false`. Only `reveal` and `copy` return
+  one `password` after verification. A completed copy request records server
+  delivery, not proof of a clipboard write.
+- Reauthenticate on 401/403, refresh on 409, check storage, dependencies,
+  permissions and bindings on 422, and wait on 429. Reconcile ambiguous results
+  by reading the list again before attempting another change.
+
+The installation-data file `host-secret-audit.jsonl` (0600) records UTC time,
+administrator, Profile, action and outcome. Authorized requests include the
+selected binding when applicable. Failed reauthentication logs a denial without
+unverified target data. Values are never recorded. The audit is local and
+append-only by convention, not tamper-proof. An unsafe or unwritable audit file
+blocks access before disclosure or modification. A final logging failure after
+a change can leave its result uncertain. Protect the file as private metadata.
+
+Synthetic coverage in `tests/test_host_conversion.py`, `tests/test_web_preview.py`
+and `tests/test_secrets.mjs` exercises reference binding, CRUD, permissions,
+integrity, audit, masking and expiry. Native Keychain availability and clipboard
+policy depend on the actual login and browser.
+
+## Host secret conversion 0.1.0
+
+In **Hosts** (`/hosts`), expand **將明文密碼轉為 Secret** and select
+**預覽轉換**. Verify the default Profile, each relative path, host, account
+and field. Select **轉換並覆寫** for one file and confirm the count. Preview
+again after each save. A clean preview means there are no more supported
+nonempty literal credentials. It cannot rule out secrets in comments, custom
+variables, proxy settings, old backups, version history or other files.
+Do not paste a YAML dump into chat. A useful request is “Show me where to
+preview the passwords for this Profile without retrieving any values.”
+
+Before confirming, verify that all consumers can use the same key provider.
+Avoid concurrent edits. Save the returned batch ID and source path privately.
+Reload long-lived configuration snapshots. Existing plaintext input remains
+readable for conversion. Older readers cannot use converted credentials.
+Upgrading only Web leaves older CLI, workers or scheduled installations unable
+to use these references. Conversion performs no connection or authentication test.
+
+Supported fields are `users.<name>.password`, `users.<name>.sudo-password`
+and `vars.{su,sudo}.password` at host and account level, including grouped
+hosts and loaded include files. Empty strings, nulls, sudo's string `"false"`
+control and existing references are unchanged. A login password of `"false"`
+is a literal and is converted. YAML may be reformatted. Anchors and aliases
+in the selected file block conversion. Review custom consumers of su/sudo vars
+before conversion because raw configuration now contains a mapping, for example:
+
+```yaml
+users:
+  operator:
+    password: {secret: "0123456789abcdef0123456789abcdef/0"}
+```
+
+The opaque ID consists of a generated 32-character lowercase hexadecimal batch
+ID and a decimal record index. Never invent an ID or reuse it for another host,
+account or field. Core resolves selected credentials for SSH hops, su and sudo.
+The authenticated context binds the record to its location by host ID,
+account (or host scope) and field. Changing those identifiers requires new
+credentials. Keep configuration writes trusted, including changes to destination
+addresses. This feature does not isolate hostile code running as the same user.
+
+Each conversion creates `<profile>/.opsfeast-secrets/<batch>/` with independent
+AES-256-GCM records and an encrypted `original` bound to the relative source path.
+Back up this directory with the Profile. Preserve keys **separately**:
+
+- macOS uses the Web user's default Keychain, generic password service
+  `org.opsfeast.host-secrets.v1`, account equal to the batch ID, value a
+  64-character hex key. Protect the Keychain backup. Access may prompt or fail
+  when locked or when using a different interpreter or login session.
+- Other POSIX systems use the Web user's `~/.opsfeast-host-keys/<batch>`
+  (raw 32-byte key, directory 0700, file 0600). Keep this directory out of
+  Profile sync and protect it with independent encrypted backups. There is no
+  automatic fallback or cross-provider transfer.
+
+Key loss prevents recovery of both the credentials and encrypted original.
+Restore the same keys and Profile data together. No one-click rollback, key
+export, rotation or automatic cleanup is included. If a key is lost, arrange
+credential replacement through the administrator. Never delete prior backups
+without separate authorization. Restrict access and review historic exposures.
+
+The same-origin, human administrator JSON endpoints are
+`POST /api/v1/hosts/secrets/preview` with `{"profile":"main"}` and
+`POST /api/v1/hosts/secrets/convert` with `profile`, one returned `source`
+and the preview `revision` as `expected_revision`. Preview returns `provider`
+and `sources[].rows[]` with host, user and field. Save returns `converted`,
+`backup_id`, source and Profile. Neither returns passwords. Both use
+`schema_version: "0.1.0"`. Both endpoints require the current default Profile and reject
+Authorization headers even with a valid session cookie. Conversion checks the
+default again under the registry lock. Only confirm in Web. On a 409, reload
+and review the current Profile and source again.
+Check login, dependencies (`requirements-web.txt`), YAML and key permissions
+on failure. Encrypted storage is read back and checked before atomic source
+replacement. Failed preparations may leave unused encrypted batches or keys.
+After a lost response, preview before considering another write. A missing,
+inaccessible or altered record fails resolution with `host_secret_unavailable`.
+Static validation does not unlock the store. Synthetic tests cover local file
+keys, API permissions, runtime selection and write failures. They do not prove
+native Keychain policy, scheduled access, or remote authentication.
+
 ## Host workspace presentation
 
 The list provides Profile-wide counts of configured hosts, enabled definitions
@@ -206,7 +435,7 @@ pending operation checkpoint. Configuration changes do not authorize connection.
 
 ## HTTP and errors
 
-All host endpoints require an authenticated administrator session or the launching
+The four host CRUD endpoints below require an authenticated administrator session or the launching
 agent owner capability and enforce same-origin access. Site-edit/interactive-agent/operator tokens and the local
 site-edit cookie are not host-management credentials. No delegated host API token
 has been introduced; local agents can use the shared CLI/Python service within
@@ -252,4 +481,4 @@ later removed. Viewing history does not verify the host's present health.
 
 The host detail now includes a **主機筆記** tab with real shared profile-local notes, search, add/edit and confirmed delete. See [host notes 0.1.0](host-notes.md) for UUID/source/timestamp, CLI/API, concurrency and merge semantics. These notes are independent of configuration backups and preserved Vault README files.
 
-*Last modified: 2026-12-16 12:49:38*
+*Last modified: 2026-12-20 12:25:44*

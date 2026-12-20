@@ -51,6 +51,8 @@ test('restricted recipes, nested meals and restored drafts never populate the pl
 test('each matching host has its own actions and prompt, disabled hosts only show details',()=>{
  for(const host of data.hosts.slice(0,2)){
   const html=renderHostRecipes(data.items,{profile,host,e});
+  assert.equal(html.match(/href=/g).length,2);
+  assert.match(html,/檢視詳情 · Private task/);
   assert.match(html,/data-run-host-recipe/);
   assert.match(html,/複製 Agent Prompt/);
   assert.match(html,new RegExp('Check '+host.host_id+' in qa &lt;review&gt;'));

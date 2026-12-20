@@ -185,6 +185,8 @@ OpsFeast provides two command-line entrypoints:
 
 Platform-specific entrypoints share one result contract. Administrators do not need to maintain a separate recipe selection for every OS. Routine probing, dispatch and collection run as Python code without an LLM in the execution path. Agents can use this reference to choose the right command and explain its actual outcome.
 
+After [host secret conversion 0.1.0](web-hosts.md#host-secret-conversion-010), check and dump do not decrypt generated references. Dump still exposes other literal values. Authorized execution requires cryptography and access to the corresponding user keys. No conversion CLI is provided.
+
 Host configuration loading (including check/dump) validates icon as exactly one Unicode Symbol code point. Effective host/account dumps include resolved icons from entry hosts.yaml defaults (default.icon.host/user, per-group groups.<name>.icon.host/user, and named-account default.users.<account>.icon; built-ins 🍎/👤); other selected values remain unmasked, including credentials. See [host icons](hosts-yaml.md#host-icon).
 
 ## Terminal tables and JSON
@@ -1200,4 +1202,4 @@ Explicit hosts cannot override this restriction. `recipes execution begin`
 checks before creating a river. Check the Profile and narrow the selection
 within authorization before retrying. Keep Agent launch and review steps.
 
-*Last modified: 2026-12-19 11:01:22*
+*Last modified: 2026-12-19 16:36:58*

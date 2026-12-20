@@ -22,6 +22,14 @@ Read [the enduring principle and TUI/manual boundaries](docs/vision.md#treat-age
 
 TUI is intended to support independent human management and operation without an AI agent. Its incomplete coverage does not reduce that goal, and later TUI completion does not remove the need for good agent interfaces. Organize the human manual around concepts, workflows, reference material and end-to-end cases. Document verified current TUI behavior accurately; add the fuller TUI workflows after their implementation and verification. These are delivery responsibilities for every future development agent, independent of agent product or automatic skill loading.
 
+## Required Web design skill
+
+Before designing, adding or modifying any OpsFeast Web page, you must read the
+[OpsFeast Web Design Skill](skills/opsfeast-web-design/SKILL.md) and follow it
+throughout design, implementation and verification. This applies to changes made
+through shared components, templates, stylesheets and scripts as well as edits
+to individual pages.
+
 ## Owner-centered Web identity
 
 For Web identity and visual design, follow [make the user's workspace the
@@ -198,4 +206,4 @@ For sharing/import/archival, read [portability](docs/portability.md), [portable 
 
 For authorized updates, follow [preserve installation state](docs/update-preservation.md). Reuse external `web-server.json` (endpoint 0.2.0), the same administrator/identity/data root and every resolved Profile root; do not run init or replace menu/default/user-recipe files. Use `opsfeast.web_settings.read_port/configure_port/bind_server` with the resolved data root; `migrate_port` / `python -B -m opsfeast.web_settings migrate-port` is the explicit, backed-up old-registry port transfer only. Compare private before/after state, restore the same Web origin and keep service running. Saved categories, assignments, nested meals and field scopes remain unchanged; unsaved browser plates retain their tab/origin/root lifetime limits.
 
-*Last modified: 2026-11-16 15:17:19*
+*Last modified: 2026-12-19 21:37:55*

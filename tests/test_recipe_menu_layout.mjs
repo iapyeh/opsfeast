@@ -19,7 +19,7 @@ test('plate shows a single compact list before hosts and the plate summary',()=>
  for(const [before,after] of [['recipe-choices','recipe-hosts'],['recipe-hosts','recipe-plate']])assert.ok(html.indexOf(`id="${before}"`)<html.indexOf(`id="${after}"`));
  assert.equal((html.match(/data-dish="inventory"/g)||[]).length,1);
  assert.match(html,/data-set="base"/);assert.match(html,/type="search"/);assert.match(html,/全部分類/);
- assert.match(html,/aria-label="搜尋"/);
+ assert.ok(html.includes('<label for="recipe-plate-query">搜尋</label>'));
  assert.match(html,/<select id="recipe-plate-kind"><option value="meal">套餐<\/option><option value="recipe">Recipe<\/option><option value="">全部<\/option>/);
  assert.match(html,/data-group="web"/);assert.match(html,/data-all-hosts/);
  assert.doesNotMatch(html,/menu-capabilities|menu-categories|recipe-timeout|NEVER_SHOW_LOGIN|<purpose>|<local>/);

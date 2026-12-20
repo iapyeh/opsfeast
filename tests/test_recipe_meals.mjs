@@ -58,7 +58,9 @@ test('copy opens a prefilled new meal form without writing preferences',()=>{
 });
 test('meal editor uses the plate picker, without new nested members',()=>{
  const html=renderSetEditor(data,child,e,{heading:'修改套餐'});
- assert.match(html,/<h2>修改套餐<\/h2>/);assert.match(html,/data-dish=":valid" checked/);
+ assert.ok(html.includes('<h1>修改套餐</h1>'));
+ assert.ok(html.includes('<label for="recipe-plate-query">搜尋</label>'));
+ assert.match(html,/data-dish=":valid" checked/);
  assert.doesNotMatch(html,/data-set-meal|id="recipe-plate-kind"/);
  assert.match(html,/id="recipe-plate-query"[^]*id="recipe-plate-category"[^]*data-dish=":draft"[^>]*disabled/);
  const compiled={reference:'system/inventory/overview',title:'Overview',runnable:true,is_meal:true};

@@ -33,6 +33,8 @@ hosts:
 
 These examples use synthetic values. Keep credentials in the private Feast. `sudo` and `sudo-password` are optional fields of `users.<account>`; they are not connection fields or recipe variables. SSH aliases select the actual runtime login account. Local connections use the actual local account. Inventory/dryrun considers that account and at most the first other sudo-enabled users account, using the selection rules below. The explicit check-access command additionally tests other declared users through independent su and enabled sudo, as described below.
 
+For [host secret conversion 0.1.0](web-hosts.md#host-secret-conversion-010), Core resolves the selected password mapping at runtime under the executing account. Missing keys or failed authentication of the encrypted record prevent using that credential. Confirm key access in the scheduled environment before conversion.
+
 | Account setting | Meaning |
 | --- | --- |
 | `sudo: true` or `sudo` omitted | Attempt and verify sudo to root unless already UID 0 |
@@ -340,4 +342,4 @@ was performed. Existing data schemas and dependency settings need no update beca
 the API addition reuses existing contracts and SSHScript 5.0.0. Human/agent docs,
 capability routing and public reproducible tests are included in this delivery.
 
-*Last modified: 2026-11-10 17:34:14*
+*Last modified: 2026-12-19 16:36:58*

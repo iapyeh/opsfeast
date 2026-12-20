@@ -88,11 +88,22 @@ test('unauthorized and failed reads never become an empty or successful workspac
 });
 test('settings recipe selection and pagination retain exact Profile scope',async()=>{
   assert.equal(workspaceUrl('/recipes','p&x',{recipe:':nested/check'}),'/recipes?recipe=%3Anested%2Fcheck&profile=p%26x');
-  const root=new Element(),urls=[];
+  const root=new Element(),urls=[],hints=[];
+  root.querySelector('#workspace-content').insertAdjacentHTML=(_,html)=>hints.push(html);
   await mountWorkspace(root,{path:'/recipes',recipeScope:'user',e,siteName:'owner',search:'?profile=other&recipe=%3Acheck',profiles:{default_profile:'main',profiles:[{name:'main'},{name:'other'}]},fetchImpl:async url=>{
     urls.push(url);return {ok:true,json:async()=>({profile:'other',status:'success',items:[],sources:[],next_offset:null})};
   }});
   assert.match(urls[0],/profile=other/);assert.match(urls[0],/item_id=%3Acheck/);
+  assert.ok(!hints.join('').includes('/settings/profiles'));
+  assert.ok(hints.join('').includes('/settings/parameters?profile=other'));
+});
+test('user Recipes without a Profile show one setup action',async()=>{
+  const root=new Element(),hints=[];
+  const content=root.querySelector('#workspace-content');
+  content.insertAdjacentHTML=(_,html)=>hints.push(html);
+  await mountWorkspace(root,{path:'/recipes',recipeScope:'user',e,profiles:{default_profile:null}});
+  assert.deepEqual(hints,[]);
+  assert.ok(content.innerHTML.includes('href="/settings/profiles"'));
 });
 test('document source is inert and only listed documents can be opened',async()=>{
   const root=new Element(),urls=[];
@@ -111,6 +122,12 @@ test('version panel reports actual values and has no simulated upgrade controls'
   await mountVersions(root,{e,fetchImpl:async()=>({ok:true,json:async()=>({opsfeast:{version:'0.fixture'},sshscript:{version:null}})})});
   const html=root.querySelector('#version-products').innerHTML;
   assert.match(html,/0.fixture/);assert.match(html,/未安裝/);
+  assert.match(html,/<table class="version-table"/);
+  assert.equal((html.match(/scope="row"/g)||[]).length,2);
+  for(const id of ['opsfeast','sshscript']){
+    assert.ok(html.includes('aria-controls="version-'+id+'"'));
+    assert.ok(html.includes('id="version-'+id+'"'));
+  }
   assert.match(html,/data-check-version/);
   assert.doesNotMatch(html,/data-request-update/);
 });
@@ -619,4 +636,46 @@ test('interrupted standalone Recipes show their status once in the activity type
   assert.equal((html.match(/>已中斷</g)||[]).length,1);
   assert.match(html,/標記時間/);
   assert.doesNotMatch(html,/Recipe（觀測批次）|預覽標記中斷/);
+});
+
+test('workspace header keeps account controls and leaves the public home separate',()=>{
+  const source=readFileSync(new URL('../web/assets/workbench.js',import.meta.url),'utf8');
+  const header=source.match(/<div class="topbar-right">(.*?)<\/header>/)[1];
+  assert.doesNotMatch(header,/href="\/"|guestLink/);
+  assert.match(header,/languageControl.*admin\.authenticated.*id="logout"/);
+  assert.match(source,/publicPage \? publicView\(\) : workspaceView\(\)/);
+});
+
+test('overview keeps each work queue with its own filter and groups shortcuts by destination',()=>{
+  const empty={status:'success',items:[],total:0};
+  const html=renderData('/workspace',{status:'success',host_count:2,components:{notifications:empty,todos:empty}},options);
+  assert.match(html,/通知 \(0\)[^]*kind=notification&amp;profile=fixture%26profile">查看全部通知/);
+  assert.match(html,/待辦工作 \(0\)[^]*kind=todo&amp;profile=fixture%26profile">查看全部待辦工作/);
+  assert.match(html,/<h2>常用功能<\/h2><ul class="setting-rows">/);
+  const rows=html.match(/<li>.*?<\/li>/g);
+  assert.equal(rows.length,5);
+  for(const row of rows)assert.match(row,/href="[^"]+\?profile=fixture%26profile".*<strong>.+<\/strong><span class="setting-description">.+<\/span>/);
+});
+
+test('compact menu opens and closes independently of the desktop preference',async()=>{
+  const {mountMobileMenu}=await import('../web/assets/workspace.mjs');
+  const menu=Object.assign(new Element(),{'aria-expanded':'false',getAttribute(key){return this[key]},setAttribute(key,value){this[key]=value}});
+  mountMobileMenu(menu);
+  menu.events.click();
+  assert.equal(menu['aria-expanded'],'true');
+  menu.events.click();
+  assert.equal(menu['aria-expanded'],'false');
+});
+
+test('settings keep each recipe and its evidence in one record',()=>{
+  const items=['one','two'].map(reference=>({reference,title:reference+' title',description:reference+' description',status:'success'}));
+  const html=renderData('/recipes',{status:'success',items,sources:[]},{...options,recipeScope:'bundle',profile:null});
+  const rows=html.split('<tbody>')[1].split('</tbody>')[0].match(/<tr>.*?<\/tr>/gs);
+  assert.equal(rows.length,2);
+  items.forEach(({reference,title,description},index)=>{
+    assert.ok(rows[index].includes('/settings/bundle-recipes?recipe='+reference));
+    assert.ok(rows[index].includes(title));
+    assert.ok(rows[index].includes(description));
+    assert.doesNotMatch(rows[index],/profile=/);
+  });
 });

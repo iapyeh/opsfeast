@@ -956,6 +956,7 @@ class Validator:
         return copy.deepcopy(self.effective_recipes.get(host, {}).get(key, {}))
 
     def check_connections(self):
+        from .host_secrets import is_reference
         identity_keys = set()
         for host, config in self.hosts.items():
             for name in ('label', 'description'):
@@ -979,12 +980,12 @@ class Validator:
                     string(user, where + '.users: account name')
                     account_where = where + '.users.' + user
                     account = mapping(account, account_where, ('password', 'vars', 'sudo', 'sudo-password', 'icon'))
-                    if 'password' in account and not isinstance(account['password'], str):
-                        raise ConfigError(f'{account_where}.password: expected a string')
+                    if 'password' in account and not isinstance(account['password'], str) and not is_reference(account['password']):
+                        raise ConfigError(f'{account_where}.password: expected a string or secret reference')
                     if 'sudo' in account and type(account['sudo']) is not bool:
                         raise ConfigError(f'{account_where}.sudo: expected a boolean; use false to disable or true to enable')
-                    if 'sudo-password' in account and account['sudo-password'] is not None and not isinstance(account['sudo-password'], str):
-                        raise ConfigError(f'{account_where}.sudo-password: expected string or null')
+                    if 'sudo-password' in account and account['sudo-password'] is not None and not isinstance(account['sudo-password'], str) and not is_reference(account['sudo-password']):
+                        raise ConfigError(f'{account_where}.sudo-password: expected string or null or secret reference')
                     if 'vars' in account:
                         mapping(account['vars'], account_where + '.vars')
                         plain_values(account['vars'], account_where + '.vars')
@@ -1195,7 +1196,8 @@ def connection_plan(config, host, session_class, contexts=None):
             settings['username'] = getpass.getuser()
         account = owner.get('users', {}).get(settings['username'], {})
         if 'password' in account:
-            settings['password'] = account['password']
+            from .host_secrets import resolve
+            settings['password'] = resolve(config, host_id, settings['username'], 'password', account['password'])
         if ('password' not in settings
                 and not any(settings.get(field) for field in
                             ('pkey', 'parent_key_filename', 'key_filename', 'allow_agent', 'look_for_keys'))):

@@ -20,16 +20,26 @@ later mobile/tablet design feasible without promising that it is implemented.
 
 ## Shared visual system
 
-The approved host-page direction now applies to the complete shipped Web surface:
+Start with the [OpsFeast Web Design Skill](../skills/opsfeast-web-design/SKILL.md).
+Use Settings home as the reference for grouping, headings and destination rows.
+Keep each decision, its explanation and its actions together. Order independent
+tasks vertically. Use adjacent columns for comparable values and related filter
+controls. Keep the result of an action next to its subject.
+
+Use semantic rows for short lists. Preserve the bundled W2UI interactions for
+profiling and expandable activity results. Keep the terminal transcript separate
+from connection status and approvals. Test empty and partial data independently.
+
+Apply these patterns across the Web workspace.
 
 | Surface | Shared treatment |
 | --- | --- |
 | Welcome/login and first-use guide | Owner identity, quiet surfaces, labelled controls and clear actions |
-| Workspace overview | Readable host count, independent notification/todo cards and navigation links |
+| Workspace overview | Readable host count, separate notification and todo lists with filtered links, then common destinations |
 | Hosts and host details | Filtered inventory, explicit configuration state, separated saved evidence, settings/notes/history/accounts |
 | Recipes, saved data, work and logs | Consistent filters, wrapping tables, textual status badges and result links |
-| Settings, site, administrator and Profiles | Shared cards, fields, dialogs, validation feedback and action rows |
-| Skills, textbook and document library | Searchable document cards and inert, wrapping source readers |
+| Settings, site, administrator and Profiles | Stacked tasks, labelled fields, dialogs, validation feedback and destination rows |
+| Skills, textbook and document library | Searchable title and path rows and inert, wrapping source readers |
 | Operations and application guides | Common navigation, panels and documented capability boundaries |
 | Console live/history/block readers | Light workspace context with a contrasting terminal transcript |
 | Exact-plan `/interactive` | Shared panels/controls without changing execution or approval semantics |
@@ -41,7 +51,7 @@ alias these roles. Maintain the existing stylesheets/components instead of
 creating a parallel theme per page. These private tokens are not a presentation
 SDK, versioned appearance contract or owner theme editor.
 
-Use white cards, a restrained green accent and an 8px spacing rhythm. Body text
+Use white sections, restrained green rules and compact rows. Body text
 uses local/system sans-serif fonts; command/evidence content uses a local
 monospace stack. No remote fonts, CDN, animation library, frontend build step or
 new product dependency is introduced. The SVG navigation icons are a local,
@@ -50,6 +60,14 @@ decorative set with text labels supplied by the native links.
 Preserve the owner's installation name and images in prominent positions, with
 OpsFeast attribution in the footer. Presentation changes never alter installation
 identity, private Profile bindings, permissions or saved observations.
+
+## Form layout
+
+Follow the [required form layout](../skills/opsfeast-web-design/SKILL.md#required-form-layout).
+The host editor separates basic settings, connection fields and group membership.
+Editing shows the immutable Host ID as text. Creating a host requires an ID.
+Saving host settings, managing account declarations and deleting a host have
+independent controls. Verify each separately using synthetic data.
 
 ## Compact desktop controls
 
@@ -116,7 +134,7 @@ operational text is not translated. Reuse i18n date formatting with Asia/Taipei
 and seconds while retaining unknown and invalid-source evidence. New human/agent
 documentation remains English under the repository convention.
 
-## Design reference and judgment
+## Historical design reference (November 2026)
 
 This work consulted [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/tree/4f2dbb67e64969a9a30ab00742f2d55d66ddec2b),
 `main` snapshot `4f2dbb67e64969a9a30ab00742f2d55d66ddec2b`, on 2026-11-08.
@@ -189,4 +207,4 @@ synthetic tests. The exact-plan page was inspected without creating or executing
 work. Live command execution and mobile/tablet verification were outside scope.
 The existing Web service was restored on its saved endpoint and returned HTTP 200.
 
-*Last modified: 2026-11-17 16:21:06*
+*Last modified: 2026-12-19 21:44:11*

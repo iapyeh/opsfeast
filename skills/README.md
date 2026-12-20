@@ -1,3 +1,10 @@
+For OpsFeast Web page design, implementation and review, read
+[OpsFeast Web design 0.1.2](opsfeast-web-design/SKILL.md). Use the Settings
+home example for GOV.UK reading order, compact comparisons and W2UI selection.
+Review [task links and recovery guidance](opsfeast-web-design/SKILL.md#keep-links-relevant-to-the-task).
+Follow the required form layout and the host editor example for input alignment.
+This contributor skill does not authorize host operations.
+
 For an authorized OpsFeast checkout agent with Web already running, use
 [Project Console 0.1.0](../docs/console-agent.md#project-console-010) from the checkout root.
 Run `python -B -u -m opsfeast.console_agent --project --host web-01` with persistent
@@ -431,4 +438,4 @@ for ordered Agent/Python stages, including a threaded System configuration
 Inventory stage. Agent stages explicitly record their progress and hand off
 through the original execution ID.
 
-*Last modified: 2026-12-19 11:44:18*
+*Last modified: 2026-12-20 12:24:23*

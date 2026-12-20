@@ -9,6 +9,19 @@ import {workspaceUrl} from './workspace-url.mjs';
 export {workspaceUrl} from './workspace-url.mjs';
 import {renderActivitySummary} from './activity-summary.mjs';
 export {renderActivitySummary} from './activity-summary.mjs';
+export function renderShellWarnings({profileLinkReset,siteLoadFailed,m,e}) {
+  const s=m.shell;
+  const warnings=[];
+  if(profileLinkReset)warnings.push(s.profileReset);
+  if(siteLoadFailed)warnings.push(m.site.loadError);
+  return warnings.map(message=>`<div class="notice" role="alert"><span class="notice-mark" aria-hidden="true">i</span><span>${e(message)}</span><span class="notice-label">${e(s.previewNumber)}</span></div>`).join('');
+}
+export function mountMobileMenu(menu) {
+  menu.addEventListener('click', () => {
+    menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'));
+  });
+}
+
 export function mountSidebarToggle(sidebar, toggle, {storage, labels}) {
   const preference = "opsfeast.sidebar.collapsed";
   let collapsed = false;
@@ -182,20 +195,35 @@ function activityType(item) {
   return ['observation','staged'].includes(item.activity_kind)
     ?activityDateKinds.recipe:activityDateKinds[item.activity_kind]||state(item.source);
 }
+function destinationList(items,e) {
+  return `<ul class="setting-rows">${items.map(([url,label,description])=>
+    `<li><a class="setting-row" href="${e(url)}"><span><strong>${e(label)}</strong>${description?`<span class="setting-description">${e(description)}</span>`:''}</span><span class="setting-action" aria-hidden="true">→</span></a></li>`
+  ).join('')}</ul>`;
+}
 export function renderData(path,data,{e,profile,recipeScope='all',activitySelection=false}) {
   const link=workspaceLinks(profile,e);
   let html=data.status!=='success'?`<p class="detail-note" role="status">${e(c.partial)}</p>`:'';
   if(path==='/workspace') {
     html+=`<section class="panel workspace-summary-panel"><div><h2>${e(c.hostCount)}</h2><strong class="workspace-host-count">${e(data.host_count)}</strong></div><p class="field-hint">${e(c.summaryNote)}</p></section><div class="roadmap-columns">`;
-    for(const name of ['notifications','todos']) {
+    for(const [name,kind] of [['notifications','notification'],['todos','todo']]) {
       const component=data.components[name];
-      html+=`<section class="panel"><div class="panel-heading"><h2>${e(c[name])}${component.status==='success'?` (${e(component.total)})`:''}</h2>${link('/work',c.all)}</div>${component.status==='success'?objects(component.items,e):`<p role="status">${e(c.failed)}</p>`}</section>`;
+      html+=`<section class="panel"><div class="panel-heading"><h2>${e(c[name])}${component.status==='success'?` (${e(component.total)})`:''}</h2>${link('/work',c.all+c[name],{kind})}</div>${component.status==='success'?objects(component.items,e):`<p role="status">${e(c.failed)}</p>`}</section>`;
     }
-    return html+'</div><section class="entry-grid roadmap-section">'+['hosts','recipes','recipe-plate','retention','logs'].map(key=>`<article class="entry-card">${link('/'+key,c.links[key])}</article>`).join('')+'</section>';
+    const destinations=['hosts','recipes','recipe-plate','retention','logs'].map(key=>[
+      workspaceUrl('/'+key,profile),c.links[key],key==='hosts'?c.hostGuide:c.intros['/'+key]
+    ]);
+    return html+`</div><section><h2>${e(c.shortcuts)}</h2>${destinationList(destinations,e)}</section>`;
   }
   if(path==='/recipes') {
     html+=`<p class="field-hint">${e(c.catalogNote)}</p><details><summary>${e(c.sources)}</summary><pre class="log-content">${e(json(data.sources))}</pre></details>`;
-    return html+table(c.recipeColumns,data.items.map(item=>[link(recipeScope==='bundle'?'/settings/bundle-recipes':recipeScope==='user'?'/settings/recipes':'/recipes',item.reference,{recipe:item.reference}),e(item.version??c.unknown),e(state(item.source)),statusBadge(item.status,e)]),e)+data.items.map(item=>`<details class="panel roadmap-section"><summary>${e(item.reference)} · ${e(item.title||item.id||'')}</summary><p>${e(item.description||'')}</p><h3>${e(c.recipeDetails)}</h3><pre class="log-content">${e(json(item))}</pre></details>`).join('');
+    const target=recipeScope==='bundle'?'/settings/bundle-recipes':recipeScope==='user'?'/settings/recipes':'/recipes';
+    return html+table(c.recipeColumns,data.items.map(item=>{
+      const title=item.title||item.id;
+      const details=`<details class="recipe-evidence"><summary>${e(c.recipeDetails)}</summary><p>${e(item.description||'')}</p><pre class="log-content">${e(json(item))}</pre></details>`;
+      const name=link(target,item.reference,{recipe:item.reference});
+      return [name+(title&&title!==item.reference?`<small class="field-hint">${e(title)}</small>`:'')+details,
+        e(item.version??c.unknown),e(state(item.source)),statusBadge(item.status,e)];
+    }),e);
   }
   if(path==='/work')return html+`<p class="field-hint">${e(c.serviceNote)}</p>`+table(c.workColumns,data.items.map(item=>[e(state(item.kind)),`<details><summary>${e(item.title)}</summary><p>${e(item.body||'')}</p><pre class="log-content">${e(json(item))}</pre></details>`,statusBadge(item.status,e),e(item.source?.host_id||c.unknown),e(time(item.updated_at))]),e);
   if(path==='/logs') {
@@ -203,7 +231,8 @@ export function renderData(path,data,{e,profile,recipeScope='all',activitySelect
     const selection=activitySelection&&data.items.some(canSelect);
     const dateDelete=activitySelection&&data.activity_date_delete;
     return html+`<p class="field-hint">${e(c.logsNote)}</p>`
-      +(selection||dateDelete?`<form class="filter-bar" data-activity-delete-form>
+      +(selection||dateDelete?`<form class="filter-bar" data-activity-delete-form aria-label="刪除紀錄">
+          <strong class="activity-delete-title">刪除紀錄</strong>
           ${dateDelete?`<label>刪除截止日期（含當天）<input type="date" name="through_date"></label>
           <div class="activity-date-type">
             <label>類型<select name="kind">${Object.entries(activityDateKinds).map(([kind,label])=>`<option value="${kind}">${e(label)}</option>`).join('')}</select></label>
@@ -426,7 +455,7 @@ export async function mountWorkspace(root,{path,e,siteName,search='',profiles=nu
   const query=new URLSearchParams(search);
   let profile=recipeScope==='user'?(query.get('profile')||profiles?.default_profile):profiles?.default_profile;
   const title=recipeScope==='bundle'?c.bundleRecipes:recipeScope==='user'?c.userRecipes:c.titles[path];
-  root.innerHTML=`<div class="page-heading"><div><p class="eyebrow">${e(siteName)}</p><h1>${e(title)}</h1><p class="intro">${e(recipeScope==='bundle'?c.bundleNote:recipeScope==='user'?c.userNote:c.intros[path])}</p></div></div><div id="workspace-content" class="panel roadmap-section" role="status">${e(c.loading)}</div>`;
+  root.innerHTML=`<div class="page-heading"><div><h1>${e(title)}</h1><p class="intro">${e(recipeScope==='bundle'?c.bundleNote:recipeScope==='user'?c.userNote:c.intros[path])}</p></div></div><div id="workspace-content" class="workspace-results roadmap-section" role="status">${e(c.loading)}</div>`;
   const content=root.querySelector('#workspace-content');
   if(path==='/workspace')content.className='workspace-overview roadmap-section';
   const read=async url=>{
@@ -435,10 +464,10 @@ export async function mountWorkspace(root,{path,e,siteName,search='',profiles=nu
     return response.json();
   };
   try {
-    if(recipeScope==='bundle'||recipeScope==='user'){
+    if(recipeScope==='bundle'||(recipeScope==='user'&&profile)){
       const owner=recipeScope==='user'?profile:profiles?.default_profile;
       const target=owner?workspaceUrl('/settings/parameters',owner):'/settings/profiles';
-      content.insertAdjacentHTML('beforebegin',`<p class="detail-note">${e(c.parametersLocation)} <a class="button" href="${e(target)}">${e(c.parametersAction)}${owner?' ('+e(owner)+')':''} →</a></p>`);
+      content.insertAdjacentHTML('beforebegin',`<p class="detail-note">${e(c.parametersLocation)} <a class="button" href="${e(target)}">${e(owner?c.parametersAction:c.profiles)}${owner&&owner!==profiles?.default_profile?' ('+e(owner)+')':''} →</a></p>`);
     }
     if(['/docs','/learn','/skills'].includes(path)) {
       const kind=path.slice(1), data=await read('/api/v1/library?kind='+kind);
@@ -450,18 +479,17 @@ export async function mountWorkspace(root,{path,e,siteName,search='',profiles=nu
         content.innerHTML=`<a href="${path}">← ${e(c.back)}</a><h2>${e(doc)}</h2><p>${e(c.libraryNote)}</p><pre class="document-source">${e(source.content)}</pre>`;
       }else{
         content.innerHTML=`<p>${e(c.libraryNote)}</p><label class="library-search">${e(c.search)}<input type="search" id="library-query"></label><div id="library-items" class="library-index"></div>`;
-        const render=()=>{const needle=content.querySelector('#library-query').value.toLowerCase();content.querySelector('#library-items').innerHTML=data.items.filter(item=>[item.path,item.title||''].some(value=>value.toLowerCase().includes(needle))).map(item=>`<a class="library-entry" href="${e(workspaceUrl(path,null,{doc:item.path}))}"><strong>${e(item.title||item.path)}</strong><span>${e(item.path)}</span></a>`).join('')||`<p>${e(c.empty)}</p>`;};
+        const render=()=>{const needle=content.querySelector('#library-query').value.toLowerCase();content.querySelector('#library-items').innerHTML=data.items.filter(item=>[item.path,item.title||''].some(value=>value.toLowerCase().includes(needle))).map(item=>`<a class="library-entry" href="${e(workspaceUrl(path,null,{doc:item.path}))}"><strong>${e(item.title||item.path)}</strong>${item.title&&item.title!==item.path?`<span>${e(item.path)}</span>`:""}</a>`).join('')||`<p>${e(c.empty)}</p>`;};
         content.querySelector('#library-query').addEventListener('input',render);render();
       }
       return;
     }
     if(['/operations','/apps'].includes(path)) {
       const guides=path==='/operations'?[['/hosts',c.links.hosts],['/logs',c.links.logs],['/docs?doc=docs/console-agent.md',c.links.console]]:[['/docs?doc=docs/host-vault.md',c.links.vault],['/docs?doc=docs/retention.md',c.links.appGuide]];
-      content.innerHTML=`<p>${e(path==='/operations'?c.operationsNote:c.appsNote)}</p>`+guides.map(([url,label])=>`<p><a href="${e(url)}">${e(label)} →</a></p>`).join('');return;
+      content.innerHTML=`<p>${e(path==='/operations'?c.operationsNote:c.appsNote)}</p>`+destinationList(guides,e);return;
     }
     if(recipeScope!=='bundle'&&!profiles){const response=await read('/api/v1/profiles');profiles=response;profile=recipeScope==='user'?(query.get('profile')||profiles.default_profile):profiles.default_profile;}
     if(recipeScope!=='bundle'&&!profile){content.innerHTML=`<p>${e(c.noProfile)}</p><a href="/settings/profiles">${e(c.profiles)}</a>`;return;}
-    if(path!=='/logs'&&recipeScope!=='bundle')content.insertAdjacentHTML('beforebegin',`<p class="field-hint">${e(c.profile)}：${e(profile)} · <a href="/settings/profiles">${e(c.profiles)}</a></p>`);
     if(path==='/logs'&&query.get('result')) {
       let limit=5, sampleOffset=0;
       const loadDiagnosis=async()=>{
@@ -509,7 +537,7 @@ export async function mountWorkspace(root,{path,e,siteName,search='',profiles=nu
       }
       if(path==='/logs')accumulated=data.items||[];else accumulated.push(...(data.items||[]));next=data.next_offset;
       for(const grid of activityGrids.splice(0))grid.destroy();
-      content.innerHTML=renderData(path,{...data,items:accumulated},{e,profile:recipeScope==='bundle'?null:profile,recipeScope,activitySelection:!item&&activityDeleteAvailable})+`<p class="field-hint">${path!=='/logs'&&data.profile?e(c.profile)+': '+e(data.profile)+' · ':''}${e(c.readAt)}: ${e(time(data.read_at))} · ${e(c.timezone)}</p>`+(path==='/logs'?`<nav aria-label="活動紀錄分頁"><p>第 ${e(Math.floor(offset/25)+1)} 頁 · 共 ${e(data.total)} 筆</p>${offset>0?`<a class="button" href="${e(workspaceUrl(path,profile,{...Object.fromEntries(query),offset:String(Math.max(0,offset-25))}))}">上一頁</a>`:''} ${next!=null?`<a class="button" href="${e(workspaceUrl(path,profile,{...Object.fromEntries(query),offset:String(next)}))}">下一頁</a>`:''}</nav>`:(next!=null?`<button type="button" id="workspace-more" class="button">${e(c.more)}</button>`:''));
+      content.innerHTML=renderData(path,{...data,items:accumulated},{e,profile:recipeScope==='bundle'?null:profile,recipeScope,activitySelection:!item&&activityDeleteAvailable})+`<p class="field-hint">${path!=='/logs'&&data.profile&&data.profile!==profile?e(c.profile)+': '+e(data.profile)+' · ':''}${e(c.readAt)}: ${e(time(data.read_at))} · ${e(c.timezone)}</p>`+(path==='/logs'?`<nav aria-label="活動紀錄分頁"><p>第 ${e(Math.floor(offset/25)+1)} 頁 · 共 ${e(data.total)} 筆</p>${offset>0?`<a class="button" href="${e(workspaceUrl(path,profile,{...Object.fromEntries(query),offset:String(Math.max(0,offset-25))}))}">上一頁</a>`:''} ${next!=null?`<a class="button" href="${e(workspaceUrl(path,profile,{...Object.fromEntries(query),offset:String(next)}))}">下一頁</a>`:''}</nav>`:(next!=null?`<button type="button" id="workspace-more" class="button">${e(c.more)}</button>`:''));
       if(path==='/logs'){
         mountActivityDelete(content,{profile:data.profile,fetchImpl,
           onProgress:message=>showDeleteMessage(message,true),

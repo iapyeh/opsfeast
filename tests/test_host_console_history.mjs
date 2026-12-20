@@ -6,6 +6,7 @@ const session=(id='a',extra={})=>({session_id:id,title:'saved '+id,created_at:'2
 function fixture(){const els=new Map();return {innerHTML:'',querySelector(key){if(!els.has(key))els.set(key,{});return els.get(key);}};}
 test('history escapes data and derives local reader links without implying live connections',()=>{
  const html=consoleHistoryMarkup(session('"/<bad>',{title:'<script>x</script>',reader_url:'javascript:bad',block_states:{streaming:2,waiting:1,failed:1,interrupted:1}}),escape);
+ assert.equal(html.match(/href=/g).length,1);assert.match(html,/檢視紀錄/);
  assert.ok(!html.includes('<script>'));assert.ok(!html.includes('javascript:'));
  assert.ok(html.includes('href="/console/%22%2F%3Cbad%3E/history"'));
  assert.ok(html.includes('2026-11-04 00:00:01+08:00'));

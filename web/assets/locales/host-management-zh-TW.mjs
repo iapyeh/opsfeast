@@ -25,6 +25,7 @@ export default {
  loginRequired:'請先登入管理帳號，才能查看或修改實際主機設定。', login:'登入並管理主機', noProfile:'尚未建立管理環境，請先建立或附加 Profile。', profiles:'前往 Profiles 設定',
  loading:'正在讀取主機設定…', unavailable:'無法讀取這個 Profile 的設定，請檢查設定後再重新載入。', reload:'重新載入',
  missing:'找不到這台主機；它可能已被其他人移除。', summary:'總覽', settings:'設定', console:'Console 紀錄', recipes:'Recipes',
+ basicSettings:'主機基本資料', readOnlyId:'唯讀，用於對應既有紀錄',
  hostId:'Host ID', immutable:'Host ID 用於對應既有紀錄，建立後在此保持唯讀。', label:'顯示名稱（可留白）', description:'備註', enabled:'啟用此主機',
  connection:'連線設定', mode:'連線方式', ssh:'SSH 連線', local:'本機', alias:'SSH Config Alias', hostname:'SSH 主機名稱／位址', user:'登入帳號', port:'Port', identityFile:'金鑰檔路徑（可留白）', sshAlias:'SSH Config Alias',
  connectionNote:'登入密碼、代理命令與進階連線設定會保留在原有檔案，此表單不會讀出或覆蓋它們。新增主機可使用現有金鑰、SSH agent 或 SSH config；密碼欄位尚未接入。',

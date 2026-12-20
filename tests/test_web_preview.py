@@ -144,6 +144,178 @@ class WebPreviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads((await call(headers=[cookie]))[2])['notes'],[])
         self.assertEqual((await call('POST',dict(body,unexpected=True),[cookie]))[0],422)
 
+    async def test_secrets_human_lifecycle(self):
+        try:
+            import ruamel.yaml
+            import cryptography
+        except ImportError:
+            self.skipTest('optional host writer unavailable')
+        from unittest.mock import patch
+        from opsfeast import admin, profile_settings, host_secrets
+        from opsfeast.web.app import create_app
+        profile_settings.create(self.root, self.root, name='main', expected_revision=profile_settings.inspect(self.root)['revision'])
+        path = self.root / 'profiles/main/hosts.yaml'
+        path.write_text('hosts: {demo: {connection: {hostname: demo.example, user: alice}, users: {alice: {sudo: false}}}}')
+        self.enterContext(patch.object(host_secrets, 'PROVIDER', 'private-file'))
+        self.enterContext(patch.object(Path, 'home', return_value=self.root))
+        owner = 'synthetic-owner-for-password-management'
+        app = create_app(self.root, agent_token=owner)
+        content = (b'content-type', b'application/json')
+        bearer = (b'authorization', ('Bearer ' + owner).encode())
+        login = dict(username='operator', password='Synthetic-login-private')
+        admin.configure(self.root, **login, expected_revision=0)
+        _, headers, _ = await self.request('/api/v1/auth/login', 'POST', body=json.dumps(login).encode(), headers=[content], app=app)
+        cookie = (b'cookie', headers[b'set-cookie'].split(b';')[0])
+
+        async def call(action, expected=200, auth=(cookie,), **data):
+            status, headers, body = await self.request('/api/v1/secrets/' + action, 'POST',
+                body=json.dumps(dict(profile='main', **data)).encode(), headers=[content, *auth], app=app)
+            self.assertEqual(status, expected, body[:90] if expected != 200 else action)
+            self.assertEqual(headers[b'cache-control'], b'no-store')
+            if expected != 200 or action not in ('reveal', 'copy'):
+                self.assertNotIn(b'Synthetic-', body)
+            return json.loads(body)
+
+        await call('list', 401, (bearer,))
+        original = await call('list')
+        target = dict(host='demo', user='alice', field='password', admin_password=login['password'],
+                      expected_revision=original['revision'])
+        await call('add', 403, (cookie, (b'origin', b'https://untrusted.example')), password='Synthetic-A', **target)
+        await call('add', password='Synthetic-A', **target)
+        self.assertNotIn('Synthetic-', path.read_text())
+        await call('reveal', 409, **target)
+        current = await call('list')
+        self.assertEqual(len(current['rows']), 1)
+        target['expected_revision'] = current['revision']
+        await call('reveal', 401, (cookie, bearer), **target)
+        await call('copy', 403, **dict(target, admin_password='incorrect'))
+        await call('reveal', 422, **dict(target, reference='someone-else'))
+        for op in ('reveal', 'copy'):
+            self.assertEqual((await call(op, **target))['password'], 'Synthetic-A')
+        result = await call('check', admin_password=login['password'], expected_revision=current['revision'])
+        self.assertEqual(result['checks'][0]['state'], 'verified')
+        await call('update', password='Synthetic-B', **target)
+        previous = path.parent / '.opsfeast-secrets' / current['rows'][0]['reference']
+        self.assertFalse(previous.exists())
+        updated = await call('list')
+        target['expected_revision'] = updated['revision']
+        self.assertEqual((await call('reveal', **target))['password'], 'Synthetic-B')
+        record = path.parent / '.opsfeast-secrets' / updated['rows'][0]['reference']
+        record.write_bytes(b'corrupted')
+        await call('reveal', 422, **target)
+        result = await call('check', admin_password=login['password'], expected_revision=updated['revision'])
+        self.assertEqual(result['checks'][0]['state'], 'unavailable')
+        await call('delete', **target)
+        self.assertFalse(record.exists())
+        self.assertEqual((await call('list'))['rows'], [])
+        self.assertIn('sudo: false', path.read_text())
+        audit = (self.root / 'host-secret-audit.jsonl').read_text()
+        self.assertNotIn('Synthetic-', audit)
+        self.assertNotIn('incorrect', audit)
+        self.assertIn('"outcome": "denied"', audit)
+        self.assertIn('"action": "copy"', audit)
+        self.assertIn('"user": "alice"', audit)
+        for _ in range(4):
+            await call('reveal', 403, **dict(target, admin_password='bad'))
+        await call('reveal', 429, **target)
+
+    async def test_host_yaml_transfer_is_human_only_and_preview_bound(self):
+        from unittest.mock import patch
+        from opsfeast import admin, profile_settings, host_secrets, host_conversion
+        from opsfeast.web.app import create_app
+        try:
+            import cryptography
+        except ImportError:
+            self.skipTest('optional Web encryption unavailable')
+        profile_settings.create(self.root, self.root, name='main', expected_revision=profile_settings.inspect(self.root)['revision'])
+        path = self.root / 'profiles/main/hosts.yaml'
+        path.write_text('hosts: {demo: {connection: {hostname: demo.example}, users: {alice: {password: Synthetic-test}}}}')
+        self.enterContext(patch.object(host_secrets, 'PROVIDER', 'private-file'))
+        self.enterContext(patch.object(Path, 'home', return_value=self.root))
+        owner = 'synthetic-owner-transfer-testing-only'
+        app = create_app(self.root, agent_token=owner)
+        content = (b'content-type', b'application/json')
+        login = dict(username='operator', password='Synthetic-login-private')
+        admin.configure(self.root, **login, expected_revision=0)
+        _, headers, _ = await self.request('/api/v1/auth/login', 'POST', body=json.dumps(login).encode(), headers=[content], app=app)
+        cookie = (b'cookie', headers[b'set-cookie'].split(b';')[0])
+        common = dict(profile='main', expected_revision=host_conversion.preview(self.root, 'main')['revision'])
+
+        async def call(action, expected=200, auth=(cookie,), **data):
+            status, headers, body = await self.request('/api/v1/hosts/transfer/' + action, 'POST',
+                body=json.dumps({**common, **data}).encode(), headers=[content, *auth], app=app)
+            self.assertEqual(status, expected, action)
+            self.assertEqual(headers[b'cache-control'], b'no-store')
+            if action == 'export' and status == 200:
+                self.assertIn(b'attachment', headers[b'content-disposition'])
+                if data['plaintext']:
+                    return body
+            self.assertNotIn(b'Synthetic-', body)
+            return json.loads(body) if action != 'export' else body
+
+        pwd = login['password']
+        bearer = (b'authorization', ('Bearer ' + owner).encode())
+        await call('export', 401, auth=(bearer,), plaintext=True, admin_password=pwd)
+        await call('export', 403, plaintext=True, admin_password='bad')
+        await call('export', 422, plaintext='false', admin_password=pwd)
+        await call('export', plaintext=False, admin_password=pwd)
+        full = await call('export', plaintext=True, admin_password=pwd)
+        self.assertIn(b'Synthetic-test', full)
+        options = dict(mode='replace', convert=True, text=full.decode())
+        plan = await call('preview', **options)
+        self.assertEqual(plan['converted'], 1)
+        await call('import', 403, **options, preview_id=plan['preview_id'], admin_password='bad')
+        await call('import', 409, **options, preview_id='invalid', admin_password=pwd)
+        await call('import', **options, preview_id=plan['preview_id'], admin_password=pwd)
+        self.assertIn('secret:', path.read_text())
+        await call('export', 409, plaintext=True, admin_password=pwd)
+        common['expected_revision'] = host_conversion.preview(self.root, 'main')['revision']
+        self.assertIn(b'Synthetic-test', await call('export', plaintext=True, admin_password=pwd))
+        self.assertNotIn(b'secret:', await call('export', plaintext=False, admin_password=pwd))
+        audit = (self.root/'host-secret-audit.jsonl').read_text()
+        self.assertIn('export_plaintext', audit)
+        self.assertIn('denied', audit)
+        self.assertNotIn('Synthetic-', audit)
+
+    async def test_host_secret_conversion(self):
+        try:
+            import ruamel.yaml
+            import cryptography
+        except ImportError:
+            self.skipTest('optional host writer unavailable')
+        from unittest.mock import patch
+        from opsfeast import admin, profile_settings, host_secrets
+        from opsfeast.web.app import create_app
+        profile_settings.create(self.root, self.root, name='main', expected_revision=profile_settings.inspect(self.root)['revision'])
+        path = self.root / 'profiles/main/hosts.yaml'
+        path.write_text('hosts: {demo: {connection: {local: true}, users: {alice: {password: sample-private-value}}}}')
+        owner = 'synthetic-owner-for-secret-conversion'
+        app = create_app(self.root, agent_token=owner)
+        content = (b'content-type', b'application/json')
+        endpoint = '/api/v1/hosts/secrets/'
+        async def call(action, data, *headers):
+            return await self.request(endpoint + action, 'POST', body=json.dumps(data).encode(), headers=[content, *headers], app=app)
+        data = {'profile': 'main'}
+        self.assertEqual((await call('preview', data))[0], 401)
+        bearer = (b'authorization', ('Bearer ' + owner).encode())
+        self.assertEqual((await call('preview', data, bearer))[0], 401)
+        login = dict(username='synthetic', password='Synthetic-host-api-password-001')
+        admin.configure(self.root, **login, expected_revision=0)
+        _, headers, _ = await self.request('/api/v1/auth/login', 'POST', body=json.dumps(login).encode(), headers=[content], app=app)
+        cookie = (b'cookie', headers[b'set-cookie'].split(b';')[0])
+        self.assertEqual((await call('preview', data, cookie, bearer))[0], 401)
+        status, _, body = await call('preview', data, cookie)
+        self.assertEqual(status, 200)
+        self.assertNotIn(b'sample-private-value', body)
+        payload = dict(data, source='hosts.yaml', expected_revision=json.loads(body)['revision'])
+        self.assertEqual((await call('convert', payload, cookie, (b'origin', b'https://untrusted.example')))[0], 403)
+        with patch.object(host_secrets, 'PROVIDER', 'private-file'), patch.object(Path, 'home', return_value=self.root):
+            status, _, body = await call('convert', payload, cookie)
+            self.assertEqual(status, 200, body)
+            self.assertNotIn(b'sample-private-value', body)
+            self.assertEqual((await call('convert', payload, cookie))[0], 409)
+        self.assertIn('secret:', path.read_text())
+
     async def test_real_host_api_requires_admin_revision_and_delete_confirmation(self):
         try:__import__('ruamel.yaml')
         except ImportError:self.skipTest('optional host writer unavailable')

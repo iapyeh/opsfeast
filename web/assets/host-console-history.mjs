@@ -13,7 +13,7 @@ export function consoleHistoryMarkup(session,e,scope=null) {
   if(!labels.length)labels.push(session.block_count?'內容已記錄':'尚無內容');
   // Derive the URL from the opaque ID, never from writer-supplied link text.
   const url=readerLink(session.session_id,{history:true,scope});
-  return `<tr><td><a class="record-time" href="${e(url)}" target="_blank" rel="noopener">${e(session.title)}</a></td><td>${e(formatTimestamp(session.created_at))}</td><td>${e(formatTimestamp(session.updated_at))}</td><td>${e(session.block_count)}</td><td>${e(labels.join('；'))}</td><td><a class="button" href="${e(url)}" target="_blank" rel="noopener">檢視紀錄</a></td></tr>`;
+  return `<tr><td>${e(session.title)}</td><td>${e(formatTimestamp(session.created_at))}</td><td>${e(formatTimestamp(session.updated_at))}</td><td>${e(session.block_count)}</td><td>${e(labels.join('；'))}</td><td><a class="button" href="${e(url)}" target="_blank" rel="noopener" aria-label="檢視紀錄 · ${e(session.title)}">檢視紀錄</a></td></tr>`;
 }
 
 export async function mountHostConsoleHistory(root,{profile,host_id,e,request}) {

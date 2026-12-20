@@ -70,22 +70,23 @@
 
 /* Console shares the workspace's light shell; evidence retains terminal contrast. */
 :root { font:16px/1.6 var(--ui-font); color:var(--ui-text); background:var(--ui-canvas); }
-main { max-width:1440px; padding:32px 40px; }
-main>header { padding-bottom:24px; border-bottom:1px solid var(--ui-border); }
+main { max-width:1440px; padding:20px clamp(12px,3vw,40px); }
+main>header p { margin:4px 0; }
+main>header { padding-bottom:12px; border-bottom:1px solid var(--ui-border); }
 #breadcrumb { font-size:.875rem; margin-bottom:16px; overflow-wrap:anywhere; }
 h1 { font-size:26px; font-weight:700; overflow-wrap:anywhere; }
 a { color:var(--ui-accent); text-underline-offset:4px; }
 .note,footer,#follow { color:var(--ui-muted); font-size:.875rem; }
 #target,#identity { overflow-wrap:anywhere; }
 #connection { padding:14px 20px; background:var(--ui-subtle); border:1px solid var(--ui-border); border-radius:8px; }
-#toolbar,main>details { border-color:var(--ui-border); border-radius:var(--ui-radius); padding:24px; background:var(--ui-surface); }
+#toolbar,main>details { border:0; border-top:2px solid var(--ui-accent); border-radius:0; padding:12px 16px; background:var(--ui-surface); }
 #toolbar .actions { gap:12px; }
 button { min-height:40px; border-color:var(--ui-control); border-radius:var(--ui-control-radius); color:var(--ui-accent); }
 button:hover { background:var(--ui-subtle); }
 button:disabled { opacity:.5; cursor:default; }
 input,select,textarea { min-height:44px; padding:10px 12px; border:1px solid var(--ui-control); border-radius:6px; font:inherit; }
 :is(a,button,input,select,textarea,summary,[tabindex]):focus-visible { outline:3px solid var(--ui-accent); outline-offset:3px; }
-#transcript { height:64vh; background:var(--ui-terminal); color:var(--ui-terminal-text); border-color:#364b3f; border-radius:var(--ui-radius); padding:24px; }
+#transcript { height:64vh; background:var(--ui-terminal); color:var(--ui-terminal-text); border-color:#364b3f; border-radius:0; padding:clamp(10px,2vw,20px); }
 .event pre { font:16px/1.75 var(--ui-mono); }
 .event header,.block-stats { color:var(--ui-terminal-muted); }
 .event .text-control { opacity:1; min-width:24px; min-height:24px; }

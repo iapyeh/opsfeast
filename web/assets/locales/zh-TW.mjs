@@ -15,10 +15,10 @@ export default {
     user: "尚未登入", guest: "尚未登入", local: "本機工作空間",
     server: "每套安裝獨立連接埠", language: "介面語言",
     languageHint: "目前僅有繁體中文；英文版將於內容確認後翻譯。",
-    notice: "日常操作一律使用預設 Profile；請到設定管理與切換環境。開啟頁面不會連線主機或執行工作。",
+    profileReset: "連結所屬的 Profile 不是目前預設環境；已返回預設 Profile，未沿用主機或執行項目的選擇。",
     previewNumber: "本機工作空間", back: "回到總覽", planned: "設計方向 · 尚未接入",
     plannedShort: "規劃中", footer: "看得見、停得下來、查得到發生過什麼事。",
-    localPreview: "本機工作空間", modified: "最後修改：{time}", guestLink: "查看未登入畫面",
+    localPreview: "本機工作空間", modified: "最後修改：{time}",
     workspaceLink: "開啟工作台", loginLink: "登入", entry: "入口"
   },
   agentGuide: {
@@ -69,7 +69,7 @@ export default {
   },
   auth: {
     welcomeTitle: "讓每一次維運，都有脈絡。", welcomeIntro: "在同一個工作空間，連起環境、操作與知識。看清楚正在發生的事，再決定下一步。",
-    welcomeKicker: "歡迎來到 OpsFeast", loginAction: "登入工作台", learnAction: "先認識 OpsFeast",
+    welcomeKicker: "歡迎來到 OpsFeast", loginAction: "登入工作台",
     publicNote: "登入後可查看管理環境、已保存資料與工作紀錄。",
     features: [["看得見", "計畫、輸出與證據，在同一個情境裡。"], ["停得下來", "依約定核准，也能清楚提出停止。"], ["累積得起來", "把經驗留下，成為可重複的 recipe 與呈現。"]],
     loginTitle: "登入你的工作台", loginIntro: "登入後，依你的身分與授權範圍開啟工作空間。",
@@ -82,6 +82,19 @@ export default {
   },
   settings: {
     title: "設定", kicker: "依你的方式，管理工作空間", intro: "從工作空間的樣貌，到主機、recipes 與資料政策，都在這裡設定。",
+    hub: {
+      installation:'共用設定', installationHint:'適用於所有 Profile。', profile:'Profile 設定', manage:'管理 Profiles',
+      descriptions:{
+        site:'變更網站名稱、標誌、代表圖片與管理員帳號。',
+        execution:'設定同時執行 Recipe 的預設工作數。',
+        'bundle-recipes':'查閱內建 Recipes 的用途、版本與契約。',
+        hosts:'管理主機、群組、連線方式與登入帳號。',
+        recipes:'查閱自訂 Recipes 和已登記的外部來源。',
+        parameters:'了解如何設定預設值，以及群組與主機的覆寫規則。',
+        retention:'了解資料保存期限與管理功能的規劃。'
+      },
+      open:'管理', read:'檢閱', guide:'查看說明', planned:'查看規劃'
+    },
     principle: "Web、CLI 與 agent API 共用設定服務、驗證與授權規則。變更設定不等於連線、執行或重新採集。",
     available: "可使用", planned: "規劃中", open: "開啟設定", explore: "查看規劃", back: "回到設定專區",
     installation: "整個 installation", profile: "依 profile 管理", boundaries: "作用範圍與變更邊界",
@@ -92,7 +105,7 @@ export default {
     parametersFile: "設定檔：", parametersGenericPath: "所選 Profile 的管理目錄/hosts.yaml", parametersNoEditor: "目前 Web 尚未提供參數編輯器。可在對話中請 Agent 協助設定，或直接修改這個 Profile 的 hosts.yaml。此頁不會變更任何設定。",
     parametersSteps: ["Profile 共用值：default.recipes.<完整 Recipe 參照>.vars。", "只套用到特定群組或主機：在該群組或主機的 recipes.<同一參照>.vars 覆寫。", "Bundle 使用 system/network/check/port 這類完整路徑；使用者 Recipe 使用 :分類/路徑。不要修改產品內建 Recipe 的程式或描述檔來設定自己的參數。"],
     parametersExample: "範例：設定 Bundle Recipe 的 Profile 預設參數（不會啟用或執行 Recipe）", parametersYaml: "default:\n  recipes:\n    system/network/check/port:\n      vars:\n        port: 443", parametersPrecedence: "同一 Recipe 的值依主機覆寫、群組覆寫、Profile 預設及 Recipe 預設值套用；單次執行的 --var／--vars-file 只影響該次執行。完整合併規則請見指南。", parametersGuide: "閱讀參數與繼承規則", parametersChooseProfile: "選擇或管理 Profiles",
-    readOnly: "唯讀檢閱", profileHierarchy: "每個 Profile 擁有自己的主機、使用者 Recipes、預設參數與資料政策。", ownedBy: "隸屬於 Profile：{profile}",
+    readOnly: "唯讀檢閱", profileHierarchy: "每個 Profile 擁有自己的主機、使用者 Recipes、預設參數與資料政策。",
     categories: {
       execution: {title:"執行設定",text:"設定 Recipes 的預設同時執行數；每次執行也能臨時調整。",detail:"預設 8 threads，主機台數不限；同一主機內依序執行。",rules:["儲存設定不會執行工作。"]},
       "bundle-recipes": {title: "Bundle Recipes", text: "獨立檢閱隨 OpsFeast 提供的內建 Recipes、版本及契約。", detail: "內建程式隨產品更新；各 Profile 的執行啟用與參數仍在該 Profile 管理。", rules: []},

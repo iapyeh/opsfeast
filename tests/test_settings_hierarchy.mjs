@@ -5,13 +5,21 @@ import {updateResult,updatePrompt} from '../web/assets/updates.mjs';
 import {getMessages} from '../web/assets/i18n.mjs';
 const e=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const m=getMessages('zh-TW');
-const catalog={categories:[...['site','profiles','bundle-recipes'].map(id=>({id,parent:null,route:'/settings/'+id,status:'available'})),...['hosts','recipes','parameters','retention'].map(id=>({id,parent:'profiles',route:'/settings/'+id,status:id==='hosts'?'available':'planned'}))]};
-test('settings exposes three peer roots with Profile-owned children and exact scoped links',()=>{
+const catalog={categories:[...['site','profiles','bundle-recipes','execution'].map(id=>({id,parent:null,route:'/settings/'+id,status:'available'})),...['hosts','recipes','parameters','retention'].map(id=>({id,parent:'profiles',route:'/settings/'+id,status:id==='hosts'?'available':'planned'}))]};
+test('settings separates installation links from Profile-owned rows and preserves scoped links',()=>{
   const html=renderSettingsTree(catalog,{default_profile:'qa&profile',profiles:[{name:'qa&profile'}]},{m,e,profile:'qa&profile'});
-  assert.equal((html.match(/class="panel settings-root/g)||[]).length,3);
-  assert.match(html,/profile-settings-children/);
+  const [shared,owned]=html.split('<section aria-labelledby="owned-settings">');
+  assert.match(shared,/共用設定/);
+  assert.match(shared,/href="\/settings\/execution"/);
+  assert.match(shared,/href="\/settings\/bundle-recipes"/);
+  assert.doesNotMatch(shared,/qa%26profile|href="\/settings\/hosts/);
+  assert.match(owned,/Profile 設定/);
+  assert.match(owned,/查看說明/);
+  assert.match(owned,/查看規劃/);
+  assert.equal((html.match(/class="setting-row"/g)||[]).length,7);
   assert.match(html,/\/settings\/recipes\?profile=qa%26profile/);
-  assert.match(html,/隸屬於 Profile：qa&amp;profile/);
+  assert.match(html,/目前預設 profile：<strong>qa&amp;profile/);
+  assert.doesNotMatch(html,/隸屬於 Profile/);
   const nested=profileChildren('p',{m,e,catalog});
   assert.doesNotMatch(nested,/Bundle Recipes|\/settings\/site/);
   assert.match(nested,/使用者 Recipes/);
@@ -37,9 +45,12 @@ test('new-release confirmation gives an exact, scoped Agent handoff without clai
 });
 
 test('Bundle parameters guide identifies the selected Profile file and its current editing limits',()=>{
-  const html=renderParameterGuide({profile:'vault-test4',root:'/private/<fixture>',m,e});
-  assert.match(html,/vault-test4/);assert.match(html,/\/private\/&lt;fixture&gt;\/hosts.yaml/);
+  const html=renderParameterGuide({profile:'fixture-profile',root:'/private/<fixture>',m,e});
+  assert.doesNotMatch(html,/fixture-profile/);assert.match(html,/\/private\/&lt;fixture&gt;\/hosts.yaml/);
   assert.match(html,/目前 Web 尚未提供參數編輯器/);
+  assert.ok(!html.includes('href="/settings/profiles"'));
+  assert.ok(html.includes('href="/docs?doc=docs/recipe-sources.md"'));
+  assert.ok(renderParameterGuide({profile:null,m,e}).includes('href="/settings/profiles"'));
   assert.match(html,/system\/network\/check\/port/);
   assert.match(html,/default:/);assert.match(html,/port: 443/);
   assert.doesNotMatch(html,/enabled: true|<fixture>/);
@@ -49,7 +60,7 @@ test('Settings home always displays saved default and ignores an alternate Profi
   const profiles={default_profile:'main<&',profiles:[{name:'main<&'},{name:'other'}]};
   const root={innerHTML:'',querySelector(){throw new Error('no selector listener should be registered');}};
   mountSettingsHub(root,{m,e,catalog,profiles,search:'?profile=other'});
-  assert.match(root.innerHTML,/目前預設 profile：main&lt;&amp;/);
+  assert.match(root.innerHTML,/目前預設 profile：<strong>main&lt;&amp;/);
   assert.match(root.innerHTML,/settings\/recipes\?profile=main%3C%26/);
   assert.match(root.innerHTML,/href="\/settings\/profiles"/);
   assert.doesNotMatch(root.innerHTML,/<select|<option|settings-profile|other/);
@@ -58,6 +69,6 @@ test('Settings home always displays saved default and ignores an alternate Profi
 });
 test('Settings home without a default never silently selects the first registered Profile',()=>{
   const html=renderSettingsTree(catalog,{default_profile:null,profiles:[{name:'not-default'}]},{m,e});
-  assert.match(html,new RegExp(m.profiles.empty));assert.doesNotMatch(html,/not-default|profile-settings-children|<select/);
+  assert.match(html,new RegExp(m.profiles.empty));assert.doesNotMatch(html,/not-default|settings\/hosts|settings\/recipes|<select/);
   assert.match(renderSettingsTree(catalog,null,{m,e}),new RegExp(m.profiles.loginRequired));
 });

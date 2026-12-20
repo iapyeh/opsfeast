@@ -26,8 +26,8 @@ export function renderHostRecipes(items,{profile,host,e}) {
     <details class="recipe-agent-prompt"><summary>檢視給 Agent 的指示</summary><textarea readonly rows="7" aria-label="Agent Prompt">${e(scopedPrompt(item,profile,host.host_id))}</textarea></details>
     <p role="status"></p>`:
    `<button class="button primary" data-run-host-recipe>執行</button>`;
-  return `<article class="panel host-recipe" data-host-recipe="${e(item.reference)}"><h3><a href="${e(url)}">${e(item.title)}</a></h3>
-   <p>${e(item.purpose||'')}</p><div class="recipe-actions"><a class="button" href="${e(url)}">檢視詳情</a>${action}</div></article>`;
+  return `<article class="panel host-recipe" data-host-recipe="${e(item.reference)}"><h3>${e(item.title)}</h3>
+   <p>${e(item.purpose||'')}</p><div class="recipe-actions"><a class="button" href="${e(url)}" aria-label="檢視詳情 · ${e(item.title)}">檢視詳情</a>${action}</div></article>`;
  }).join('')||'<p class="field-hint">這台主機尚無限定 Recipe。</p>';
 }
 

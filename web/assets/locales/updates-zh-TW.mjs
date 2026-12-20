@@ -1,6 +1,6 @@
 export default {
-  title:'版本與更新', current:'目前版本', latest:'來源版本', commit:'提交版本', check:'檢查目前版本與新版', checking:'正在查詢官方來源…', source:'版本來源', checked:'檢查時間',
-  hint:'檢查只讀取官方版本資訊。是否更新由你決定，確認後交給你的 Agent 執行。',
+  title:'版本與更新', product:'產品', action:'操作', loading:'正在讀取已安裝的版本…', current:'目前版本', latest:'來源版本', commit:'提交版本', check:'檢查更新', checking:'正在查詢官方來源…', source:'版本來源', checked:'檢查時間',
+  hint:'按「檢查更新」才會查詢官方版本，不會自動安裝。',
   failed:'無法確認官方版本，請稍後重試。', unknown:'未知', missing:'未安裝',
   comparisons:{up_to_date:'目前已與來源版本一致。',local_newer:'本機版本較新或包含來源的後續開發，沒有可直接套用的新版本。',update_available:'有新版本。要交給 Agent 協助更新嗎？',comparison_unknown:'無法確認版本先後，需由 Agent 檢閱差異。',diverged:'本機與官方來源已分歧，需由 Agent 檢閱差異。'},
   localChanges:'此目錄有本機修改；更新前須保留並檢閱。', unsupported:'此 SSHScript 版本尚未列入目前 OpsFeast 的支援契約，須先評估產品支援及相符的 Skills。',

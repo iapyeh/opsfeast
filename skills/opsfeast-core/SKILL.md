@@ -144,6 +144,13 @@ not private config/cache parsing or an automatic probe.
 
 Effective hosts and declared users include resolved icon fields (built-ins 🍎/👤). Entry hosts.yaml supports global default.icon.host/user. Entry and included YAML support per-group groups.<name>.icon.host/user. Explicit host/account icons override defaults; default.users.<account>.icon then precedes group user defaults. Each remaining field independently takes the first defined value in host group order, then the global default. Include files inherit defaults; explicit values must be one Unicode Symbol code point, not a multi-code-point glyph. Optional default.users.<account>.email stays in source metadata and is not merged into host-account snapshots. This is display-only and does not rewrite YAML; see [icon rules](../../docs/hosts-yaml.md#host-icon).
 
+For [host Secrets 0.1.0](../../docs/web-hosts.md#host-secret-conversion-010),
+keep the default masking on `profile.hosts.get(host_id)`. Raw reads contain
+references for converted fields and can expose remaining literals. Rely on
+session and privilege APIs to resolve credentials. If resolution reports
+`host_secret_unavailable`, stop and direct the human administrator to
+**Hosts → Secrets → 檢查完整性**. Never ask for a password in chat.
+
 Use profile.hosts.list/get and explicit reload rather than another YAML parser or frozen addresses/credentials. Reads are masked copies; reveal_secrets=True is explicit and must never enter logs/shared examples. Masking is key-based and cannot sanitize arbitrary strings. A profile/connection uses a validated snapshot; fresh inspection does not replace that execution snapshot.
 
 Use `with profile.recipe(host_id, vars=..., timeout=...) as recipe` for standalone operation logic; sessions.connect is the narrower connection entry. For runner recipes declare python-recipe 0.1.0 and define execute(recipe). Reuse the supplied Recipe, do not reconnect or close borrowed sessions. The [complete identity recipe](../../recipes/system/account/check/identity/README.md) is a minimal template. Legacy python-session recipes keep execute(session, *, context, timeout); migrate explicitly.
@@ -340,4 +347,4 @@ agent-control authority. Keep private stdin open for `--agent-control`; use defa
 browser-only manual mode for an already configured administrator. No connections,
 recipes, software installation or reboot persistence are authorized by this helper.
 
-*Last modified: 2026-11-16 14:50:01*
+*Last modified: 2026-12-20 12:26:50*

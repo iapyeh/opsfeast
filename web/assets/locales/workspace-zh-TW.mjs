@@ -19,6 +19,7 @@ export default {
   intros: {'/workspace':'查看目前管理環境與需要處理的工作。','/recipes':'瀏覽、搜尋與審閱 Recipes 及套餐。','/recipe-plate':'選擇主機、Recipes 與參數，檢閱計畫後執行。','/recipes/data':'查閱已保存的觀測摘要、來源與採樣時間。','/retention':'查閱已保存的觀測摘要、來源與採樣時間。','/work':'查閱此 Profile 已保存的待辦與通知。','/logs':'查閱 Recipe 執行與 Console 歷史紀錄。','/skills':'閱讀隨產品提供的完整 Skill 原文。列出來源不代表 Agent 已載入或使用。','/learn':'閱讀本機教材與案例原文。','/docs':'閱讀本機使用指南與資料契約原文。','/operations':'實際操作由你與 Agent 在對話中指定目標與授權，再開啟 Console。','/apps':'目前提供的內容應用與擴充方式。'},
   loading:'正在讀取…', failed:'資料讀取失敗，請重新載入。未將讀取失敗視為沒有資料。', unauthorized:'請先登入管理帳號。', login:'登入', empty:'目前沒有資料。', notFound:'找不到指定的項目。', partial:'部分來源未能讀取，以下僅列出可用資料。', type:'類型', everything:'全部', apply:'搜尋',
   profile:'Profile', noProfile:'尚未設定預設 Profile，請先選擇或建立管理環境。', profiles:'管理 Profiles', hostCount:'設定主機數', readAt:'讀取時間', observedAt:'觀測時間', timezone:'時間：Asia/Taipei（UTC+08:00）',
+  shortcuts:'常用功能', hostGuide:'管理主機、群組、連線帳號與密碼。',
   notifications:'通知', todos:'待辦工作', summaryNote:'主機數為設定筆數，不表示主機目前在線。此頁僅讀取已保存資料。', more:'載入更多', all:'查看全部', search:'搜尋…', source:'來源', status:'狀態', unknown:'未知', reference:'Recipe 參照', version:'版本',
   catalogNote:'靜態契約檢查成功不代表主機適用、依賴已備妥或已授權執行。', recipeDetails:'中繼資料與驗證證據', sources:'Recipe 來源狀態',
   logsNote:'顯示此 Profile 的餐盤、獨立 Recipe 執行和 Console 歷史。', history:'開啟 Console 歷史', details:'檢閱資料', back:'回到清單', retentionNote:'此處顯示保存索引摘要。完整資料可由 CLI／Core Retention 介面查詢。',

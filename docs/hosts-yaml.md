@@ -34,6 +34,10 @@ feasts/main/
 
 公開的 OpsFeast repository 保存工具與合成範例。真實主機設定、憑證與結果留在使用者的管理環境。使用公開 recipes 時，直接更新 OpsFeast checkout 即可，不必複製到管理根目錄。`recipes/...` 固定指向執行工具所在 checkout，不依目前工作目錄或 YAML 所在位置，也不回退到 instance 內的同名副本。自訂 recipe 可另存於管理目錄，用 `./recipes/...` 明確選取；既有副本不會被刪除。
 
+For account and su/sudo passwords, use [host secret conversion 0.1.0](web-hosts.md#host-secret-conversion-010) in Web. Generated secret mappings remain references in YAML and raw reads. Only credential selection resolves them. Protect unconverted sources and historic backups.
+
+Use [Secrets management 0.1.0](web-hosts.md#manage-host-secrets-010) to add, replace or delete references and inspect their bindings. Local changes do not rotate remote passwords. Recheck authentication precedence after removing an override.
+
 ## Read host configuration from Python
 
 For new standalone Python tools, use the bundled [Core API](core-api.md) and [Core skill](../skills/opsfeast-core/SKILL.md):
@@ -513,7 +517,7 @@ hosts:
     recipes: {}
 ```
 
-Accounts accept optional password, vars, sudo and sudo-password. Read the [inventory access policy](inventory-access.md#configure-the-actual-connection-account) for the exact control-string and field-presence rules. `password` 必須是字串，數字或布林形狀的密碼應加引號；空字串與未提供密碼是不同資料，工具保留此差異。使用金鑰或不需要保存密碼時省略 `password`，不自行推定驗證方式。`vars` 必須是 mapping，保留各值的型別，與 host 層的 `vars` 分開保存，不自動繼承或合併。
+Accounts accept optional password, vars, sudo and sudo-password. Read the [inventory access policy](inventory-access.md#configure-the-actual-connection-account) for the exact control-string and field-presence rules. `password` 可使用 Secret 引用或明文字串，數字或布林形狀的密碼應加引號；空字串與未提供密碼是不同資料，工具保留此差異。使用金鑰或不需要保存密碼時省略 `password`，不自行推定驗證方式。`vars` 必須是 mapping，保留各值的型別，與 host 層的 `vars` 分開保存，不自動繼承或合併。
 
 `users` 可省略或為 `{}`；`connection.user` 不必有對應的 users 項目，維持既有金鑰及 SSH config 設定可用。有項目時，可用帳號名稱取得登入密碼或明確指定的 su 帳號密碼和變數；su 的目標帳號必須由使用者或 recipe 指定，不從 users 順序推定，也不把列出帳號當成切換授權。
 
@@ -797,4 +801,4 @@ lifecycle and limits](process-environment.md) before changing process settings.
 
 Recipe mappings also accept `execution` at default/group/host levels. Effective login is the default; su/sudo needs an explicit target. Existing host users own credentials/policies. Configuration checks do not connect. Read [the account policy guide](recipe-results-and-accounts.md#configure-a-whole-recipe-execution-account) for inheritance, resets, supported runners and failure behavior.
 
-*Last modified: 2026-10-26 11:49:24*
+*Last modified: 2026-12-20 12:25:44*

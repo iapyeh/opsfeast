@@ -20,7 +20,13 @@ const e=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','
 const sample={host_id:'web-01',label:'台北入口',description:'edge service',login_user:'operator',groups:['prod'],enabled:true,source:'hosts.yaml',reference_ips:{status:'known',ipv4_addresses:['192.0.2.8'],ipv6_addresses:['2001:db8::8']},recipe_references:[]};
 class Element {
   innerHTML='';textContent='';value='';nodes={};children=[];focused=false;
-  querySelector(selector){return this.nodes[selector]??=new Element();}
+  querySelector(selector){
+    const element=this.nodes[selector]??=new Element();
+    if(selector==='#managed-host-form')element.elements??={mode:{value:'ssh'}};
+    return element;
+  }
+  querySelectorAll(){return [];}
+  insertAdjacentHTML(position,html){assert.equal(position,'beforeend');this.innerHTML+=html;}
   append(child){this.children.push(child);}
   focus(){this.focused=true;}
 }
@@ -57,6 +63,9 @@ test('host rows escape every user value and preserve opaque profile/host links',
 });
 test('list counts and combined filters update one status region; clearing restores focus',async t=>{
   const {root,calls}=await mountFixture(t,{hosts:[sample,{...sample,host_id:'db-02',enabled:false,reference_ips:{status:'unknown'}}]});
+  assert.doesNotMatch(root.innerHTML,/預設 Profile：qa/);
+  assert.ok(!root.innerHTML.includes('href="/settings/profiles"'));
+  assert.match(root.innerHTML,/檢查目前 Profile「qa」/);
   assert.match(root.innerHTML,/設定允許使用，不代表已驗證連線/);
   assert.equal(root.querySelector('#host-filter-count').textContent,'顯示 2 / 2 台主機');
   assert.equal(root.querySelector('#host-clear').disabled,true);
@@ -83,6 +92,7 @@ test('no configured hosts and failed/unauthorized reads remain distinct',async t
 test('host summary preserves partial, unknown and failed evidence without collection',async t=>{
   const {root,calls}=await mountFixture(t,{search:'?profile=qa&host=web-01',latest:{result:{status:'partial',short_id:'a&b'},invalid_result_count:1}});
   const detail=root.querySelector('#managed-host-detail'),result=detail.children[0];
+  assert.doesNotMatch(root.innerHTML,/Profile · qa/);
   assert.match(root.innerHTML,/返回主機清單/);assert.match(root.innerHTML,/aria-current="page"/);
   assert.match(detail.innerHTML,/尚無資料/);assert.match(detail.innerHTML,/hosts.yaml/);
   assert.match(result.innerHTML,/部分完成/);assert.match(result.innerHTML,/result=a%26b/);assert.match(result.innerHTML,/讀取失敗/);
@@ -96,4 +106,58 @@ test('source times display Taipei seconds while malformed source evidence stays 
   assert.match(html,/8:00:00/);assert.doesNotMatch(html,/T00:00:00Z/);
   const invalid=await mountFixture(t,{hosts:[{...sample,reference_ips:{...sample.reference_ips,observed_at:'<bad-time>'}}],search:'?host=web-01'});
   assert.match(invalid.root.querySelector('#managed-host-detail').innerHTML,/&lt;bad-time&gt;/);
+});
+
+test('secret preview escapes names and only confirms one revision-bound source',async t=>{
+  const {root}=await mountFixture(t);
+  const requests=[],oldConfirm=globalThis.confirm;
+  t.after(()=>{globalThis.confirm=oldConfirm;});
+  globalThis.fetch=async(path,options)=>{
+    requests.push([path,JSON.parse(options.body)]);
+    return {ok:true,json:async()=>path.endsWith('preview')?
+      {revision:'r1',provider:'keychain',sources:[{source:'hosts.yaml',rows:[{host:'<host>',user:'alice',field:'password'}]}]}:
+      {converted:1,backup_id:'batch'}};
+  };
+  const panel=root.querySelector('#secret-plan');
+  await root.querySelector('#secret-preview').onclick();
+  assert.match(panel.innerHTML,/&lt;host&gt;/);
+  globalThis.confirm=()=>false;
+  await panel.querySelector('#convert-source-0').onclick();
+  assert.equal(requests.length,1);
+  globalThis.confirm=()=>true;
+  await panel.querySelector('#convert-source-0').onclick();
+  assert.deepEqual(requests[1],['/api/v1/hosts/secrets/convert',{profile:'qa',source:'hosts.yaml',expected_revision:'r1'}]);
+  assert.match(panel.textContent,/batch/);
+});
+
+for(const creating of [true,false])test(`host ${creating?'creation':'editing'} groups fields and preserves submitted identity`,async t=>{
+  const host={...sample,host_id:'<opaque>',users:[],connection:{hostname:'example.invalid'}};
+  const {root}=await mountFixture(t,{hosts:[host],search:creating?'?new=1':'?host=%3Copaque%3E&view=settings'});
+  const editor=creating?root:root.querySelector('#managed-host-detail');
+  assert.deepEqual([...editor.innerHTML.matchAll(/<legend>(.*?)<\/legend>/g)].map(m=>m[1]),[l.basicSettings,l.connection,l.groups]);
+  assert.doesNotMatch(editor.innerHTML,/name="id"|<opaque>/);
+  assert.equal(editor.innerHTML.includes('name="host_id"'),creating);
+  if(!creating)assert.match(editor.innerHTML,/<code>&lt;opaque&gt;<\/code>[^]*<\/form>[^]*host-delete-zone/);
+  const form=editor.querySelector('#managed-host-form');
+  const fields=editor.querySelector('#host-connection-fields');
+  assert.match(fields.innerHTML,/host-port/);
+  if(creating){
+    form.elements.mode.value='local';form.elements.mode.onchange();
+    assert.equal(fields.innerHTML,'');
+    form.elements.mode.value='alias';form.elements.mode.onchange();
+    assert.match(fields.innerHTML,/host-alias/);
+  }
+  Object.assign(form.elements,{host_id:{value:'new-id'},alias:{value:'sample'},enabled:{checked:true},label:{value:''},description:{value:''},
+    hostname:{value:'example.invalid'},user:{value:'test'},port:{value:'22'},identity_file:{value:''}});
+  let sent;
+  globalThis.fetch=async(path,options)=>{
+    sent={path,method:options.method,...JSON.parse(options.body)};
+    return {ok:true,json:async()=>({})};
+  };
+  await form.onsubmit({preventDefault(){}});
+  assert.equal(sent.path,'/api/v1/hosts');
+  assert.equal(sent.method,creating?'POST':'PATCH');
+  assert.equal(sent.host_id,creating?'new-id':host.host_id);
+  assert.equal(sent.profile,'qa');
+  assert.equal(location.href,hostManagementUrl('qa',sent.host_id,'settings'));
 });

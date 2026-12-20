@@ -5,3 +5,5 @@ Pillow==13.0.0
 packaging==26.3
 -r requirements-host-settings.txt
 markdown-it-py==4.2.0
+# Encrypted host credential conversion.
+cryptography>=46

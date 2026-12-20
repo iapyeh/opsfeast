@@ -112,7 +112,8 @@ def probe_identity(session, config, host, facts, timeout, *, allow_sudo=None):
             login_name = identity(session, timeout)['username']
             account = config.hosts[host].get('users', {}).get(login_name, {})
             settings = (account.get('vars', {}).get('sudo', {}), config.hosts[host].get('vars', {}).get('sudo', {}))
-            allow_sudo = any(isinstance(value, dict) and isinstance(value.get('password'), str) for value in settings)
+            from opsfeast.host_secrets import is_reference
+            allow_sudo = any(isinstance(value, dict) and (isinstance(value.get('password'), str) or is_reference(value.get('password'))) for value in settings)
         except Exception:
             allow_sudo = False
     if pending and allow_sudo:

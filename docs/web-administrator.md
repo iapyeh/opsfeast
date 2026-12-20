@@ -98,6 +98,10 @@ See [transient grant responses](../schemas/setup-form.schema.json),
 [controller interface](agent-owner.md) and `tests/test_setup_forms.py` plus
 `tests/test_first_use.mjs`. Tests use synthetic credentials, not the user's account.
 
+## Host credentials
+
+For [Secrets management 0.1.0](web-hosts.md#manage-host-secrets-010), open **Hosts → Secrets 密碼管理**. Use your current administrator password for each action. Host credentials and the Web administrator password are separate. No agent token can authorize this browser API.
+
 ## Account lifecycle and recovery
 
 1. Start the existing installation with `python -B -u -m opsfeast.web --agent-control`.
@@ -262,4 +266,4 @@ public-network readiness.
 Implementation references: [Python hashlib](https://docs.python.org/3/library/hashlib.html#hashlib.scrypt)
 and [Starlette response cookies](https://starlette.dev/responses/#set-cookie).
 
-*Last modified: 2026-11-13 15:53:30*
+*Last modified: 2026-12-19 16:51:54*

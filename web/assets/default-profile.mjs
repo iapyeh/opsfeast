@@ -1,8 +1,12 @@
 // Settings may inspect other owners; daily work is pinned to the saved default.
+export function profileMismatch(search,defaultProfile) {
+  const requested=new URLSearchParams(search).get('profile');
+  return Boolean(requested&&defaultProfile&&requested!==defaultProfile);
+}
 export function operationalSearch(path,search,defaultProfile) {
   if(path.startsWith('/settings')||!defaultProfile)return search;
-  const query=new URLSearchParams(search),requested=query.get('profile');
-  if(requested&&requested!==defaultProfile)return '';
+  if(profileMismatch(search,defaultProfile))return '';
+  const query=new URLSearchParams(search);
   query.delete('profile');return query.size?'?'+query:'';
 }
 export function pinnedFetch(fetchImpl,profile,{origin,onChanged=()=>{}}) {

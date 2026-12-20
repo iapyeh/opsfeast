@@ -17,27 +17,34 @@ def sudo_settings(config, host, user):
     if 'sudo' in account and type(account['sudo']) is not bool:
         raise ConfigError('users.<account>.sudo must be a boolean; use false to disable or true to enable')
     enabled = account.get('sudo', True)
+    if not enabled:
+        return False, None, 'sudo_disabled'
+    from opsfeast.host_secrets import resolve
+    def credential(value, source):
+        return resolve(config, host, user if source.startswith('users.') else None,
+                       source.removeprefix('users.<account>.'), value)
+
     # Canonical field wins by presence, including null and empty string.
     if 'sudo-password' in account:
-        value = account['sudo-password']
+        value = credential(account['sudo-password'], 'users.<account>.sudo-password')
         if value != 'false':
             if value is not None and not isinstance(value, str):
                 raise ConfigError('sudo-password must be a string or null')
             return enabled, '' if value is None else value, 'users.<account>.sudo-password'
-        return enabled, account.get('password'), 'users.<account>.password'
+        return enabled, credential(account.get('password'), 'users.<account>.password'), 'users.<account>.password'
     # Preserve existing explicit vars credentials with the new presence rule.
     for settings, source in ((account.get('vars', {}).get('sudo', {}), 'users.<account>.vars.sudo.password'),
                              (config.hosts[host].get('vars', {}).get('sudo', {}), 'vars.sudo.password')):
         if not isinstance(settings, dict):
             raise ConfigError('sudo settings must be a mapping')
         if 'password' in settings:
-            value = settings['password']
+            value = credential(settings['password'], source)
             if value != 'false':
                 if value is not None and not isinstance(value, str):
                     raise ConfigError('sudo password must be a string or null')
                 return enabled, '' if value is None else value, source
             break
-    return enabled, account.get('password'), 'users.<account>.password' if 'password' in account else 'none'
+    return enabled, credential(account.get('password'), 'users.<account>.password'), 'users.<account>.password' if 'password' in account else 'none'
 
 
 class ConsoleSession:

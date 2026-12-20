@@ -5,7 +5,7 @@ from starlette.concurrency import run_in_threadpool
 from opsfeast.host_settings import HostSettingsError,inspect,mutate
 
 
-def install(app,*,product,require_admin,json_body):
+def install(app,*,product,require_admin,json_body,human_authenticated):
     @app.exception_handler(HostSettingsError)
     async def error(request,exc):
         status=404 if exc.code=='host_not_found' else 409 if exc.code in ('host_already_exists','host_is_jump_dependency') else 422
@@ -34,3 +34,28 @@ def install(app,*,product,require_admin,json_body):
 
     @app.delete('/api/v1/hosts')
     async def delete_host(request:Request):return await write(request,'delete')
+
+    @app.post('/api/v1/hosts/secrets/{action}')
+    async def host_secrets(action: str, request: Request):
+        from opsfeast.host_conversion import preview, convert
+        from opsfeast.site import SiteConflict
+        require_admin(request)
+        if 'authorization' in request.headers or not human_authenticated(request):
+            raise HTTPException(401, 'administrator_login_required')
+        body = await json_body(request, 8192)
+        fields = {'profile'} if action == 'preview' else {'profile', 'source', 'expected_revision'}
+        if action not in ('preview', 'convert') or set(body) != fields or not all(
+                isinstance(value, str) and value for value in body.values()):
+            raise HTTPException(422, 'invalid_host_request')
+        try:
+            result = await run_in_threadpool(preview if action == 'preview' else convert, product, **body)
+        except SiteConflict:
+            raise HTTPException(409, 'revision_conflict') from None
+        except HostSettingsError:
+            raise
+        except ImportError:
+            raise HTTPException(503, 'secret_dependency_missing') from None
+        except Exception:
+            # Round-trip parser and OS errors can contain snippets or private paths.
+            raise HTTPException(422, 'secret_conversion_failed') from None
+        return JSONResponse(result, headers={'Cache-Control': 'no-store'})

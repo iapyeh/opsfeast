@@ -13,9 +13,20 @@ not separate configuration stores or independent interpretations of defaults.
 
 ## Settings hierarchy and availability
 
-The hub has four installation-level peers: **Site**, **Profiles**, **Bundle
-Recipes** and **Execution**. The hub's Profiles block displays the persisted
-default Profile and links to its owned settings; it has no Profile dropdown.
+The Settings home follows the [Web design skill](../skills/opsfeast-web-design/SKILL.md).
+Read down the page. **共用設定** lists installation-wide destinations for
+site settings, Bundle Recipes and execution defaults. **Profile 設定**
+links to Profiles management and lists destinations owned by the saved default.
+The action at the end of each row distinguishes management, inspection,
+guidance and planned functions. A missing default never selects the first
+registration. **版本與更新** follows for signed-in administrators. Compare the
+two installed versions in a native table, expand the commit when needed and
+check one product at a time. The result appears directly below its row. No
+external version lookup runs on page load. Dense, interactive operational
+records use the existing W2UI grid patterns elsewhere.
+
+The underlying catalog still has four installation-level peers (Site,
+Profiles, Bundle Recipes and Execution). The hub has no Profile dropdown.
 Change the default only on Settings → Profiles using the card's set-default
 button. Legacy `/settings?profile=NAME` parameters are removed and cannot select
 a different owner on the hub. The Profiles management page provides per-Profile
@@ -170,4 +181,4 @@ Use [execution throttle 0.1.0](web-recipe-menu.md#execution-throttle-and-default
 
 [Settings → Profiles](profile-management.md) is the single Web location for lifecycle and default switching. Create, attach/detach, private ZIP export/import and recoverable delete are available; vacuum is deferred. Owned settings may inspect another Profile within Settings, while Recipes/Hosts/data pages always use default and expose no alternate Profile picker.
 
-*Last modified: 2026-11-13 16:43:20*
+*Last modified: 2026-12-19 17:25:56*

@@ -25,7 +25,7 @@ function renderEntryActions(item,e,profile,id) {
 
 export function renderRecipeTable(items,{e,profile},heading) {
  if(!items.length)return '<p class="field-hint">此分類目前沒有項目。</p>';
- return `<div class="table-scroll"><table class="roadmap-table" aria-labelledby="${e(heading)}"><thead><tr><th scope="col">名稱</th><th scope="col">類型</th><th scope="col">來源</th><th scope="col">用途</th><th scope="col">${profile?'狀態與操作':'狀態'}</th></tr></thead><tbody>${items.map((item,index)=>`
+ return `<div class="table-scroll"><table class="roadmap-table catalog-records" role="table" aria-labelledby="${e(heading)}"><thead><tr><th scope="col">名稱</th><th scope="col">類型</th><th scope="col">來源</th><th scope="col">用途</th><th scope="col">${profile?'狀態與操作':'狀態'}</th></tr></thead><tbody>${items.map((item,index)=>`
  <tr data-entry-kind="${item.entry_kind==='meal'?'meal':'recipe'}" data-entry-ref="${e(item.reference)}"><td><a href="${e(workspaceUrl('/recipes',profile,{[item.entry_kind==='meal'?'meal':'recipe']:item.reference}))}">${e(item.title)}</a><br><small class="field-hint">${e(item.reference)}</small></td>
  <td>${entryKind(item)==='meal'?'套餐':'Recipe'}</td><td>${e(item.source==='repository'?'Bundle':item.source==='profile'?'Profile 自訂':item.source)}</td><td>${e(item.purpose||'')}</td>
  <td>${profile?renderEntryActions(item,e,profile,`${heading}-actions-${index}`):item.runnable?'可執行':'不可執行'}${profile&&!item.runnable?'<small>未通過執行檢查</small>':''}${item.has_disabled_member?'<small>含餐盤已停用項目</small>':''}</td></tr>`).join('')}</tbody></table></div>`;
@@ -33,11 +33,11 @@ export function renderRecipeTable(items,{e,profile},heading) {
 
 export function renderRestricted(items,{profile,hosts,e}) {
  return `<h2>主機限定 Recipe</h2><p class="field-hint">選擇主機前往該主機的 Recipes 頁籤。這些操作不會列入執行餐盤。</p>
- <div class="table-scroll"><table class="roadmap-table"><thead><tr><th>名稱</th><th>限定主機</th><th>執行方式</th><th>管理</th></tr></thead>
+ <div class="table-scroll"><table class="roadmap-table catalog-records" role="table"><thead><tr><th>名稱</th><th>限定主機</th><th>執行方式</th><th>管理</th></tr></thead>
  <tbody>${items.map((item,index)=>`<tr data-entry-kind="recipe" data-entry-ref="${e(item.reference)}">
  <td><a href="${e(workspaceUrl('/recipes',profile,{recipe:item.reference}))}">${e(item.title)}</a><br><small>${e(item.reference)}</small></td>
- <td>${hostLinks(item.targets.hosts,profile,e,hosts)}</td>
- <td>${!item.runnable?'尚不可執行':item.launch?.mode==='agent'?'Agent':item.plate_enabled===false?'網頁執行已停用':'直接執行'}</td>
+ <td><span class="catalog-field" aria-hidden="true">限定主機</span>${hostLinks(item.targets.hosts,profile,e,hosts)}</td>
+ <td><span class="catalog-field" aria-hidden="true">執行方式</span>${!item.runnable?'尚不可執行':item.launch?.mode==='agent'?'Agent':item.plate_enabled===false?'網頁執行已停用':'直接執行'}</td>
  <td>${profile?renderEntryActions(item,e,profile,'host-only-'+index):''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
@@ -63,7 +63,7 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
   <section class="panel recipe-catalog-controls" aria-label="搜尋與篩選">
   <div class="recipe-catalog-search"><div class="recipe-catalog-toolbar">
   <button type="button" class="button" id="recipe-catalog-filter-toggle" aria-controls="recipe-catalog-filters" aria-expanded="false">分類與標籤<span id="recipe-catalog-filter-count"></span></button>
-  <input aria-label="搜尋 Recipes" type="search" id="recipe-catalog-query" value="${e(query.get('q')||'')}" placeholder="搜尋名稱、用途或路徑">
+  <label class="catalog-query">搜尋 Recipes<input type="search" id="recipe-catalog-query" value="${e(query.get('q')||'')}" placeholder="搜尋名稱、用途或路徑"></label>
   </div>
   <div class="recipe-catalog-filters" id="recipe-catalog-filters" role="group" aria-label="篩選條件" hidden>
   <fieldset><legend>資產類別</legend><div id="recipe-catalog-asset" class="recipe-tag-options">
@@ -270,10 +270,10 @@ export async function mountRecipeCatalog(root,{e,profiles=null,search='',fetchIm
    content.innerHTML=renderCategoryEditor(preferences?.categories||[],e);
    content.querySelector('[data-editor-cancel]').addEventListener('click',()=>dialog.close());
    const form=content.querySelector('#menu-category-form');
-   form.elements.namedItem('id').addEventListener('change',()=>{const current=preferences.categories.find(c=>c.id===form.elements.namedItem('id').value);form.elements.namedItem('title').value=current?.title||'';form.elements.namedItem('description').value=current?.description||'';});
+   form.elements.namedItem('category_id').addEventListener('change',()=>{const current=preferences.categories.find(c=>c.id===form.elements.namedItem('category_id').value);form.elements.namedItem('title').value=current?.title||'';form.elements.namedItem('description').value=current?.description||'';});
    form.addEventListener('submit',async event=>{
     event.preventDefault();const button=event.submitter;button.disabled=true;
-    try{const values=Object.fromEntries(new FormData(form));await savePreferences(values.id?'category.update':'category.create',values.id?values:{title:values.title,description:values.description});dialog.close();}
+    try{const {category_id:id,title,description}=Object.fromEntries(new FormData(form));await savePreferences(id?'category.update':'category.create',id?{id,title,description}:{title,description});dialog.close();}
     catch(error){content.querySelector('#menu-editor-error').textContent=error.message;button.disabled=false;}
    });dialog.showModal();
   });

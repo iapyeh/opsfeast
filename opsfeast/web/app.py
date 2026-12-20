@@ -172,8 +172,11 @@ def create_app(installation=None, *, data_root=None, agent_token=None, edit_toke
     install_external_console(app, product=product, check_origin=check_origin,
                              human_authenticated=human_authenticated, json_body=json_body)
 
+    from .secrets_api import install as install_secrets
+    install_secrets(app, product=product, root=root, require_admin=require_admin,
+                    human_authenticated=human_authenticated, json_body=json_body)
     from .host_api import install as install_hosts
-    install_hosts(app,product=product,require_admin=require_admin,json_body=json_body)
+    install_hosts(app,product=product,human_authenticated=human_authenticated,require_admin=require_admin,json_body=json_body)
 
     from .note_bundle_preview import BundlePreview
     app.state.note_bundle_preview=BundlePreview(product)

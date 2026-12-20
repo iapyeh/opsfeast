@@ -1,7 +1,7 @@
 .interactive-shell { max-width:1100px; margin:0 auto; padding:32px 22px; }
 .interactive-shell h1 { font-size:26px; }
 .interactive-shell .panel { margin:24px 0; padding:24px; }
-.interactive-shell label { display:grid; gap:9px; margin:18px 0; font-size:16px; }
+.interactive-shell label { display:grid; gap:4px; margin:14px 0; font-size:16px; }
 .interactive-shell input,.interactive-shell textarea,.interactive-shell select { padding:12px; width:100%; font:inherit; color:inherit; background:#fbfcf8; border:1px solid #b9cbb0; border-radius:5px; }
 .interactive-shell p { font-size:16px; color:#4e6048; }
 .interactive-shell button { cursor:pointer; }
@@ -14,13 +14,16 @@
 .interactive-shell td,.interactive-shell th { padding:10px; text-align:left; border-bottom:1px solid #cfdac5; }
 
 /* Same desktop surfaces and controls as the main workspace. */
-.interactive-shell { max-width:1440px; padding:32px 40px; }
+.interactive-shell { max-width:1040px; padding:24px clamp(14px,4vw,40px); }
 .interactive-shell>header { padding-bottom:24px; border-bottom:1px solid var(--ui-border); }
 .interactive-shell>header>strong { color:var(--ui-accent); font-size:.875rem; }
 .interactive-shell>header>p { max-width:65em; }
-.interactive-shell .panel { padding:24px; border-color:var(--ui-border); background:var(--ui-surface); }
+.interactive-shell .panel { padding:14px 16px; border:0; border-radius:0; border-top:2px solid var(--ui-accent); background:var(--ui-surface); }
 .interactive-shell p { color:var(--ui-muted); }
 .interactive-shell input,.interactive-shell textarea,.interactive-shell select { color:var(--ui-text); background:var(--ui-surface); border-color:var(--ui-control); }
 .interactive-shell #status { background:var(--ui-subtle); border:1px solid var(--ui-border); border-radius:8px; }
 .interactive-shell #status:empty { display:none; }
 .interactive-shell td,.interactive-shell th,.interactive-step { border-color:var(--ui-border); overflow-wrap:anywhere; }
+.interactive-shell h1 { margin:8px 0; font-size:2rem; }
+.interactive-shell summary { font-weight:600; cursor:pointer; color:var(--ui-accent); }
+#chooser section { margin-top:16px; padding-top:12px; border-top:1px solid var(--ui-border); }

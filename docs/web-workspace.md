@@ -28,8 +28,8 @@ The `/recipes` entrance is now a simple combined Recipe/meal table. Open names f
 
 
 The local website displays existing data rather than synthetic management records.
-Open the launcher's returned URL, sign in and choose a Profile on a data page.
-Changing the page's selection does not change the installation's default Profile.
+Open the launcher's returned URL and sign in. Daily pages use the default Profile.
+To switch environments, open **設定 → Profiles** and choose the new default.
 The owner identity, administrator login, host editor and Console remain separate
 interfaces with their existing authorization rules.
 
@@ -38,12 +38,16 @@ interfaces with their existing authorization rules.
 On desktop, use the button beside the workspace logo to collapse or expand
 the sidebar. The collapsed sidebar keeps the navigation icons and gives more
 width to the page. The browser remembers the choice across workspace pages.
-On narrow screens, navigation is above the page.
+At 780px or narrower, open **主要導覽** beside the workspace name to
+show both navigation groups. This menu opens independently of the desktop
+preference. The default Profile appears in the header on narrow screens
+and when the desktop sidebar is collapsed.
 
 - `/workspace`: configured host count, active notifications and open/in-progress/
-  blocked todos from the selected Profile. Counts are configuration and saved
+  blocked todos from the default Profile. Counts are configuration and saved
   service evidence, not online status. The newest five of each service are shown;
-  use **查看全部** to read the service list.
+  use **查看全部通知** or **查看全部待辦工作** to open the corresponding
+  filtered list. The **常用功能** rows below the queues describe each destination.
 - `/recipes`: the [Recipe discovery/review list](web-recipe-menu.md#recipes-review-and-execution-plate), including incomplete definitions. Search runnable items by text or use the classification and tag filters. Open
   `?recipe=ENCODED_REFERENCE` for the exact review page. Execution actions require a validated entrypoint.
 - `/recipe-plate`: target/recipe/meal selection, parameters and confirmed execution.
@@ -57,7 +61,7 @@ On narrow screens, navigation is above the page.
   and timestamps. Search or filter by type. Editing remains through the existing
   [Services interfaces](services.md); no issue-tracking service is implied.
 - `/logs`: saved Recipe observation runs and Console sessions for hosts currently
-  configured in the selected Profile. Shared sessions appear once. Console links
+  configured in the default Profile. Shared sessions appear once. Console links
   open read-only `/console/{sid}/history`. Timestamp links open the saved run,
   observation summary or Console river in a separate browser tab. Viewing
   these pages does not reconnect or replay commands.
@@ -115,7 +119,7 @@ List adapters return `schema_version: 0.1.0`, `profile`, `read_at`, `status`, `i
 `q` performs a case-insensitive metadata search before pagination (at most 1000
 characters). Work supports `kind=notification|todo`. Recipes/logs support exact
 `item_id` selection. `scope=bundle` on the Recipe list uses the checkout catalog without opening a
-Profile; `scope=user` excludes Bundle recipes from the selected Profile catalog.
+Profile; `scope=user` excludes Bundle recipes from the default Profile catalog.
 `profile` omission otherwise uses the current default; unregistered
 names fail rather than selecting another Profile. Catalog status and errors are
 preserved even when a filter yields no entries. Results are live reads rather than
@@ -425,4 +429,4 @@ overall status and successful receipts while preserving processing problems. Hos
 links open separately. Package counts describe acquired installed-package input
 records, not findings or evidence that all packages were assessed.
 
-*Last modified: 2026-12-19 11:00:09*
+*Last modified: 2026-12-19 21:35:07*

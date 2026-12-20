@@ -519,7 +519,7 @@ def privilege_password(config, host, user, mode, connection_user):
         # Host credentials remain exclusive to the real connection account.
         if user != connection_user:
             from types import SimpleNamespace
-            scoped = SimpleNamespace(hosts={host: dict(config.hosts[host], vars={})})
+            scoped = SimpleNamespace(root=getattr(config, 'root', None), hosts={host: dict(config.hosts[host], vars={})})
         else:
             scoped = config
         enabled, password, source = sudo_settings(scoped, host, user)
@@ -531,7 +531,9 @@ def privilege_password(config, host, user, mode, connection_user):
     for settings, source in sources:
         if not isinstance(settings, dict):
             raise ConfigError(f'{mode} settings must be a mapping')
-        password = settings.get('password')
+        from opsfeast.host_secrets import resolve
+        password = resolve(config, host, user if source.startswith('users.') else None,
+                           source.removeprefix('users.<account>.'), settings.get('password'))
         if password is not None:
             if not isinstance(password, str):
                 raise ConfigError(f'{mode} password must be a string')

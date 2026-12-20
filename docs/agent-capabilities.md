@@ -215,6 +215,16 @@ fails without fallback. Profile registrations and management roots are not moved
 protect them separately before removing product directories. Web/site APIs require
 marked external data. No automatic format migration or independent backup is implied.
 
+## Host Secrets page
+
+Route a human administrator to [single-file host transfer 0.1.0](web-hosts.md#single-file-host-transfer-010) on /hosts to export or preview and import hosts.yaml. This uses the active default Profile and requires human reauthentication. No agent or Recipe interface can request a password download.
+
+Route the human to [Secrets management 0.1.0](web-hosts.md#manage-host-secrets-010) at `/hosts?view=secrets` for a masked inventory, reference search, per-record reveal/copy, changes and integrity checks. No general agent or Recipe reveal service is available. Keep passwords out of tools and rely on Core credential selection.
+
+## Encrypted host credentials
+
+Route a human administrator to [host secret conversion 0.1.0](web-hosts.md#host-secret-conversion-010) in **Hosts** for per-source preview and confirmed replacement. Use the normal Core session and privilege interfaces. No public Recipe decryption service is provided.
+
 ## Host account declaration editor 0.2.0
 
 Reuse `opsfeast.host_settings.inspect/mutate`, its JSON CLI or the protected
@@ -1075,4 +1085,4 @@ exclude these operations. Web, CLI and staged Agent runs use the same exact-ID r
 [CLI failure contract](cli.md#recipe-host-restrictions). No Recipe-side import
 is required. The checkout validator is internal.
 
-*Last modified: 2026-12-19 11:44:18*
+*Last modified: 2026-12-19 23:36:54*

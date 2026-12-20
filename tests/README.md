@@ -1,5 +1,15 @@
 # Tests
 
+Host credential and YAML transfer tests use synthetic Profiles. With Web
+dependencies installed, run the Python suite for conversion, runtime binding,
+masked Core reads, transfer previews, administrator verification and audit.
+The focused files are `test_host_conversion.py`, `test_host_transfer.py` and
+`test_web_preview.py`. Run `node --test tests/*.mjs` for the Web controls,
+including Secrets expiry, export choices, import confirmation, Profile
+warnings and conditional navigation. These tests use a simulated Keychain
+or temporary private keys and do not verify native macOS prompts or remote
+authentication.
+
 Host-note metadata tests cover normalized exact recipe references, all-tag and
 general-note filters, existing unlabelled data without writes, omission/clear,
 merge unions, CLI/HTTP auth/origin/conflict boundaries and Web edit/filter/XSS
@@ -692,4 +702,4 @@ on CPython 3.14.4, including all 16 runtime diagnostics regressions and packaged
 wheel/sdist checks. Unrelated textbook, figure and private files were excluded;
 staged document links, skill metadata, timestamps and 3.11 grammar checks passed.
 
-*Last modified: 2026-11-06 14:16:59*
+*Last modified: 2026-12-20 12:26:50*

@@ -105,6 +105,15 @@ profile.reload()                             # Explicitly replace configuration 
 
 Instance.open requires an existing directory and writes nothing. Missing identity/profiles do not prevent instance inspection. Profile selection validates the existing management entry/definition; configuration loading uses the same Validator as the CLI, including includes, duplicate/path and connection checks. It does not statically validate every selected recipe or prove connectivity. Invalid/missing configuration raises ConfigError. Failed reload retains the previous valid snapshot.
 
+After [host Secret conversion](web-hosts.md#host-secret-conversion-010),
+`profile.hosts.get(host_id, reveal_secrets=True)` returns the stored
+`{secret: "BATCH/INDEX"}` mapping for a converted field. A literal password
+in an unconverted field is still exposed by this option. Use the normal
+session and privilege APIs for execution. They resolve only the credentials
+they select. A missing key or changed binding raises `ConfigError` with
+`host_secret_unavailable`. Reload after the human administrator repairs
+the reference or restores access to the key.
+
 `hosts.get(host_id, reveal_secrets=True)` explicitly returns raw values for a caller that actually needs them. Neither form changes live configuration; returned dictionaries are copies. Masking is key-based, not a guarantee that arbitrary strings contain no secrets. Do not print entire settings or treat masked values as execution credentials. Effective hosts and declared accounts include resolved icon fields. Entry hosts.yaml uses global default.icon.host/user; entry and included YAML use groups.<name>.icon.host/user, with built-ins 🍎/👤. Explicit host/account icons override defaults; default.users.<account>.icon then takes priority for accounts. Each remaining field independently takes the first configured group value in host group order before the global default. An explicit icon must be exactly one Unicode Symbol code point; invalid values fail loading. Defaults do not rewrite source YAML. Optional default.users.<account>.email remains source metadata readable through CLI dump; it is not merged into host-account snapshots. See [host icon semantics](hosts-yaml.md#host-icon). Connection creation privately copies the selected configuration snapshot. Configuration edits take effect after reload/new profile selection, never halfway through a connection scope.
 
 `instance.inspect()` returns API version, UTC inspection time, installation identity, profiles/active selection, configuration validity/host counts, installed dependency versions and safe component error types. Status is success or partial; missing identity is a usable placeholder. Dependency metadata is not proof of import/native runtime readiness. `profile.inspect()` freshly reads local configuration, returns masked hosts, loaded paths/time, standard storage paths and service availability states. Its fresh inspection does not replace the profile's execution snapshot. Invalid profile inspection raises ConfigError; instance inspection captures per-profile failures.
@@ -436,4 +445,4 @@ Use this API instead of scanning recipe raw data; see the
 
 [Recipe.child](recipe-routines.md#cli-and-checkout-services) creates a guarded child scope with copied variables and an independent report. Its parent is suspended until return; actor/transport ownership stays with the parent and child handles expire. Children cannot acquire privilege or close the shared connection via Core. The routine executor verifies identity and groups login/root phases. This is not an untrusted Python sandbox. Existing profile.recipe/root APIs retain their independent ownership behavior.
 
-*Last modified: 2026-11-10 15:57:34*
+*Last modified: 2026-12-20 12:26:50*

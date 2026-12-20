@@ -7,7 +7,7 @@ export function mountAgentGuide(container, {copy, e, origin, authenticated, sear
     : query.get('tab') === 'use' ? 'use' : 'overview';
   const links = {overview:'/docs?guide=agent', use:'/docs?guide=agent&tab=use', review:reviewList};
   container.innerHTML = `
-    <div class="page-heading"><div><p class="eyebrow">${e(copy.kicker)}</p>
+    <div class="page-heading"><div>
       <h1>${e(copy.title)}</h1></div></div>
     <nav class="agent-tabs" aria-label="${e(copy.title)}">
       ${Object.entries(links).map(([key, href]) =>
