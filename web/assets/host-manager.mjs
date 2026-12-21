@@ -239,7 +239,13 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
         busy=true;target.querySelector('#host-delete-submit').disabled=true;target.querySelector('#host-delete-cancel').disabled=true;
         target.querySelector('#host-delete-status').textContent=l.deleteBusy;
         try{
-          await request('/api/v1/hosts',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({profile,host_id:host.host_id,expected_revision:snapshot.revision,confirmation:confirm.value})});location.href=listUrl();
+          const saved=await request('/api/v1/hosts',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({profile,host_id:host.host_id,expected_revision:snapshot.revision,confirmation:confirm.value})});
+          if(saved.secret_cleanup==='unconfirmed'){
+            target.querySelector('#host-delete-status').textContent=l.cleanupWarning;
+            const back=target.querySelector('#host-delete-cancel');
+            back.textContent=l.backToHosts;back.disabled=false;back.onclick=()=>{location.href=listUrl();};
+            confirm.disabled=true;back.focus();
+          }else location.href=listUrl();
         }catch(error){target.querySelector('#host-delete-status').textContent=errorText(error);busy=false;target.querySelector('#host-delete-submit').disabled=false;target.querySelector('#host-delete-cancel').disabled=false;}
       };
     }

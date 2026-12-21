@@ -97,7 +97,15 @@ Empty text clears; stale revisions require reload/review, not blind retry. Prese
 names, roots, Namespace and default selection. No host connection is needed.
 
 
-For real Web/CLI host creation, group autocomplete/updates and confirmed configuration deletion, use [host settings 0.2.0](../../docs/web-hosts.md). Reuse `opsfeast.host_settings.inspect/mutate` or its JSON CLI; require explicit profile/revision and deletion confirmation. For account declarations, `changes.users` adds/updates exactly `{"sudo": BOOLEAN}` or removes an entry with null; preserve hidden credentials through the shared patch service. Snapshot `users` contains explicit declarations only, separately from `login_user`. No connection, password editing or recipe-variable editing is performed. Preserve private source backups and fail on unsupported aliases.
+For real Web/CLI host creation, group autocomplete/updates and confirmed configuration deletion, use [host settings 0.3.0](../../docs/web-hosts.md). Reuse `opsfeast.host_settings.inspect/mutate` or its JSON CLI; require explicit profile/revision and deletion confirmation. For account declarations, `changes.users` normally adds/updates `{"sudo": BOOLEAN}` or removes an entry with null; preserve hidden credentials through the shared patch service. Snapshot `users` contains explicit declarations only, separately from `login_user`. No connection, password editing or recipe-variable editing is performed. Preserve private source backups and fail on unsupported aliases.
+
+For an explicitly authorized SSH key migration, confirm the operator has verified
+key login. Inspect `has_password` and preserve the current sudo policy. For
+example, with sudo disabled use `{"users":{"auditor":{"sudo":false,"forget_password":true}}}`
+as update changes. See [account editing and cleanup](../../docs/web-hosts.md#account-declarations-030).
+After account or host removal or import, check `secret_cleanup`. An
+`unconfirmed` result means the configuration was saved but cleanup is uncertain.
+Do not repeat the write or delete files or Keychain entries manually.
 
 ## Headless Console integration
 
@@ -347,4 +355,4 @@ agent-control authority. Keep private stdin open for `--agent-control`; use defa
 browser-only manual mode for an already configured administrator. No connections,
 recipes, software installation or reboot persistence are authorized by this helper.
 
-*Last modified: 2026-12-20 12:26:50*
+*Last modified: 2026-12-20 13:55:48*

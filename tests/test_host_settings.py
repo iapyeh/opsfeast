@@ -118,10 +118,10 @@ groups:
         self.assertEqual(raw['users']['auditor'],{'sudo':False})
         self.assertEqual(self.entry.read_bytes(),before)
         self.assertIn('# Included source',self.extra.read_text())
-        state=self.state();self.assertEqual(state['schema_version'],'0.2.0')
+        state=self.state();self.assertEqual(state['schema_version'],'0.3.0')
         self.assertNotIn('Synthetic-private-password',json.dumps(state))
         target=next(row for row in state['hosts'] if row['host_id']=='target')
-        self.assertEqual(target['users'],[{'name':'operator','sudo':False},{'name':'auditor','sudo':False}])
+        self.assertEqual(target['users'],[{'name':'operator','sudo':False,'has_password':True},{'name':'auditor','sudo':False,'has_password':False}])
         self.change('update','target',changes={'users':{'operator':{'sudo':True}}})
         self.assertEqual(read_yaml(self.extra)['groups']['linux']['hosts']['target']['users']['operator']['password'],'Synthetic-private-password')
         receipt=self.change('update','target',changes={'users':{'auditor':None}})
@@ -132,7 +132,7 @@ groups:
 
     def test_account_secret_fields_bad_types_and_missing_removal_fail_without_write(self):
         before=self.extra.read_bytes()
-        for users in [{},[],{'operator':{}},{'operator':{'sudo':'false'}},{'operator':{'password':'never-write'}},{'operator':{'sudo':True,'sudo-password':'never-write'}},{' bad ': {'sudo':False}},{'missing':None},{'auditor':{'sudo':False},'missing':None}]:
+        for users in [{},[],{'operator':{'sudo':False,'forget_password':1}},{'missing':{'sudo':False,'forget_password':True}},{'operator':{}},{'operator':{'sudo':'false'}},{'operator':{'password':'never-write'}},{'operator':{'sudo':True,'sudo-password':'never-write'}},{' bad ': {'sudo':False}},{'missing':None},{'auditor':{'sudo':False},'missing':None}]:
             with self.subTest(users=users),self.assertRaises(service.HostSettingsError):
                 self.change('update','target',changes={'users':users})
             self.assertEqual(self.extra.read_bytes(),before)

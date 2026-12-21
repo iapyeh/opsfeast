@@ -37,10 +37,12 @@ clears it, stale revisions fail, and no host connection occurs. Ordinary
 For multiple independent Console workers in one task, read [shared task river 0.1.0](shared-console.md). The worker accepts `--session UUID`; owner-controller `worker.start` accepts `session`. These attach to predeclared participants without connecting. The existing console_client create/block/activity JSON accepts the documented targets/target_id fields. Host TAB focus is a reader view and does not route commands.
 
 For configuration-only host creation, selected-field updates and confirmed deletion,
-use the shared [host-settings CLI 0.2.0](web-hosts.md#python-and-cli):
+use the shared [host-settings CLI 0.3.0](web-hosts.md#python-and-cli):
 `python -B -m opsfeast.host_settings --profile NAME list|create|update|delete`.
 Account declaration add/update/remove uses `update` with a `users` patch on stdin;
-see [account patch examples and limits](web-hosts.md#account-declarations-020).
+for an authorized switch to SSH keys, include `"forget_password":true` beside
+the existing sudo Boolean. Review `secret_cleanup` before any further change.
+See [account patch examples and limits](web-hosts.md#account-declarations-030).
 Create/update take JSON changes on stdin and require `--expected-revision`; delete
 also requires `--confirm-host HOST`. This never connects or changes retained data.
 
@@ -1202,4 +1204,4 @@ Explicit hosts cannot override this restriction. `recipes execution begin`
 checks before creating a river. Check the Profile and narrow the selection
 within authorization before retrying. Keep Agent launch and review steps.
 
-*Last modified: 2026-12-19 16:36:58*
+*Last modified: 2026-12-20 13:55:48*

@@ -19,7 +19,7 @@ class Element {
 }
 function fixture(request){
   const root=new Element(),revisions=[];
-  mountHostAccounts(root,{profile:'prod&qa',host:{host_id:'web-01',login_user:'login',users:[{name:'operator',sudo:true}]},l,e,request,getRevision:()=>revisions.at(-1)||'rev1',onSaved:value=>revisions.push(value)});
+  mountHostAccounts(root,{profile:'prod&qa',host:{host_id:'web-01',login_user:'login',users:[{name:'operator',sudo:true,has_password:true}]},l,e,request,getRevision:()=>revisions.at(-1)||'rev1',onSaved:value=>revisions.push(value)});
   return {root,revisions,$:id=>root.querySelector('#'+id)};
 }
 test('account changes are narrow and escaped rows keep names as inert data',()=>{
@@ -65,4 +65,28 @@ test('navigation SVGs are decorative and unknown names cannot inject markup',()=
     const svg=uiIcon(name);assert.match(svg,/aria-hidden="true"/);assert.match(svg,/focusable="false"/);assert.doesNotMatch(svg,/<script|onload|<image|<use/);
   }
   assert.throws(()=>uiIcon('<script>'),/unknown_ui_icon/);
+});
+
+test('forget is opt-in on existing credentials only, with SSH key guidance',async()=>{
+  const sent=[];
+  const {root,$}=fixture(async(_,options)=>{
+    sent.push(JSON.parse(options.body).changes);
+    return {configuration_changed:true,revision:'rev2',secret_cleanup:'unconfirmed'};
+  });
+  assert.match(root.innerHTML,/不儲存密碼.*SSH 金鑰/s);
+  $('account-add').onclick();
+  assert.equal($('account-forget-field').hidden,true);
+  root.nodes['[data-account-edit]:operator'].onclick();
+  assert.equal($('account-forget-field').hidden,false);
+  assert.equal($('account-forget').checked,false);
+  $('account-forget').checked=true;
+  $('account-cancel').onclick();
+  root.nodes['[data-account-edit]:operator'].onclick();
+  assert.equal($('account-forget').checked,false);
+  $('account-forget').checked=true;
+  await $('account-form').onsubmit({preventDefault(){}});
+  assert.deepEqual(sent,[{users:{operator:{sudo:true,forget_password:true}}}]);
+  assert.match($('account-status').textContent,/清理/);
+  root.nodes['[data-account-edit]:operator'].onclick();
+  assert.equal($('account-forget-field').hidden,true);
 });

@@ -1,4 +1,4 @@
-# Host configuration service 0.2.0
+# Host configuration service 0.3.0
 
 `/hosts` reads the persisted default Profile's real host inventory.
 The page supports creation, basic connection/metadata/group changes, and confirmed
@@ -80,7 +80,7 @@ Export takes plaintext (Boolean) and admin_password and returns a no-store
 hosts.yaml attachment. Preview takes text, mode (keep, overwrite or replace)
 and convert (Boolean). It returns host ID lists, counts, a shared settings
 indicator and preview_id. Import takes those same inputs, preview_id and
-admin_password. Its receipt includes backup_id, converted and remote_effects.
+admin_password. Its receipt includes backup_id, converted, secret_cleanup and remote_effects.
 A stale preview returns 409. Reopen the page and review again. A failed
 administrator check returns 403 and repeated failures can return 429.
 The host secret audit records actions and outcomes without file contents.
@@ -91,13 +91,22 @@ event failed. Never retry solely to generate that event.
 
 Open **Hosts → Secrets 密碼管理** (`/hosts?view=secrets`) as the human
 administrator. Confirm the default Profile. The list shows configured secret
-references only. Search by host, account, purpose, reference or file. Expand a
-source to identify every row sharing that reference. The list does not decrypt
-records or prove availability. Follow [conversion](#host-secret-conversion-010)
+references grouped by host. Each host heading appears once above its accounts
+and actions. Search hides groups without matches. If an account has
+multiple entries, a short description distinguishes them. Search by host,
+account, source file or a known reference. Only sources other than `hosts.yaml` appear
+below the account. Shared references carry a warning and block direct Secret changes.
+
+Opening the page does not decrypt records. In **檢查完整性**, choose
+**檢查全部密碼** to check all referenced credentials in the current Profile,
+including those outside the search results. Review the summary in that
+section. A failed check clears the filter and flags affected accounts.
+A successful reveal clears a prior read warning for that
+credential. These checks do not test remote login. Follow [conversion](#host-secret-conversion-010)
 for passwords still stored as literals. Unreferenced files, custom variables and
 remote password management are outside this page.
 
-For every action below enter the current **OpsFeast administrator** password
+Before revealing, changing or checking credentials, enter the current **OpsFeast administrator** password
 in the dialog. Never send credentials through an agent, chat, command line or
 screenshot. Five failed verifications in a rolling minute temporarily block
 further verifications on this server. A separate browser session is still
@@ -108,11 +117,14 @@ not isolation from a privileged local process.
 | Action | Scope and outcome |
 | --- | --- |
 | 顯示 | Decrypt one selected record. The dialog clears after 30 seconds, on close, when the document becomes hidden or on page exit. |
-| 複製 | Request one value for the clipboard without displaying it. If blocked, use the retry button within the same 30-second window or check browser permissions. Clear the system clipboard and history after use. OS sync and clipboard managers may retain copies. |
+| 複製 | Inside the reveal dialog, copy the displayed value on demand. This local action makes no additional request, creates no separate server copy event and does not extend the 30-second timer. If blocked, check clipboard permissions. Clear clipboard history after use. OS sync and clipboard managers may retain copies. |
 | 新增密碼 | Select a missing password or sudo-password field on a declared account or known login. Declare other accounts on the host first. Existing literal and control fields are excluded. |
 | 修改 | Enter the new host password twice. The updated reference keeps its host, user and field, including converted su/sudo overrides. |
-| 刪除 | Remove the selected field. SSH may lose its authentication source, and privilege selection can fall back to other configured credentials. Inspect the [selection rules](inventory-access.md) before confirming. |
-| 檢查完整性 | Read and authenticate each referenced record without returning values. An unavailable key, altered binding or corrupted record can all cause an unavailable result. This does not test remote access, backups or orphaned files. |
+| 檢查全部密碼 | Read and authenticate each referenced record without returning values. An unavailable key, altered binding or corrupted record can all cause an unavailable result. This does not test remote access, backups or orphaned files. |
+
+To stop saving an account password, use [account editing](#account-declarations-030).
+The Secrets list offers no delete button. The authenticated single-field
+`delete` API remains available with its existing verification and audit rules.
 
 Only the local Profile changes. Each write checks the reviewed revision, uses
 the Profile and host-settings locks, verifies a newly encrypted batch and
@@ -287,7 +299,7 @@ updated/deleted in their actual defining source, including included documents an
 | `enabled` | Explicit Boolean; new Web hosts start disabled until checked |
 | `label`, `description` | Plain text metadata (up to 4,000 code points), no NUL |
 | `connection` | Local, direct SSH or SSH-config alias on creation; patches supported fields on update |
-| `users` | Narrow account-name patches: explicit sudo Boolean to add/update, null to remove |
+| `users` | Narrow account-name patches: explicit sudo Boolean to add/update, optional forget_password on edit, null to remove |
 
 Connection fields accepted by the service are `hostname`, `port`, `user`,
 `identity_file`, `allow_agent`, `look_for_keys`, `ssh_config_alias`, `local` and
@@ -308,28 +320,42 @@ observation time and unknown/empty states, and never select a connection endpoin
 Full inventory rendering remains unimplemented. The Console tab reads saved
 history through the existing record service without reconnecting or replaying work.
 
-## Account declarations (0.2.0)
+## Account declarations (0.3.0)
 
 On a host's **設定** page, **已宣告帳號** provides **新增帳號宣告**, **編輯**
 and **移除宣告**. Enter a new account name and choose its sudo policy; new Web
 account forms default sudo off. Editing an existing declaration keeps its name
-read-only and updates its sudo Boolean. Removal opens a dialog showing the account
+read-only and updates its sudo Boolean. If the account has a password field,
+choose **不儲存密碼** only after verifying SSH key login independently. Save
+removes the local account password field, including a literal or empty string.
+This is a one-time removal, not a permanent storage restriction. It does not
+set up a key or change a remote credential. Privilege operations relying on
+the account password may fail. Separate privilege credentials remain intact.
+Removal opens a dialog showing the account
 and host before submission. Focus returns to the account section after success;
 validation/conflict errors retain the draft and do not change the displayed list.
 The connection account is displayed separately. Removing a declaration does not
 change `connection.user` or remove the OS account from the managed host.
 
-The shared `inspect` snapshot and success receipts now use `schema_version: 0.2.0`.
+The shared `inspect` snapshot and success receipts now use `schema_version: 0.3.0`.
 `hosts[].users` contains only explicitly declared host `users` entries; an inferred
-connection identity is no longer inserted into this list. `login_user` remains
-separate. Clients expecting exact version 0.1.0 must read the updated schema;
+connection identity is no longer inserted into this list. Each user includes
+`has_password`, a Boolean indicating presence of the account password field
+without revealing its value or verifying usability. `login_user` remains
+separate. Clients expecting a previous exact version must read the updated schema;
 no stored host data migration is required. Old snapshots are not rewritten.
 
 `changes.users` is a nonempty mapping of account name to exactly `{"sudo": BOOLEAN}`
 for add/update, or JSON null to remove an existing declaration. Names use the same
 bounded nonempty, no-edge-whitespace/control-character text check as host IDs.
+For an existing account with a password, the explicit update
+`{"users":{"auditor":{"sudo":false,"forget_password":true}}}` removes
+only its password and sets the requested sudo policy. Preserve the current
+sudo value unless a policy change was requested. The flag only accepts
+Boolean true, is never persisted, and cannot accompany creation. Missing
+account or password returns `account_password_not_found` (422).
 No implicit rename exists. New declarations receive only the supplied sudo policy;
-existing ones merge just that field, retaining passwords, sudo-password, vars and
+ordinary edits merge just that field, retaining passwords, sudo-password, vars and
 icons without reading or returning them. Other account fields, empty account
 patches, non-Boolean sudo and removing nonexistent declarations fail with
 `invalid_host_accounts` or `host_account_not_found` (422). Whole-profile validation,
@@ -359,6 +385,25 @@ The same `changes` object is accepted by administrator/agent-owner-authorized
 permission verification, credential recovery or authorization to run a recipe.
 Removing an entry removes all of its private fields from the active configuration;
 the original source remains in the private pre-change backup. Do not share backups.
+
+### Automatic Secret cleanup
+
+Account password removal, account or host deletion, Secret replacement and
+YAML imports use the same local cleanup after successful atomic commit.
+While holding both writer locks, reload the active Profile including all
+loaded YAML sources. Only credential records referenced before the change
+and no longer referenced anywhere in those documents are eligible. No
+historical orphan scan occurs. Keys remain because each also protects its
+batch's encrypted original. Old backups and detached include files are not
+active references. Their IDs alone cannot restore a removed encrypted record.
+Plaintext in original source backups remains sensitive.
+
+Host mutation and import receipts report `secret_cleanup` as `not_needed`,
+`removed` or `unconfirmed`. Secret edits report `previous_record` instead.
+If a fresh read fails, cleanup skips deletion. If a record cannot be removed,
+cleanup may be partial. On `unconfirmed`, the configuration is saved. Check
+the active settings and storage permissions before any further work. Do not
+repeat the write or delete batch directories or keys manually.
 
 ## Revision, validation, comments and backup
 
@@ -393,7 +438,7 @@ restore/rollback commands and a general audit/log service are not provided.
 Deletion requires `confirmation` exactly equal to the host ID, in addition to
 profile/revision selection. The Web shows a modal explaining scope, then asks the
 operator to type the ID; cancel or Escape sends no deletion. A host used as a jump
-by another host is rejected. Deletion removes only the host definition: observations,
+by another host is rejected. Deletion removes the host definition and cleans unused credential records. Observations,
 retention, records, human notes, recipe code and remote machines remain untouched.
 It does not stop already running work. The original source is backed up first.
 
@@ -481,4 +526,4 @@ later removed. Viewing history does not verify the host's present health.
 
 The host detail now includes a **主機筆記** tab with real shared profile-local notes, search, add/edit and confirmed delete. See [host notes 0.1.0](host-notes.md) for UUID/source/timestamp, CLI/API, concurrency and merge semantics. These notes are independent of configuration backups and preserved Vault README files.
 
-*Last modified: 2026-12-20 12:25:44*
+*Last modified: 2026-12-20 13:55:48*

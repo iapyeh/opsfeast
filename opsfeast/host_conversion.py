@@ -76,7 +76,7 @@ def convert(installation, profile, source, expected_revision):
             records = list(_records(config, path))
             if not records:
                 raise HostSettingsError('no_plaintext_credentials')
-            batch = _commit_source(config, files, path, records,
+            batch, _ = _commit_source(config, files, path, records,
                                    lambda tree, batch: _replace(tree, records, batch))
             return dict(schema_version='0.1.0', profile=profile, source=source, converted=len(records),
                         backup_id=batch, remote_effects=False)
@@ -106,9 +106,9 @@ def _commit_source(config, files, path, records, edit):
     candidate = output.getvalue()
     if read_yaml(_TextDocument(path, candidate)) != expected:
         raise HostSettingsError('yaml_semantics_changed')
-    _Candidate(root, path, candidate).check()
+    committed = _Candidate(root, path, candidate).check()
     host_secrets.save(root, batch, source, raw, records)
     if any(p.read_bytes() != content for p, content in files.items()):
         raise SiteConflict('revision_conflict')
     _atomic(path, candidate.encode())
-    return batch
+    return batch, committed

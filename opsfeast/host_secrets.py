@@ -123,3 +123,64 @@ def save(root, batch, source, raw, records):
         if _read(root, batch, index, binding, cipher) != value:
             raise ConfigError('secret_verification_failed')
     return batch
+
+
+def _live_references(documents):
+    """Keep references even in custom fields and shared YAML nodes."""
+    pending = list(documents.values())
+    seen = set()
+    while pending:
+        node = pending.pop()
+        if not isinstance(node, (dict, list)) or id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(node, dict):
+            if is_reference(node):
+                yield node['secret']
+            pending.extend(node.values())
+        else:
+            pending.extend(node)
+
+
+def _credential_references(config):
+    for host in config.hosts.values():
+        for owner in [host, *host.get('users', {}).values()]:
+            values = [] if owner is host else [owner.get('password'), owner.get('sudo-password')]
+            for mode in ('su', 'sudo'):
+                section = owner.get('vars', {}).get(mode)
+                if isinstance(section, dict):
+                    values.append(section.get('password'))
+            for value in values:
+                if is_reference(value):
+                    yield value['secret']
+
+
+def cleanup_after_write(before, committed):
+    """Called after atomic replacement under both writer locks. Never sweep the store."""
+    from . import Validator
+    try:
+        candidates = set(_credential_references(before))
+        candidates.difference_update(_live_references(committed.documents))
+        if not candidates:
+            return 'not_needed'
+        current = Validator(before.root).check()
+        if current.documents != committed.documents:
+            return 'unconfirmed'
+    except Exception:
+        # The configuration was committed. Fail closed if a fresh read is impossible.
+        return 'unconfirmed'
+    if not candidates:
+        return 'not_needed'
+    result = 'removed'
+    for reference in candidates:
+        batch, index = reference.split('/')
+        try:
+            store = _private_dir(before.root / '.opsfeast-secrets')
+            record = _private_dir(store / batch) / index
+            if record.is_symlink() or not record.is_file():
+                raise ConfigError('unsafe_record')
+            record.unlink()
+        except (ConfigError, OSError):
+            result = 'unconfirmed'
+    # Each batch key also protects its encrypted original. Keep both for recovery.
+    return result

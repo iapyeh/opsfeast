@@ -248,7 +248,7 @@ def import_yaml(product, profile, expected_revision, text, mode, convert, *, pre
         if convert and raw_fields:
             _replace(result, raw_fields, batch)
         output = _dump(result)
-        _Candidate(config.root, entry, output).check()
+        committed = _Candidate(config.root, entry, output).check()
         # The entry backup retains its original include links. Included files stay untouched.
         if convert and raw_fields:
             try:
@@ -266,4 +266,5 @@ def import_yaml(product, profile, expected_revision, text, mode, convert, *, pre
         if any(path.read_bytes() != data for path, data in files.items()):
             raise SiteConflict('revision_conflict')
         _atomic(entry, output.encode())
-        return dict(backup_id=batch, converted=changes['converted'], remote_effects=False)
+        return dict(backup_id=batch, converted=changes['converted'], remote_effects=False,
+                    secret_cleanup=host_secrets.cleanup_after_write(config, committed))

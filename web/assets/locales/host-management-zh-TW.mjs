@@ -3,8 +3,12 @@ export default {
  accountAdd:'新增帳號宣告', accountEdit:'編輯', accountRemove:'移除宣告', accountSave:'儲存帳號設定',
  accountName:'帳號名稱', accountActions:'操作', accountSudo:'允許此帳號使用 sudo',
  accountScope:'編輯主機「{host}」的本機帳號宣告，不會連線或建立遠端帳號。',
- accountRemoveHint:'移除主機「{host}」的這筆帳號宣告及其私有帳號設定，不會刪除遠端帳號，也不會改變連線設定。原設定會保存在私人備份。',
- accountSecretHint:'此處只編輯帳號宣告與 sudo 政策。修改時保留原有密碼、sudo-password 與其他帳號設定；新增預設停用 sudo。',
+ accountRemoveHint:'移除主機「{host}」的這筆帳號宣告及其私有帳號設定，不會刪除遠端帳號，也不會改變連線設定。不再引用的加密密碼會自動清理，設定備份不保證能還原密碼。',
+ accountForget:'不儲存密碼',
+ accountForgetHint:'僅在改用 SSH 金鑰且已確認能登入時勾選。儲存後會移除本機保存的帳號密碼，保留帳號和另設的提權密碼。依賴此密碼的提權操作可能失敗。不會設定金鑰或變更遠端密碼。原始設定備份可能保留明文。',
+ accountForgot:'帳號設定已儲存，已移除本機帳號密碼。',
+ cleanupWarning:'設定已儲存，但無法確認舊密碼是否清理完成。請檢查本機儲存空間與存取權限，勿重複提交。',
+ accountSecretHint:'新增帳號預設停用 sudo。單獨修改 sudo 政策會保留已存密碼。',
  accountNameHint:'既有帳號名稱保持唯讀；變更登入帳號請使用上方連線設定。',
  accountSaved:'帳號宣告已儲存；未連線或修改遠端帳號。', accountDuplicate:'帳號名稱不可空白，且不能與已宣告帳號重複。',
  noAccounts:'尚未宣告額外帳號。', connectionAccount:'目前連線帳號', connectionAccountHint:'連線帳號與這份宣告清單分開管理。',
@@ -34,7 +38,7 @@ export default {
  summaryNote:'IP 來自已保存的 system inventory，僅供參考，不會用來替換 SSH 連線目標。完整 inventory 呈現尚待接入。',
  users:'已宣告帳號', usersNote:'管理這台主機設定中明確宣告的帳號。sudo 是允許嘗試的政策，不代表已驗證權限。', sudo:'sudo 設定', on:'啟用', off:'停用',
  recipesNote:'以下是主機設定中的 Recipe 參照，與上方依 Recipe 限定主機的清單分開顯示。',
- deleteTitle:'刪除主機設定', deleteIntro:'只移除此 Profile 中的主機定義。既有 observation、retention、工作紀錄與人類筆記會保留，也不會連線或刪除遠端主機，或停止已啟動的工作。',
+ deleteTitle:'刪除主機設定', deleteIntro:'移除此 Profile 中的主機定義，並清理不再引用的加密密碼。既有 observation、retention、工作紀錄與人類筆記會保留，也不會連線或刪除遠端主機，或停止已啟動的工作。',
  deletePrompt:'請輸入 Host ID「{host}」以確認刪除：', deleteConfirm:'確定刪除主機設定', deleteBusy:'正在驗證並刪除…', backupNote:'每次成功寫入前會在該 Profile 留下私人原檔備份，含原有敏感設定，請勿分享。',
- errors:{invalid_host_accounts:'帳號設定只接受 sudo 的啟用／停用。',host_account_not_found:'這筆帳號宣告已不存在，請重新載入確認。',revision_conflict:'設定已被其他人更新，請重新載入後再修改。',host_already_exists:'Host ID 已存在，請使用不同識別。',host_is_jump_dependency:'其他主機仍使用它作為跳板，請先調整那些連線設定。',host_confirmation_required:'確認文字必須與這台主機的 Host ID 完全相同。',candidate_configuration_invalid:'設定未通過完整驗證，請檢查連線、群組與既有 recipe 設定。原檔未套用這次變更。',yaml_alias_edit_unsupported:'這份來源含 YAML 錨點／別名，目前表單尚不支援編輯。請保留原檔，透過設定檔維護。',unsupported_connection_fields:'連線包含此表單尚未支援的欄位。',connection_mode_change_unsupported:'目前不支援直接改變既有主機的連線方式。',host_writer_dependency_missing:'Server 缺少主機設定寫入依賴，請安裝 requirements-host-settings.txt。',default:'無法確認操作結果。請重新載入核對目前設定，再決定是否重試。'}
+ errors:{account_password_not_found:'帳號已無儲存的密碼，請重新整理。',invalid_host_accounts:'請檢查帳號名稱、sudo 政策與密碼儲存選項。',host_account_not_found:'這筆帳號宣告已不存在，請重新載入確認。',revision_conflict:'設定已被其他人更新，請重新載入後再修改。',host_already_exists:'Host ID 已存在，請使用不同識別。',host_is_jump_dependency:'其他主機仍使用它作為跳板，請先調整那些連線設定。',host_confirmation_required:'確認文字必須與這台主機的 Host ID 完全相同。',candidate_configuration_invalid:'設定未通過完整驗證，請檢查連線、群組與既有 recipe 設定。原檔未套用這次變更。',yaml_alias_edit_unsupported:'這份來源含 YAML 錨點／別名，目前表單尚不支援編輯。請保留原檔，透過設定檔維護。',unsupported_connection_fields:'連線包含此表單尚未支援的欄位。',connection_mode_change_unsupported:'目前不支援直接改變既有主機的連線方式。',host_writer_dependency_missing:'Server 缺少主機設定寫入依賴，請安裝 requirements-host-settings.txt。',default:'無法確認操作結果。請重新載入核對目前設定，再決定是否重試。'}
 };

@@ -73,15 +73,6 @@ def audit(root, actor, profile, action, outcome, binding=None):
         os.fsync(stream.fileno())
 
 
-def _remove_record(root, ref):
-    batch, index = ref['secret'].split('/')
-    directory = host_secrets._private_dir(root / '.opsfeast-secrets')
-    path = host_secrets._private_dir(directory / batch) / index
-    if path.is_symlink() or not path.is_file():
-        raise ConfigError('unsafe_record')
-    path.unlink()
-
-
 def _change(config, files, binding, ref, password):
     host, user, field = binding
     def edit(document, batch):
@@ -100,14 +91,8 @@ def _change(config, files, binding, ref, password):
             target[key] = {'secret': batch + '/0'}
 
     records = [] if password is None else [(binding, password)]
-    batch = _commit_source(config, files, config.sources[host], records, edit)
-    cleanup = 'not_needed'
-    if ref:
-        try:
-            _remove_record(config.root, ref)
-            cleanup = 'removed'
-        except (ConfigError, OSError):
-            cleanup = 'unconfirmed'
+    batch, committed = _commit_source(config, files, config.sources[host], records, edit)
+    cleanup = host_secrets.cleanup_after_write(config, committed) if ref else 'not_needed'
     return dict(backup_id=batch, previous_record=cleanup, remote_effects=False)
 
 

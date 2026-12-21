@@ -129,6 +129,7 @@ export function mountHostTransfer(root,{profile,snapshot,e}){
           const result=await response.json();
           done=true;
           dialog.innerHTML=`<h2 id="transfer-title">匯入完成</h2><p>已轉換 ${result.converted} 筆密碼。備份編號 <code>${e(result.backup_id)}</code></p>
+            ${result.secret_cleanup==='unconfirmed'?'<p role="alert">設定已寫入，但無法確認舊密碼是否清理完成。請檢查儲存空間與權限，勿重複匯入。</p>':''}
             ${result.audit_warning?'<p role="alert">已寫入設定，但未能記錄完成狀態。請勿重複匯入。</p>':''}
             <button type="button" class="button primary">更新主機清單</button>`;
           dialog.onclose=()=>location.reload();get('button').onclick=()=>dialog.close();get('button').focus();

@@ -350,8 +350,8 @@ class WebPreviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await call('PATCH',account_payload,[cookie]))[0],200)
         self.assertEqual((await call('PATCH',account_payload,[cookie]))[0],409)
         state=json.loads((await call(headers=[cookie]))[2])
-        self.assertEqual(state['schema_version'],'0.2.0')
-        self.assertEqual(next(host for host in state['hosts'] if host['host_id']=='new')['users'],[{'name':'auditor','sudo':False}])
+        self.assertEqual(state['schema_version'],'0.3.0')
+        self.assertEqual(next(host for host in state['hosts'] if host['host_id']=='new')['users'],[{'name':'auditor','sudo':False,'has_password':False}])
         deletion={'profile':'main','host_id':'new','expected_revision':state['revision'],'confirmation':'wrong'}
         self.assertEqual((await call('DELETE',deletion,[cookie]))[0],422)
         self.assertIn('new',[host['host_id'] for host in json.loads((await call(headers=[cookie]))[2])['hosts']])

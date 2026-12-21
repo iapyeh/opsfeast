@@ -225,7 +225,7 @@ Route the human to [Secrets management 0.1.0](web-hosts.md#manage-host-secrets-0
 
 Route a human administrator to [host secret conversion 0.1.0](web-hosts.md#host-secret-conversion-010) in **Hosts** for per-source preview and confirmed replacement. Use the normal Core session and privilege interfaces. No public Recipe decryption service is provided.
 
-## Host account declaration editor 0.2.0
+## Host account declaration editor 0.3.0
 
 Reuse `opsfeast.host_settings.inspect/mutate`, its JSON CLI or the protected
 `PATCH /api/v1/hosts` adapter for local account declarations. Send
@@ -233,9 +233,12 @@ Reuse `opsfeast.host_settings.inspect/mutate`, its JSON CLI or the protected
 `{"users":{"auditor":None}}` to remove a declaration under the user's scope.
 Require explicit Profile/host and current revision; the writer validates the entire
 Profile, preserves hidden fields during updates and backs up the defining source.
+For an authorized switch to SSH keys, check `has_password` and add
+`forget_password: True` to the account patch with the current sudo Boolean.
+Check `secret_cleanup` after removal. Never manually unlink records or keys.
 Snapshot `users` lists explicit declarations only; `login_user` is independent.
 No remote account, password or host operation is performed. See
-[host settings 0.2.0](web-hosts.md#account-declarations-020) for errors, examples,
+[host settings 0.3.0](web-hosts.md#account-declarations-030) for errors, examples,
 compatibility and synthetic verification. Do not replace this with YAML editing
 or credential manipulation scripts.
 
@@ -1085,4 +1088,4 @@ exclude these operations. Web, CLI and staged Agent runs use the same exact-ID r
 [CLI failure contract](cli.md#recipe-host-restrictions). No Recipe-side import
 is required. The checkout validator is internal.
 
-*Last modified: 2026-12-19 23:36:54*
+*Last modified: 2026-12-20 13:55:48*

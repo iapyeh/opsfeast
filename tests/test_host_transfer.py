@@ -125,3 +125,11 @@ hosts:
             with self.assertRaisesRegex(ConfigError, 'secret_storage_failed'):
                 self.apply(transfer.export_yaml(*self.args(), True))
         self.assertEqual(self.entry.read_bytes(), before)
+
+    def test_replace_cleans_only_superseded_records(self):
+        batch = self.apply(transfer.export_yaml(*self.args(), True))['backup_id']
+        directory = self.root / '.opsfeast-secrets' / batch
+        self.assertTrue((directory / '0').exists())
+        result = self.apply('hosts: {local: {connection: {local: true}}}')
+        self.assertEqual(result['secret_cleanup'], 'removed')
+        self.assertEqual([p.name for p in directory.iterdir()], ['original'])

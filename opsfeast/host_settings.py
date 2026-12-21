@@ -1,4 +1,4 @@
-"""Host configuration editing 0.2.0; no connections or remote effects."""
+"""Host configuration editing 0.3.0; no connections or remote effects."""
 from copy import deepcopy
 from datetime import datetime,timezone
 import hashlib
@@ -8,12 +8,12 @@ import os
 from pathlib import Path
 import uuid
 
-from . import ConfigError,Validator,read_yaml,group_names
+from . import host_secrets,ConfigError,Validator,read_yaml,group_names
 from .core import Instance
 from .identity import _locked
 from .site import SiteConflict,_atomic
 
-VERSION='0.2.0'
+VERSION='0.3.0'
 CONNECTION_FIELDS={'hostname','port','user','identity_file','allow_agent','look_for_keys','ssh_config_alias','local','via'}
 
 class HostSettingsError(ConfigError):
@@ -68,7 +68,12 @@ def _edit_document(document,action,host_id,changes):
                 if settings is None:
                     if name not in users:raise HostSettingsError('host_account_not_found')
                     del users[name]
-                else:users.setdefault(name,{}).update(deepcopy(settings))
+                else:
+                    if settings.get('forget_password'):
+                        if name not in users or 'password' not in users[name]:
+                            raise HostSettingsError('account_password_not_found')
+                        del users[name]['password']
+                    users.setdefault(name,{})['sudo']=settings['sudo']
         elif key=='connection':
             for field,item in value.items():
                 if item is None:owner[host_id][key].pop(field,None)
@@ -92,7 +97,7 @@ def inspect(installation,*,profile):
             'parent_group':parent,'groups':list(dict.fromkeys(group_names(value.get('group',[]),'host group'))),
             'enabled':value.get('enabled',True),'label':value.get('label',''),'description':value.get('description',''),
             'connection':safe,'advanced_connection':bool(set(connection)-CONNECTION_FIELDS) or ('via' in connection and 'via' not in safe),
-            'login_user':login,'users':[{'name':name,'sudo':settings.get('sudo',True)} for name,settings in value.get('users',{}).items()],
+            'login_user':login,'users':[{'name':name,'sudo':settings.get('sudo',True),'has_password':'password' in settings} for name,settings in value.get('users',{}).items()],
             'recipe_references':list(value.get('recipes',{})) if isinstance(value.get('recipes',{}),dict) else [],
             'reference_ips':{key:ips.get(key) for key in ('status','ipv4_addresses','ipv6_addresses','observed_at','collected_families')}})
     return {'schema_version':VERSION,'profile':profile,'revision':_revision(selected,files),
@@ -120,7 +125,9 @@ def _changes(value,*,create=False):
             _text(name)
             if settings is None:
                 if create:raise HostSettingsError('invalid_host_accounts')
-            elif not isinstance(settings,dict) or set(settings)!={'sudo'} or type(settings['sudo']) is not bool:
+            elif (not isinstance(settings,dict) or type(settings.get('sudo')) is not bool
+                  or set(settings)-{'sudo','forget_password'}
+                  or ('forget_password' in settings and (create or settings['forget_password'] is not True))):
                 raise HostSettingsError('invalid_host_accounts')
     if 'group' in clean:
         clean['group']=list(dict.fromkeys(group_names(clean['group'],'host group')))
@@ -164,7 +171,7 @@ def mutate(installation,*,profile,action,host_id,expected_revision,changes=None,
             _edit_document(expected,action,host_id,clean)
             if read_yaml(_TextDocument(source,candidate))!=expected:raise HostSettingsError('yaml_semantics_changed')
             if action=='delete' and any(host_id in targets for targets in config.edges.values()):raise HostSettingsError('host_is_jump_dependency')
-            try:_Candidate(selected.root,source,candidate).check()
+            try:committed=_Candidate(selected.root,source,candidate).check()
             except ConfigError:raise HostSettingsError('candidate_configuration_invalid') from None
             # Recheck every source immediately before committing; non-cooperating writers
             # are not an OS-level lock, and must not be silently overwritten.
@@ -182,7 +189,10 @@ def mutate(installation,*,profile,action,host_id,expected_revision,changes=None,
                      'backup_id':backup_id,'backup_kind':'pre-change','changed_at':datetime.now(timezone.utc).isoformat(),'remote_effects':False}
             _atomic(backup/'receipt.json',(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n').encode())
             _atomic(source,candidate.encode('utf-8'))
-            return dict(receipt,configuration_changed=True)
+            cleanup = 'not_needed'
+            if action=='delete' or (action=='update' and 'users' in clean):
+                cleanup = host_secrets.cleanup_after_write(config, committed)
+            return dict(receipt,configuration_changed=True,secret_cleanup=cleanup)
 
 def main():
     import argparse,sys

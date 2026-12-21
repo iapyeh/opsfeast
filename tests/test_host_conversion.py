@@ -195,3 +195,70 @@ hosts:
         self.assertEqual(privilege_password(config, 'server', 'bob', 'sudo', 'bob')[0], 'synthetic-F')
         self.assertEqual(privilege_password(config, 'server', 'bob', 'su', 'alice')[0], 'synthetic-G')
         self.assertEqual(original, self.entry.read_bytes())
+
+    def test_account_and_host_cleanup_only_after_commit(self):
+        from opsfeast import host_settings, secret_management
+        batch = self.apply('hosts/extra.yaml')['backup_id']
+        store = self.root / '.opsfeast-secrets'
+        key = self.root.parents[2] / '.opsfeast-host-keys' / batch
+        inventory = secret_management.inventory(self.code, 'main')
+        records = {(row['user'], row['field']): store / row['reference'] for row in inventory['rows']}
+        def edit(**kwargs):
+            return host_settings.mutate(self.code, profile='main', host_id='server',
+                                        expected_revision=self.preview()['revision'], **kwargs)
+        with self.assertRaises(ConfigError):
+            edit(action='update', changes={'users': {'root': None, 'missing': None}})
+        self.assertTrue(all(path.exists() for path in records.values()))
+        result = edit(action='update', changes={'users': {'root': None}})
+        self.assertEqual(result['secret_cleanup'], 'removed')
+        for (user, _), path in records.items():
+            self.assertEqual(path.exists(), user != 'root')
+        self.assertTrue(key.exists())
+        self.assertTrue((store / batch / 'original').exists())
+        edit(action='delete', confirmation='server')
+        self.assertFalse(any(path.exists() for path in records.values()))
+        self.assertTrue(key.exists())
+        self.assertTrue((store / batch / 'original').exists())
+
+    def test_forget_login_keeps_separate_credentials_and_other_references(self):
+        from opsfeast import host_settings, secret_management
+        self.apply()
+        row = secret_management.inventory(self.code, 'main')['rows'][0]
+        record = self.root / '.opsfeast-secrets' / row['reference']
+        self.extra.write_text(self.extra.read_text().replace("'synthetic-C'", '{secret: "'+row['reference']+'"}'))
+        def edit(host, users):
+            return host_settings.mutate(self.code, profile='main', action='update', host_id=host,
+                                        expected_revision=self.preview()['revision'], changes={'users': users})
+        self.assertEqual(secret_management.inventory(self.code, 'main')['rows'][0]['uses'], 2)
+        edit('jump', {'alice': {'sudo': True, 'forget_password': True}})
+        account = Validator(self.root).check().hosts['jump']['users']['alice']
+        self.assertNotIn('password', account)
+        self.assertEqual(account['sudo-password'], 'false')
+        self.assertTrue(record.exists())
+        with self.assertRaisesRegex(ConfigError, 'account_password_not_found'):
+            edit('jump', {'alice': {'sudo': True, 'forget_password': True}})
+        edit('server', {'bob': None})
+        self.assertFalse(record.exists())
+
+    def test_cleanup_failure_keeps_committed_change_and_reports_warning(self):
+        from opsfeast import host_settings
+        self.apply()
+        unlink = Path.unlink
+        def fail_record(path, **kwargs):
+            if '.opsfeast-secrets' in path.parts:
+                raise PermissionError
+            return unlink(path, **kwargs)
+        with patch.object(Path, 'unlink', fail_record):
+            result = host_settings.mutate(self.code, profile='main', action='update', host_id='jump',
+                    expected_revision=self.preview()['revision'], changes={'users': {'alice': None}})
+        self.assertEqual(result['secret_cleanup'], 'unconfirmed')
+        self.assertNotIn('alice', Validator(self.root).check().hosts['jump']['users'])
+
+    def test_cleanup_refuses_a_changed_post_commit_snapshot(self):
+        batch = self.apply()['backup_id']
+        before = Validator(self.root).check()
+        self.entry.write_text('hosts: {}')
+        candidate = Validator(self.root).check()
+        self.entry.write_text('hosts: {other: {connection: {local: true}}}')
+        self.assertEqual(host_secrets.cleanup_after_write(before, candidate), 'unconfirmed')
+        self.assertTrue((self.root / '.opsfeast-secrets' / batch / '0').exists())
