@@ -47,7 +47,14 @@ repair historical observations or authorize fresh collection. Partial terminal
 summaries list exact incomplete properties; inspect the printed result ID locally.
 
 
-For real Web/CLI host creation, group autocomplete/updates and confirmed configuration deletion, use [host settings 0.3.0](../../docs/web-hosts.md). Reuse `opsfeast.host_settings.inspect/mutate` or its JSON CLI; require explicit profile/revision and deletion confirmation. For account declarations, `changes.users` normally adds/updates `{"sudo": BOOLEAN}` or removes an entry with null; preserve hidden credentials through the shared patch service. The snapshot lists only explicitly declared accounts, separately from `login_user`. No connection, password editing or recipe-variable editing is performed. Preserve private source backups and fail on unsupported aliases.
+For real Web/CLI host creation, group autocomplete/updates and confirmed configuration deletion, use [host settings 0.3.0](../../docs/web-hosts.md). Reuse `opsfeast.host_settings.inspect/mutate` or its JSON CLI; require explicit profile/revision and deletion confirmation. For account declarations, `changes.users` normally adds/updates `{"sudo": BOOLEAN}` or removes an entry with null; preserve hidden credentials through the shared patch service. The snapshot lists only explicitly declared accounts, separately from `login_user`. The account patch never connects or accepts password values or recipe variables.
+Preserve private source backups and fail on unsupported aliases.
+
+For local password changes, direct the human to the host's
+[account editor](../../docs/web-hosts.md#account-declarations-030) under **設定 → 已宣告帳號 → 編輯**.
+Keep credentials private in Web. **密碼已儲存** confirms an independent write.
+Closing or cancelling cannot undo it. **儲存變更** applies pending sudo or
+password removal choices only. If refresh fails, reload before retrying.
 
 For an explicitly authorized SSH key migration, confirm the operator has verified
 key login. Inspect `has_password` and preserve the current sudo policy. For
@@ -443,4 +450,4 @@ missing/failed/unparsed/ambiguous/stale evidence stays unknown. Inspect stage,
 retention and linked report receipts. No host execution or remediation follows
 from source inspection, download or offline reporting.
 
-*Last modified: 2026-12-20 13:55:48*
+*Last modified: 2026-12-21 15:50:29*

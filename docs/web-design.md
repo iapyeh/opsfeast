@@ -123,10 +123,14 @@ keep their existing contracts. Do not open live sessions merely for visual revie
 
 The host **設定** page now includes account-declaration add/edit/remove through
 [host settings 0.3.0](web-hosts.md#account-declarations-030). Existing account names
-are read-only. Edits preserve passwords by default. For saved account passwords, pair the unchecked **不儲存密碼** option with visible SSH key guidance. Use revisions
+are read-only. Edits preserve passwords by default. For saved account passwords, use mutually exclusive radio options for keeping or removing the password. Show the selected actions or SSH key guidance. Keep separate privilege credentials outside this choice. Use revisions
 and private backups. Creation defaults sudo off in the Web form. Removal is a
 separate dialog and removes that declaration's private settings, not the remote
-OS account or connection identity. Password/rename editing is not offered.
+OS account or connection identity. Account names cannot be changed. In the edit dialog,
+group saved credentials under **帳號密碼**. Reuse the verified Secrets dialog
+for reveal, copy and writes. Report **密碼已儲存** in that section. Only pending
+sudo or password removal changes expose **儲存變更** and **取消**. Otherwise
+show **關閉**. Neither closing nor cancelling reverses a saved password.
 Do not test mutations against real host configuration for visual verification.
 
 UI text stays in its existing Traditional Chinese locale catalogs; source
@@ -207,4 +211,4 @@ synthetic tests. The exact-plan page was inspected without creating or executing
 work. Live command execution and mobile/tablet verification were outside scope.
 The existing Web service was restored on its saved endpoint and returned HTTP 200.
 
-*Last modified: 2026-12-20 13:55:48*
+*Last modified: 2026-12-21 15:48:59*

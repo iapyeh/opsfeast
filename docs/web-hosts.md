@@ -313,8 +313,9 @@ fallback; it is not evidence of a remote identity.
 The Web form exposes common connection fields. Raw proxy commands/environments,
 inline jumps, passwords and arbitrary variables are not returned or accepted by
 this service. Existing values remain in the original document. Declared accounts
-support creation, sudo-policy updates and removal as described below. Password,
-account rename and recipe-parameter editing remain outside this interface. The actual host tabs never substitute synthetic run logs
+support creation, sudo-policy updates and removal as described below. The Web
+editor uses separate verified Secrets requests for password actions. Account
+renaming and recipe-parameter editing remain outside this interface. The actual host tabs never substitute synthetic run logs
 or inventories. Saved reference IPs come from `profile.hosts.reference_ips`, retain
 observation time and unknown/empty states, and never select a connection endpoint.
 Full inventory rendering remains unimplemented. The Console tab reads saved
@@ -326,7 +327,9 @@ On a host's **設定** page, **已宣告帳號** provides **新增帳號宣告**
 and **移除宣告**. Enter a new account name and choose its sudo policy; new Web
 account forms default sudo off. Editing an existing declaration keeps its name
 read-only and updates its sudo Boolean. If the account has a password field,
-choose **不儲存密碼** only after verifying SSH key login independently. Save
+the default **儲存帳號密碼** option exposes the password actions. Select
+**不儲存密碼（改用 SSH 金鑰）** only after verifying key login independently.
+Switching back before saving cancels removal. Save
 removes the local account password field, including a literal or empty string.
 This is a one-time removal, not a permanent storage restriction. It does not
 set up a key or change a remote credential. Privilege operations relying on
@@ -336,6 +339,24 @@ and host before submission. Focus returns to the account section after success;
 validation/conflict errors retain the draft and do not change the displayed list.
 The connection account is displayed separately. Removing a declaration does not
 change `connection.user` or remove the OS account from the managed host.
+
+In **編輯 → 帳號密碼**, choose **顯示** to reveal an existing Secret for up to
+30 seconds and optionally copy it. Choose **修改** to replace it. If the account
+password field is absent, choose **新增密碼**. Existing separate privilege
+credentials appear with their own labels. Shared records cannot be edited here.
+Convert literal passwords through the Hosts page first. Opening the editor
+loads metadata only. Each credential operation uses the same administrator
+verification and [Secrets rules](#manage-host-secrets-010) as the full list.
+
+Confirming a password change saves it immediately, separately from the account
+draft. The password section reports **密碼已儲存**. Closing or cancelling the
+editor does not undo that write. The editor shows only **關閉** until the sudo
+policy differs or **不儲存密碼** is selected. Choose **儲存變更** to apply those
+pending changes or **取消** to discard them. Restoring the original choices
+returns the footer to **關閉**. If a password was saved but the settings
+refresh failed, reload before saving other changes. Check any cleanup warning
+separately. If a write cannot be confirmed, reload and check the current
+settings before trying again.
 
 The shared `inspect` snapshot and success receipts now use `schema_version: 0.3.0`.
 `hosts[].users` contains only explicitly declared host `users` entries; an inferred
@@ -526,4 +547,4 @@ later removed. Viewing history does not verify the host's present health.
 
 The host detail now includes a **主機筆記** tab with real shared profile-local notes, search, add/edit and confirmed delete. See [host notes 0.1.0](host-notes.md) for UUID/source/timestamp, CLI/API, concurrency and merge semantics. These notes are independent of configuration backups and preserved Vault README files.
 
-*Last modified: 2026-12-20 13:55:48*
+*Last modified: 2026-12-21 15:48:59*

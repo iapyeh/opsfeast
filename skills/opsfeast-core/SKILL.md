@@ -97,7 +97,14 @@ Empty text clears; stale revisions require reload/review, not blind retry. Prese
 names, roots, Namespace and default selection. No host connection is needed.
 
 
-For real Web/CLI host creation, group autocomplete/updates and confirmed configuration deletion, use [host settings 0.3.0](../../docs/web-hosts.md). Reuse `opsfeast.host_settings.inspect/mutate` or its JSON CLI; require explicit profile/revision and deletion confirmation. For account declarations, `changes.users` normally adds/updates `{"sudo": BOOLEAN}` or removes an entry with null; preserve hidden credentials through the shared patch service. Snapshot `users` contains explicit declarations only, separately from `login_user`. No connection, password editing or recipe-variable editing is performed. Preserve private source backups and fail on unsupported aliases.
+For real Web/CLI host creation, group autocomplete/updates and confirmed configuration deletion, use [host settings 0.3.0](../../docs/web-hosts.md). Reuse `opsfeast.host_settings.inspect/mutate` or its JSON CLI; require explicit profile/revision and deletion confirmation. For account declarations, `changes.users` normally adds/updates `{"sudo": BOOLEAN}` or removes an entry with null; preserve hidden credentials through the shared patch service. Snapshot `users` contains explicit declarations only, separately from `login_user`. The account patch never connects or accepts password values or recipe variables.
+Preserve private source backups and fail on unsupported aliases.
+
+For local password changes, direct the human to the host's
+[account editor](../../docs/web-hosts.md#account-declarations-030) under **設定 → 已宣告帳號 → 編輯**.
+Keep credentials private in Web. **密碼已儲存** confirms an independent write.
+Closing or cancelling cannot undo it. **儲存變更** applies pending sudo or
+password removal choices only. If refresh fails, reload before retrying.
 
 For an explicitly authorized SSH key migration, confirm the operator has verified
 key login. Inspect `has_password` and preserve the current sudo policy. For
@@ -355,4 +362,4 @@ agent-control authority. Keep private stdin open for `--agent-control`; use defa
 browser-only manual mode for an already configured administrator. No connections,
 recipes, software installation or reboot persistence are authorized by this helper.
 
-*Last modified: 2026-12-20 13:55:48*
+*Last modified: 2026-12-21 15:50:29*

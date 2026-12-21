@@ -1413,6 +1413,21 @@ footer { color:var(--ui-muted); border-color:var(--ui-border); gap:16px; flex-wr
 .unlock-row .button { flex-shrink:0; align-self:end; margin:0; }
 .managed-host-form { max-width:1100px; }
 .host-delete-zone { max-width:1100px; border-color:#d8b5ac!important; }
+#account-passwords { margin:14px 0; padding-top:12px; border-top:1px solid var(--ui-border); }
+#account-password-title { padding:0; margin:0 0 8px; font-size:1rem; font-weight:650; }
+.account-storage { min-width:0; margin:0; padding:0; border:0; }
+.account-option { padding:10px 12px; border:1px solid var(--ui-border); border-left:4px solid var(--ui-border); }
+.account-option + .account-option { margin-top:10px; }
+.account-option:has(input:checked:not([hidden])) { border-left-color:var(--ui-accent); background:var(--ui-subtle); }
+#account-passwords .draft-toggle { margin:0; cursor:pointer; }
+#account-passwords input[type=radio] { width:18px; margin:0; }
+#account-keep-body,#account-passwords #account-forget-hint { margin:6px 0 0 26px; }
+#account-keep-label[hidden] + #account-keep-body { margin:0; }
+#account-passwords #account-keep-hint { margin-bottom:0; }
+#account-privileges { margin-top:12px; padding-top:8px; border-top:1px solid var(--ui-border); }
+#account-password-status:empty { display:none; }
+.account-credential { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; padding:5px 0; }
+#account-passwords .field-hint { margin:4px 0 10px; }
 .host-account-list { margin-top:20px; }
 .host-account-list .roadmap-table td:last-child { width:210px; }
 .host-account-actions { display:flex; gap:8px; flex-wrap:wrap; }

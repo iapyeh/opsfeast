@@ -1,5 +1,5 @@
 For OpsFeast Web page design, implementation and review, read
-[OpsFeast Web design 0.1.2](opsfeast-web-design/SKILL.md). Use the Settings
+[OpsFeast Web design 0.1.3](opsfeast-web-design/SKILL.md). Use the Settings
 home example for GOV.UK reading order, compact comparisons and W2UI selection.
 Review [task links and recovery guidance](opsfeast-web-design/SKILL.md#keep-links-relevant-to-the-task).
 Follow the required form layout and the host editor example for input alignment.
@@ -438,4 +438,4 @@ for ordered Agent/Python stages, including a threaded System configuration
 Inventory stage. Agent stages explicitly record their progress and hand off
 through the original execution ID.
 
-*Last modified: 2026-12-20 13:55:48*
+*Last modified: 2026-12-21 15:48:59*

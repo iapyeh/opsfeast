@@ -13,13 +13,14 @@ class Element {
       const button=new Element();button.dataset[camel]=match[1];this.nodes[selector+':'+match[1]]=button;return button;
     });
   }
+  replaceChildren(){this.innerHTML='';}
   focus(){this.focused=true;}
   showModal(){this.open=true;}
   close(){this.open=false;}
 }
-function fixture(request){
+function fixture(request,inventory=async()=>({rows:[],available:[],revision:"rev1"})){
   const root=new Element(),revisions=[];
-  mountHostAccounts(root,{profile:'prod&qa',host:{host_id:'web-01',login_user:'login',users:[{name:'operator',sudo:true,has_password:true}]},l,e,request,getRevision:()=>revisions.at(-1)||'rev1',onSaved:value=>revisions.push(value)});
+  mountHostAccounts(root,{profile:'prod&qa',host:{host_id:'web-01',login_user:'login',users:[{name:'operator',sudo:true,has_password:true}]},l,e,request:(path,options)=>path.endsWith('/secrets/list')?inventory():request(path,options),getRevision:()=>revisions.at(-1)||'rev1',onSaved:value=>revisions.push(value)});
   return {root,revisions,$:id=>root.querySelector('#'+id)};
 }
 test('account changes are narrow and escaped rows keep names as inert data',()=>{
@@ -89,4 +90,122 @@ test('forget is opt-in on existing credentials only, with SSH key guidance',asyn
   assert.match($('account-status').textContent,/清理/);
   root.nodes['[data-account-edit]:operator'].onclick();
   assert.equal($('account-forget-field').hidden,true);
+});
+
+test('account passwords show only matching bindings, distinguish missing and shared records and reject stale scope',async()=>{
+  const row={host:'web-01',user:'operator',field:'password',source:'hosts.yaml',uses:1};
+  let state={revision:'rev1',rows:[row,{...row,user:'other'},{...row,host:'other'}],available:[]};
+  const {root,$}=fixture(()=>assert.fail('no credential request'),async()=>state);
+  const open=async()=>{
+    root.nodes['[data-account-edit]:operator'].onclick();
+    await new Promise(resolve=>setImmediate(resolve));
+    return $('account-password-actions').innerHTML;
+  };
+  const first=await open();
+  assert.equal(first.match(/data-operation="reveal"/g).length,1);
+  assert.match(first,/data-operation="update"/);
+  state.rows=[{...row,uses:2}];
+  assert.doesNotMatch(await open(),/data-operation="update"/);
+  state.rows=[];
+  assert.match(await open(),/轉換明文密碼/);
+  state.available=[row];
+  assert.match(await open(),/data-operation="add"/);
+  state.revision='other';
+  assert.equal(await open(),'');
+  assert.equal($('account-password-status').textContent,l.errors.revision_conflict);
+});
+
+function checkFooter($,dirty){
+  assert.equal($('account-save').hidden,!dirty);
+  if(dirty)assert.equal($('account-save').textContent,'儲存變更');
+  assert.equal($('account-cancel').textContent,dirty?'取消':'關閉');
+}
+
+test('restoring both original choices leaves only Close and prevents implicit submission',async()=>{
+  let writes=0;
+  const {root,$}=fixture(async()=>{writes++;});
+  root.nodes['[data-account-edit]:operator'].onclick();
+  checkFooter($,false);
+  $('account-sudo').checked=false;$('account-sudo').onchange();
+  checkFooter($,true);
+  $('account-forget').checked=true;$('account-forget').onchange();
+  $('account-sudo').checked=true;$('account-sudo').onchange();
+  checkFooter($,true);
+  $('account-forget').checked=false;$('account-keep').onchange();
+  checkFooter($,false);
+  await $('account-form').onsubmit({preventDefault(){}});
+  assert.equal(writes,0);
+  $('account-cancel').onclick();
+  assert.equal($('account-dialog').open,false);
+  $('account-add').onclick();
+  assert.equal($('account-save').hidden,false);
+  assert.equal($('account-cancel').textContent,'取消');
+});
+
+for(const scenario of ['clean','pending','refresh failure','concurrent edit','add'])test('password save: '+scenario,async t=>{
+  const dirty=scenario==='pending'||scenario==='refresh failure'||scenario==='concurrent edit';
+  const operation=scenario==='add'?'add':'update';
+  const old={window:globalThis.window,document:globalThis.document};
+  t.after(()=>Object.assign(globalThis,old));
+  globalThis.window=globalThis.document={addEventListener(){}};
+  const row={host:'web-01',user:'operator',field:'password',source:'hosts.yaml',uses:1};
+  let revision='rev1';
+  const calls=[];
+  const {root,$,revisions}=fixture(async(path,options)=>{
+    if(path.startsWith('/api/v1/hosts?')){
+      if(scenario==='refresh failure')throw new Error('offline');
+      return {revision,hosts:[{host_id:'web-01',users:[{name:'operator',sudo:scenario!=='concurrent edit'}]}]};
+    }
+    calls.push([path,JSON.parse(options.body)]);
+    if(path.endsWith('/'+operation)){
+      revision='rev2';
+      return {previous_record:scenario==='refresh failure'?'unconfirmed':'removed'};
+    }
+    return {configuration_changed:true,revision:'rev3'};
+  },async()=>operation==='add'&&revision==='rev1'?
+    {revision,rows:[],available:[row]}:{revision,rows:[row],available:[]});
+  root.nodes['[data-account-edit]:operator'].onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  if(dirty){$('account-sudo').checked=false;$('account-sudo').onchange();}
+  const form=root.querySelector('.secret-dialog').querySelector('form');
+  form.elements={admin:{value:'demo-admin'},value1:{value:'demo-new'},value2:{value:'demo-new'}};
+  $('account-password-actions').onclick({target:{closest:()=>({dataset:{credential:'0',operation}})}});
+  await form.onsubmit({preventDefault(){}});
+  assert.deepEqual(calls[0],['/api/v1/secrets/'+operation,{profile:'prod&qa',expected_revision:'rev1',host:'web-01',user:'operator',field:'password',password:'demo-new',admin_password:'demo-admin'}]);
+  assert.equal($('account-dialog').open,true);
+  checkFooter($,dirty);
+  if(scenario==='refresh failure'||scenario==='concurrent edit'){
+    const status=$('account-password-status').textContent;
+    assert.ok(status.includes(l.passwordRefreshFailed));
+    if(scenario==='refresh failure')assert.ok(status.includes(l.cleanupWarning));
+    assert.deepEqual(revisions,[]);
+    assert.equal($('account-password-actions').innerHTML,'');
+    return;
+  }
+  assert.deepEqual(revisions,['rev2']);
+  assert.match($('account-password-actions').innerHTML,/data-operation="update"/);
+  assert.equal($('account-password-status').textContent,'密碼已儲存');
+  if(!dirty){$('account-cancel').onclick();assert.equal(calls.length,1);return;}
+  await $('account-form').onsubmit({preventDefault(){}});
+  assert.deepEqual(calls[1],['/api/v1/hosts',{profile:'prod&qa',host_id:'web-01',expected_revision:'rev2',changes:{users:{operator:{sudo:false}}}}]);
+});
+
+test('storage choices show only the selected login controls and leave privilege passwords accessible',async()=>{
+  const login={host:'web-01',user:'operator',field:'password',uses:1};
+  const {root,$}=fixture(()=>assert.fail('switching choices cannot write'),async()=>({
+    revision:'rev1',rows:[login,{...login,field:'sudo-password'}],available:[]
+  }));
+  root.nodes['[data-account-edit]:operator'].onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(root.innerHTML.match(/type="radio" name="storage"/g).length,2);
+  for(const forget of [false,true,false]){
+    $('account-keep').checked=!forget;
+    $('account-forget').checked=forget;
+    $(forget?'account-forget':'account-keep').onchange();
+    checkFooter($,forget);
+    assert.equal($('account-keep-body').hidden,forget);
+    assert.equal($('account-forget-hint').hidden,!forget);
+    assert.equal($('account-privileges').hidden,false);
+    assert.match($('account-privileges').innerHTML,/權限提升密碼/);
+  }
 });

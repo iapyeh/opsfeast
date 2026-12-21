@@ -2,7 +2,7 @@
 name: opsfeast-web-design
 description: Design, implement or review OpsFeast Web pages using GOV.UK information hierarchy and W2UI 2.0 for interactive data. Use for navigation, settings, operational forms, data grids and responsive layout. Excludes host operations and general website branding.
 metadata:
-  version: "0.1.2"
+  version: "0.1.3"
 ---
 
 # OpsFeast Web design
@@ -98,6 +98,14 @@ and [fieldset](https://design-system.service.gov.uk/components/fieldset/) guidan
 - Place Save and Cancel together at the end of the edit task. Keep deletion
   separate with its own scope and confirmation. Keep local actions such as
   adding a group beside the relevant field.
+- Group mutually exclusive choices in one radio group. Show only the selected
+  option's controls and guidance. Keep independent actions outside that group.
+- In an existing-record editor, compare the draft with the saved values.
+  Show Close alone when unchanged, including after reverting edits. Offer
+  Save changes and Cancel only for pending changes. Guard implicit submission
+  too. Report independent writes beside their controls and preserve any
+  unrelated draft. Test both states as in the
+  [host account editor](../../docs/web-hosts.md#account-declarations-030).
 - Keep comparable records in tables and preserve W2UI behavior. Never use
   a table to position form controls.
 - Verify create and edit states at desktop and narrow widths. Measure the
@@ -122,4 +130,4 @@ Ensure each action remains attached to its subject when wrapped. Use synthetic
 fixtures for screenshots. For Chrome automation keep HOME unchanged and use
 an isolated browser profile. Explain what was verified and what remains untested.
 
-*Last modified: 2026-12-20 12:24:23*
+*Last modified: 2026-12-21 15:48:59*

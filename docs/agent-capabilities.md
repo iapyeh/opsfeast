@@ -219,7 +219,10 @@ marked external data. No automatic format migration or independent backup is imp
 
 Route a human administrator to [single-file host transfer 0.1.0](web-hosts.md#single-file-host-transfer-010) on /hosts to export or preview and import hosts.yaml. This uses the active default Profile and requires human reauthentication. No agent or Recipe interface can request a password download.
 
-Route the human to [Secrets management 0.1.0](web-hosts.md#manage-host-secrets-010) at `/hosts?view=secrets` for a masked inventory, reference search, per-record reveal/copy, changes and integrity checks. No general agent or Recipe reveal service is available. Keep passwords out of tools and rely on Core credential selection.
+Route the human to [Secrets management 0.1.0](web-hosts.md#manage-host-secrets-010) at `/hosts?view=secrets` for a masked inventory, reference search, per-record reveal/copy, changes and integrity checks. For one declared account, direct the administrator to the host's
+[account editor](web-hosts.md#account-declarations-030) under **設定 → 已宣告帳號 → 編輯**.
+Password writes take effect immediately and independently of pending account changes.
+No general agent or Recipe reveal service is available. Keep passwords out of tools and rely on Core credential selection.
 
 ## Encrypted host credentials
 
@@ -1088,4 +1091,4 @@ exclude these operations. Web, CLI and staged Agent runs use the same exact-ID r
 [CLI failure contract](cli.md#recipe-host-restrictions). No Recipe-side import
 is required. The checkout validator is internal.
 
-*Last modified: 2026-12-20 13:55:48*
+*Last modified: 2026-12-21 15:48:59*
