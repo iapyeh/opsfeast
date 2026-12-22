@@ -5,7 +5,14 @@ stdin. Show reader_url before connect, send direct worker controls and read
 `output` by block ID. Reuse chat scope even when agent_control_available is false.
 Keep Web running. External agents still require reviewed plans.
 
-**External Console 0.6.0** — Share `/assets/agent.md` from the current Web
+**External file transfer 0.7.0** — Use the [file skill](../skills/opsfeast-console-files/SKILL.md)
+and the standalone client's `--upload SOURCE` or `--download DESTINATION`.
+GET `/api/v1/agent/consoles/capabilities` returns the same handbook as
+submission. Check `allowed` in grant status. One manually reviewed login
+transfer supports a new file up to 4 MiB on a POSIX host with python3.
+Check size, SHA-256 and cleanup. Never replay an uncertain transfer.
+
+**External Console 0.7.0** — Share `/assets/agent.md` from the current Web
 origin via `/docs?guide=agent`. Use the [HTTP contract](../web/assets/agent.md)
 or the [optional Python 3.11+ client](../web/assets/console_client.py).
 For example, request login-only `hostname` with `POST /api/v1/agent/consoles`.
@@ -1091,4 +1098,4 @@ exclude these operations. Web, CLI and staged Agent runs use the same exact-ID r
 [CLI failure contract](cli.md#recipe-host-restrictions). No Recipe-side import
 is required. The checkout validator is internal.
 
-*Last modified: 2026-12-21 15:48:59*
+*Last modified: 2026-12-22 09:40:55*

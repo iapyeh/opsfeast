@@ -12,7 +12,10 @@ stdin. Show reader_url before connect, send direct worker controls and read
 `output` by block ID. Reuse chat scope even when agent_control_available is false.
 Keep Web running. External plans require human review by default.
 
-For a project outside this checkout, use [external Console 0.6.0](../web/assets/agent.md)
+For a reviewed upload or download, follow the [file skill 0.7.0](opsfeast-console-files/SKILL.md).
+It covers the standalone client, HTTP calls, limits and receipt verification.
+
+For a project outside this checkout, use [external Console 0.7.0](../web/assets/agent.md)
 through the [interactive skill](opsfeast-interactive/SKILL.md). Humans can
 copy the current origin and prompt from `/docs?guide=agent`. Individual human review is the default.
 Keep the returned `session_id` for this task. After cleanup, include it in
@@ -438,4 +441,4 @@ for ordered Agent/Python stages, including a threaded System configuration
 Inventory stage. Agent stages explicitly record their progress and hand off
 through the original execution ID.
 
-*Last modified: 2026-12-21 15:48:59*
+*Last modified: 2026-12-22 09:40:55*

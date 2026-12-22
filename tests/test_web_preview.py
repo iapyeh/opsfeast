@@ -44,6 +44,22 @@ class WebPreviewTests(unittest.IsolatedAsyncioTestCase):
         body = b"".join(m.get("body", b"") for m in messages if m["type"] == "http.response.body")
         return response["status"], dict(response["headers"]), body
 
+    async def test_external_handbook_links(self):
+        from opsfeast.web.app import create_app
+        app = create_app(data_root=self.root)
+        status, _, raw = await self.request('/api/v1/agent/consoles/capabilities', app=app)
+        self.assertEqual(status, 200)
+        book = json.loads(raw)
+        self.assertEqual(book['version'], '0.7.0')
+        for url in [book['guide'], book['client'], *book['skills'].values()]:
+            path, _, fragment = url.partition('#')
+            code, _, content = await self.request(path, app=app)
+            self.assertEqual(code, 200, url)
+            if fragment:
+                self.assertIn(('## ' + fragment.replace('-', ' ')).encode(), content.lower())
+            if url == book['skills']['files']:
+                self.assertIn('--download', json.loads(content)['content'])
+
     async def test_pages_and_local_assets(self):
         from opsfeast.web.app import PAGES
         for path in PAGES:
@@ -67,7 +83,7 @@ class WebPreviewTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.request(route))[0], 200)
         status, _, guide = await self.request('/assets/agent.md')
         self.assertEqual(status, 200)
-        self.assertIn(b'OpsFeast external Console 0.6.0', guide)
+        self.assertIn(b'OpsFeast external Console 0.7.0', guide)
         self.assertNotIn(str(self.root).encode(), guide)
         self.assertEqual((await self.request('/assets/agent.md', 'POST'))[0], 405)
 

@@ -35,6 +35,10 @@ function mountInstructions(container, {copy, e, origin}) {
   const url = new URL('/assets/agent.md', origin).href;
   const prompt = copy.prompt.replace('{url}', url);
   const example = copy.example.replace('{url}', url);
+  const samples = {url, prompt, example, upload:copy.uploadExample.replace('{url}', url),
+    download:copy.downloadExample.replace('{url}', url)};
+  const selectors = {url:'.agent-prompt a', prompt:'.agent-check', example:'.agent-example',
+    upload:'.agent-upload', download:'.agent-download'};
   container.innerHTML = `
       <section class="panel">
         <h2>${e(copy.next)}</h2><p>${e(copy.scope)}</p>
@@ -48,6 +52,14 @@ function mountInstructions(container, {copy, e, origin}) {
         <a class="button" href="${e(reviewList)}">${e(copy.tabs.review)} →</a>
       </section>
       <section class="panel">
+        ${['upload','download'].map(key => `
+          <details><summary>${e(copy[key])}</summary>
+            <blockquote class="agent-${key}">${e(samples[key])}</blockquote>
+            <div class="agent-actions">
+              <button class="button" type="button" data-copy="${key}">${e(copy.copyExample)}</button>
+              <span role="status"></span>
+            </div>
+          </details>`).join('')}
         <details><summary>${e(copy.send)}</summary>
           <p>${e(copy.check)}</p>
           <blockquote class="agent-check">${e(prompt)}</blockquote>
@@ -62,15 +74,15 @@ function mountInstructions(container, {copy, e, origin}) {
   for (const button of container.querySelectorAll('[data-copy]')) {
     button.addEventListener('click', async () => {
       const isUrl = button.dataset.copy === 'url';
-      const isExample = button.dataset.copy === 'example';
+      const key = button.dataset.copy;
       const status = button.parentElement.querySelector('[role="status"]');
       try {
-        await navigator.clipboard.writeText(isUrl ? url : isExample ? example : prompt);
+        await navigator.clipboard.writeText(samples[key]);
         status.textContent = isUrl ? copy.urlDone : copy.done;
       } catch {
         status.textContent = copy.manual;
         const range = document.createRange();
-        range.selectNodeContents(container.querySelector(isUrl ? '.agent-prompt a' : isExample ? '.agent-example' : '.agent-check'));
+        range.selectNodeContents(container.querySelector(selectors[key]));
         const selection = window.getSelection();
         selection.removeAllRanges();
         selection.addRange(range);

@@ -8,7 +8,7 @@ publishes directly to the running installation's record store. Open reader_url
 before connecting. Use the worker's `output` control with stdout_block or
 stderr_block and next_offset. Never forward output a second time.
 
-For [external Console 0.6.0](../../web/assets/agent.md), the Web worker
+For [external Console 0.7.0](../../web/assets/agent.md), the Web worker
 creates or continues the task river on approval. Show its reader_url before connect.
 Read completed command output by grant-scoped block ID and byte offset.
 Do not create a second river, forward the same text manually, or use a
@@ -22,6 +22,10 @@ confirmed cleanup using the original in-memory task_token and unchanged
 account. The initial deadline still applies. Without that credential use
 human review. Never expose either token. Never silently start a separate record
 on a continuation error or replay prior commands.
+
+For [file plans](../opsfeast-console-files/SKILL.md), record the remote path,
+direction and receipt in the same task. Never forward file contents into
+a command, output block or note. A download release cannot prove local storage.
 
 For an external task, [submit one host note](../../web/assets/agent.md#submit-a-host-note)
 after confirmed cleanup using the grant token and `POST /api/v1/agent/consoles/{id}/host-note`
@@ -160,4 +164,4 @@ Historical readers provide no secret field. Old workers must be replaced and the
 Web service restarted after this update; preserve existing records and reconcile
 active work before doing so. No automatic reconnect or program replay exists.
 
-*Last modified: 2026-12-19 11:44:18*
+*Last modified: 2026-12-22 09:40:55*

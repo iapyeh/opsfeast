@@ -83,6 +83,113 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(.05)
         self.fail((data, [b['head'] for b in self.records.snapshot(self.sid)['blocks']]))
 
+    @contextmanager
+    def connect(self, host):
+        from sshscript import Session
+        self.opened += 1
+        from contextlib import closing
+        with closing(Session()) as session:
+            yield SimpleNamespace(session=session)
+
+    def file_plan(self, direction='download', data=b''):
+        import hashlib
+        spec = dict(direction=direction, path=str(self.root.resolve() / "file ' ; $ 中文"))
+        if direction == 'download':
+            spec.update(max_bytes=4194304)
+        else:
+            spec.update(size=len(data), sha256=hashlib.sha256(data).hexdigest())
+        return {k:v for k,v in dict(PLAN, transfer=spec).items() if k != 'commands'}
+
+    async def test_file_boundaries(self):
+        plan = self.file_plan()
+        for extra in [dict(account='root'), dict(commands=['true']),
+                      *[dict(transfer={**plan['transfer'], **fields}) for fields in (
+                          dict(max_bytes=True), dict(max_bytes=4194305), dict(path='../x'),
+                          dict(path='/a/../b'), dict(path='/a//b'), dict(direction='put'))]]:
+            await self.api(BASE, {**plan, **extra}, expected=422)
+        created = await self.create(plan)
+        self.assertEqual(created['handbook'], await self.api(BASE+'/capabilities', headers=[]))
+        self.assertEqual(created['allowed'], ['close'])
+        await self.api(self.path+'/transfer', {}, expected=409)
+        await self.api(self.review, dict(self.accept, broad=True), self.human, 403)
+        await self.approve()
+        await self.api(self.path+'/transfer', {}, headers=[], expected=401)
+        await self.api(self.path, {'op':'connect'})
+        self.assertIn('download', (await self.wait('ready'))['allowed'])
+        await self.api(self.path, {'op':'run','index':0}, expected=409)
+        await self.api(self.path+'/transfer', {'path':'/other'}, expected=422)
+        await self.api(self.review, {'op':'revoke'}, self.human)
+        await self.api(self.path+'/transfer', {}, expected=409)
+        await self.api(self.path+'/receive', {}, expected=409)
+
+    async def test_file_revocation_discards_download(self):
+        from pathlib import Path
+        plan = self.file_plan()
+        Path(plan['transfer']['path']).write_bytes(b'')
+        await self.create(plan)
+        await self.approve()
+        await self.api(self.path, {'op':'connect'})
+        await self.wait('ready')
+        await self.api(self.path+'/transfer', {})
+        self.assertIn('receive', (await self.wait('ready'))['allowed'])
+        await self.api(self.review, {'op':'revoke'}, self.human)
+        await self.api(self.path+'/receive', {}, expected=409)
+        self.assertEqual((await self.api(self.path))['allowed'], [])
+
+    async def test_file_roundtrip(self):
+        import base64
+        from pathlib import Path
+        data = b'not-in-river\x00\xff\n'
+        encoded = base64.b64encode(data).decode()
+        plan = self.file_plan('upload', data)
+        created = await self.create(plan)
+        await self.approve()
+        await self.api(self.path, {'op':'connect'})
+        self.assertIn('upload', (await self.wait('ready'))['allowed'])
+        for wrong in ('!', 'YWJj'):
+            await self.api(self.path+'/transfer', dict(data=wrong), expected=422)
+        await self.api(self.path+'/transfer', dict(data=encoded))
+        await self.api(self.path+'/transfer', dict(data=encoded), expected=409)
+        status = await self.wait('ready')
+        self.assertEqual(status['results'][0]['size'], len(data))
+        self.assertEqual(Path(plan['transfer']['path']).read_bytes(), data)
+        await self.close_and_wait()
+        self.opened = 0
+        await self.create(dict(self.file_plan(), session_id=created['session_id']))
+        await self.approve()
+        await self.api(self.path, {'op':'connect'})
+        await self.wait('ready')
+        await self.api(self.path+'/transfer', {})
+        status = await self.wait('ready')
+        self.assertIn('receive', status['allowed'])
+        self.assertNotIn(encoded, str(status))
+        await self.api(self.path+'/receive', {}, headers=[], expected=401)
+        self.assertEqual(await self.api(self.path+'/receive', {}), dict(data=encoded))
+        await self.api(self.path+'/receive', {}, expected=409)
+        await self.close_and_wait()
+        history = str(self.records.snapshot(self.sid))
+        for private in ('not-in-river', encoded, created['token']):
+            self.assertNotIn(private, history)
+        self.assertIn(plan['transfer']['sha256'], history)
+
+    async def test_file_no_clobber_links_or_oversize(self):
+        from pathlib import Path
+        from opsfeast.web.console_files import execute
+        from sshscript import Session
+        path = Path(self.file_plan()['transfer']['path'])
+        path.write_bytes(b'keep')
+        from contextlib import closing
+        with closing(Session()) as local:
+            for spec in (self.file_plan('upload')['transfer'],
+                         dict(self.file_plan()['transfer'], max_bytes=3)):
+                with self.assertRaises(Exception):
+                    execute(local, spec, b'')
+            self.assertEqual(path.read_bytes(), b'keep')
+            alias = path.with_name('link')
+            alias.symlink_to(path)
+            with self.assertRaises(Exception):
+                execute(local, dict(self.file_plan()['transfer'], path=str(alias)), b'')
+
     async def test_bash_history_and_output(self):
         await self.create()
         await self.approve()
@@ -365,7 +472,15 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
     async def test_broad_client_keeps_token_private_across_plans(self):
         await self.exercise_client(True)
 
-    async def exercise_client(self, broad):
+    async def test_client_files(self):
+        src, dest = self.root/'source', self.root/'received'
+        src.write_bytes(bytes(range(256)) * 16384)
+        await self.exercise_client(False, self.file_plan('upload', src.read_bytes()), upload=str(src))
+        self.opened = 0
+        await self.exercise_client(False, self.file_plan(), download=str(dest))
+        self.assertEqual(src.read_bytes(), dest.read_bytes())
+
+    async def exercise_client(self, broad, file_plan=None, **options):
         import io
         from web.assets import console_client
         loop = asyncio.get_running_loop()
@@ -400,7 +515,7 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         def emit(**event):
             events.append(event)
 
-        plan = {**PLAN, 'commands':['printf client-ok']}
+        plan = file_plan or {**PLAN, 'commands':['printf client-ok']}
         lines = 'connect\n'
         if not broad:
             lines += json.dumps(dict(title='Note', content='Observed')) + '\n'
@@ -409,13 +524,18 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(console_client, 'build_opener', return_value=SimpleNamespace(open=open_request)), \
                 patch.object(console_client, 'emit', side_effect=emit), \
                 patch.object(console_client.sys, 'stdin', io.StringIO(lines)):
-            code = await asyncio.to_thread(console_client.run, base+'/assets/agent.md', plan, offer_note=not broad)
+            code = await asyncio.to_thread(console_client.run, base+'/assets/agent.md', plan, offer_note=not broad, **options)
         self.assertEqual(code,0,events)
         self.assertIn('review_url',events[0])
         self.assertEqual(events[0]['session_id'], self.sid)
         self.assertIn('session_id', events[0]['session_hint'])
         self.assertIn('reader_url',events[1])
-        self.assertIn('client-ok',str(events))
+        self.assertIn('files', events[0]['handbook']['skills'])
+        if file_plan:
+            self.assertTrue(any(e.get('verified') for e in events))
+            self.assertNotIn('AAECAwQFBgc', str(events))
+        else:
+            self.assertIn('client-ok',str(events))
         self.assertNotIn('Bearer',str(events))
         for credential in private:
             self.assertNotIn(credential, str(events))
@@ -562,6 +682,7 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         await self.close_and_wait()
         header = [(b'authorization', b'Bearer '+first['task_token'].encode())]
         followup = dict(PLAN, session_id=self.sid, purpose='more', commands=['printf next'])
+        await self.api(BASE, dict(self.file_plan(), session_id=self.sid), header, 403)
         listing = await self.api(BASE, headers=self.human)
         self.assertTrue(listing['requests'][0]['broad_active'])
         self.assertNotIn(first['task_token'], str(listing))

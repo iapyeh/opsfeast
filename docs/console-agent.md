@@ -415,7 +415,7 @@ evidence, not proof of current connectivity or sudo policy on a real host.
 
 ## External Console administration
 
-External Console 0.6.0 separates one durable task record from each approved
+External Console 0.7.0 separates one durable task record from each approved
 plan. See the [request and continuation examples](../web/assets/agent.md#keep-one-console-record-per-task).
 Return the server-generated session_id with the first request and include
 it in subsequent plans. The grant id identifies only one review. No record
@@ -426,7 +426,7 @@ For a continuation compare the displayed session_id and open the previous
 history before approving. The self-declared client, resolved Profile name
 and host ID must match the original external record. Verify the actual
 endpoint and commands again. A changed account requires its own review.
-A match provides no proof of client identity. Each grant receives a fresh
+A match provides no proof of client identity. Each command grant receives a fresh
 shell and may read only its own result blocks. The administrator can see
 all approvals, output and cleanup on the same timeline.
 
@@ -435,9 +435,23 @@ to release the record and refresh. external_task_unavailable covers a
 missing record, different binding or unsupported record type. An outdated
 review revision requires a fresh review. No automatic replacement or merge
 occurs. Older records remain readable. The 64 MiB and 100000 event limits
-apply to the entire session. Before deploying 0.6.0 reconcile active work
+apply to the entire session. Before deploying 0.7.0 reconcile active work
 and restart the Web process to load the new API. Refresh browser tabs and
 use the matching standalone client.
+
+### Review a file transfer
+
+Use the [file skill](../skills/opsfeast-console-files/SKILL.md) and the
+[discovery contract](../web/assets/agent.md#discover-the-river-and-skills).
+From **連結 AI Agent → 在其他 Agent 使用** share the current guide URL.
+For example, ask your agent to upload ./report.csv to a new /srv/reports/new.csv
+on web-01 and verify its digest. In **審核與連線** check the actual login,
+direction, exact remote path and upload digest or download ceiling. A download
+discloses data to the caller. Approve only the intended file. Manual approval
+supersedes the previous task delegation. Arbitrary shell commands can also
+move data, so review command scope independently. Check the receipt in the
+river and ask for local verification and cleanup. The server cannot attest
+to a caller's local save. File plans use Core login sessions without a PTY.
 
 ### Review a host note
 
@@ -472,7 +486,7 @@ purpose. A task label or a read-only description imposes no shell restriction.
 The authenticated review decision accepts optional Boolean `broad` (default
 false). The original creation response includes a separate random task_token.
 Only its digest is kept by the server. Follow the
-[0.6.0 submission protocol](../web/assets/agent.md#optional-broad-approval)
+[0.7.0 submission protocol](../web/assets/agent.md#optional-broad-approval)
 for the persistent client and HTTP example. Follow-ups without the credential
 remain pending. An invalid or expired credential returns 403. An incompatible
 record or busy worker returns 409. The reviewed client, session, Profile, host,
@@ -529,4 +543,4 @@ recovery, remote kill guarantee, automated client identity or unrestricted
 shell delegation is provided. See tests/test_external_console.py for local
 Bash, simulated sudo and HTTP authorization coverage.
 
-*Last modified: 2026-12-19 11:44:18*
+*Last modified: 2026-12-22 09:36:26*

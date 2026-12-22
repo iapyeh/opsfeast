@@ -7,6 +7,7 @@ export function reviewPlan(data, c, e) {
   const issue = {external_task_busy:c.sessionBusy, external_task_unavailable:c.sessionUnavailable,
     river_unavailable:c.error}[data.review_issue] || c.unavailable;
   const durations = [[1800,c.halfHour], ...[1,4,8,24].map(h => [h*3600, h+c.hours])];
+  const file = plan.transfer;
   const pending = state === 'pending';
   const live = ['approved','connecting','ready','running'].includes(state);
   const note = data.note_state && data.note_state !== 'none' ? data.note_state : null;
@@ -22,17 +23,22 @@ export function reviewPlan(data, c, e) {
     <p>${e(c.claim)} <bdi>${e(plan.client)}</bdi> · <bdi>${e(plan.purpose)}</bdi></p>
     <p>${target ? e(target.profile+' / '+plan.host+' · '+target.login+'@'+target.hostname) : e(issue)}
       → <strong>${e(plan.account === 'root' ? 'root' : c.login)}</strong></p>
-    <ol>${plan.commands.map(cmd=>`<li><code dir="ltr">${e(cmd)}</code></li>`).join('')}</ol>
-    ${pending ? `<p class="detail-note">${e(c.warning)}</p>` : ''}
+    ${file ? `<h3>${e(c[file.direction])}</h3>
+      <p><code dir="ltr" class="agent-file-value">${e(file.path)}</code></p>
+      <p>${e(file.direction === 'upload' ? c.fileSize : c.fileLimit)} ${e(file.size ?? file.max_bytes)} bytes</p>
+      ${file.sha256 ? `<p>SHA-256 <code class="agent-file-value">${e(file.sha256)}</code></p>` : ''}
+      <p class="detail-note">${e(c.fileWarning)}</p>` :
+      `<ol>${plan.commands.map(cmd=>`<li><code dir="ltr">${e(cmd)}</code></li>`).join('')}</ol>`}
+    ${pending && !file ? `<p class="detail-note">${e(c.warning)}</p>` : ''}
     ${pending && target ? `<label>${e(c.duration)}
       <select data-lease>${durations.map(([seconds,label]) =>
         `<option value="${seconds}"${seconds === 28800 ? ' selected' : ''}>${e(label)}</option>`).join('')}</select>
       </label><p>${e(c.idle)}</p>
-      <label><input type="checkbox" data-broad> <strong>${e(c.broad)}</strong></label>
-      <p class="detail-note">${e(c.broadWarning)}</p>
+      ${file ? '' : `<label><input type="checkbox" data-broad> <strong>${e(c.broad)}</strong></label>
+      <p class="detail-note">${e(c.broadWarning)}</p>`}
       <label><input type="checkbox" data-direct-note> <strong>${e(c.directNote)}</strong></label>
       <p class="detail-note">${e(c.directNoteHelp)}</p>
-      <label><input type="checkbox" data-confirm> ${e(c.confirm)}</label>` : ''}
+      <label><input type="checkbox" data-confirm> ${e(file ? c.fileConfirm : c.confirm)}</label>` : ''}
     ${!pending && data.direct_note ? `<p><strong>${e(c.directNote)}</strong> · ${e(c.thisPlan)}</p>` : ''}
     ${note ? `<h3>${e(c.notes[note])}</h3>` : ''}
     ${data.note_uuid ? `<p><a href="/hosts?profile=${encodeURIComponent(target.profile)}&amp;host=${encodeURIComponent(plan.host)}&amp;view=notes">${e(c.viewNotes)}</a> · ${e(data.note_uuid)}</p>` : ''}
@@ -90,7 +96,7 @@ export async function mountApproval(node, {copy:c, e, authenticated, search}) {
       const body = {op};
       if (op === 'approve') {
         body.revision = data.target.revision;
-        body.broad = node.querySelector('[data-broad]').checked;
+        body.broad = node.querySelector('[data-broad]')?.checked ?? false;
         body.direct_note = node.querySelector('[data-direct-note]').checked;
         body.lease_seconds = Number(node.querySelector('[data-lease]').value);
       } else if (op === 'save_note') {

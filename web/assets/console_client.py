@@ -1,4 +1,11 @@
-"""Optional Python 3.11+ loopback client for OpsFeast external Console 0.6.0."""
+"""Optional Python 3.11+ loopback client for OpsFeast external Console 0.7.0."""
+import argparse
+import base64
+import hashlib
+import os
+import stat
+import tempfile
+from pathlib import Path
 import json
 import re
 import sys
@@ -17,10 +24,62 @@ def emit(**event):
     print(json.dumps(event), flush=True)
 
 
-def run(guide, plan, *, offer_note=False):
+LIMIT = 4 * 1024 * 1024
+
+
+def prepare_file(plan, upload, download):
+    spec = plan.get('transfer')
+    if not spec:
+        if upload or download:
+            raise ValueError('missing transfer')
+        return None
+    if upload and not download and spec['direction'] == 'upload':
+        fd = os.open(upload, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'rb') as source:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise ValueError('regular file required')
+            data = source.read(LIMIT + 1)
+        if len(data) > LIMIT:
+            raise ValueError('file too large')
+        for key, value in [('size', len(data)), ('sha256', hashlib.sha256(data).hexdigest())]:
+            if spec.setdefault(key, value) != value:
+                raise ValueError('upload changed')
+        return data
+    if download and not upload and spec['direction'] == 'download':
+        if os.path.lexists(download) or not Path(download).parent.is_dir():
+            raise ValueError('new destination required')
+        return None
+    raise ValueError('explicit matching file option required')
+
+
+def transfer_file(call, wait, ready, spec, payload, download):
+    body = {} if download else {'data': base64.b64encode(payload).decode()}
+    call(body, '/transfer')
+    status = wait('running')
+    ready(status)
+    result, = status['results']
+    if result['state'] != 'completed' or result['direction'] != spec['direction']:
+        raise RuntimeError('transfer failed')
+    if download:
+        if 'receive' not in status['allowed']:
+            raise RuntimeError('download unavailable')
+        payload = base64.b64decode(call({}, '/receive')['data'], validate=True)
+    if (len(payload) != result['size'] or len(payload) > min(LIMIT, spec.get('max_bytes', LIMIT))
+            or hashlib.sha256(payload).hexdigest() != result['sha256']):
+        raise ValueError('verification failed')
+    if download:
+        with tempfile.NamedTemporaryFile(dir=Path(download).parent) as tmp:
+            tmp.write(payload)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            os.link(tmp.name, download)
+    emit(verified=True, result=result)
+
+
+def run(guide, plan, *, offer_note=False, upload=None, download=None):
     task = {}
     while True:
-        code = run_plan(guide, plan, task, offer_note)
+        code = run_plan(guide, plan, task, offer_note, upload, download)
         if code or not task.get('active'):
             return code
         emit(waiting_for='next_plan_or_done', session_id=task['session_id'])
@@ -34,7 +93,7 @@ def run(guide, plan, *, offer_note=False):
         plan = {**{k: task[k] for k in ('session_id', 'host', 'client', 'account')}, **plan}
 
 
-def run_plan(guide, plan, task, offer_note=False):
+def run_plan(guide, plan, task, offer_note=False, upload=None, download=None):
     if not re.fullmatch(r'http://(?:127\.0\.0\.1|localhost):[0-9]{1,5}/assets/agent\.md', guide):
         raise ValueError('expected loopback guide')
     origin = guide.removesuffix('/assets/agent.md')
@@ -59,15 +118,18 @@ def run_plan(guide, plan, task, offer_note=False):
             emit(state=status['state'], cleanup=status.get('cleanup'))
             raise RuntimeError('console unavailable')
 
+    payload = prepare_file(plan, upload, download)
     if task:
+        if 'transfer' in plan:
+            raise ValueError('file review required')
         headers['Authorization'] = 'Bearer ' + task['task_token']
     grant = call(plan)
     endpoint += '/' + grant['id']
     headers['Authorization'] = 'Bearer ' + grant['token']
     try:
-        if (not grant.get('session_id') or not grant.get('session_hint')
+        if (grant.get('handbook', {}).get('version') != '0.7.0' or not grant.get('session_id') or not grant.get('session_hint')
                 or (offer_note and not grant.get('note_hint'))):
-            emit(id=grant['id'], error='external_console_0.6.0_required',
+            emit(id=grant['id'], error='external_console_0.7.0_required',
                  action='Check the Web version. Closing this request without connecting.')
             return 1
         if plan.get('session_id', grant['session_id']) != grant['session_id']:
@@ -76,7 +138,7 @@ def run_plan(guide, plan, task, offer_note=False):
         if not task and grant.get('task_token'):
             task.update({k: plan[k] for k in ('client', 'host', 'account')},
                         task_token=grant['task_token'], session_id=grant['session_id'])
-        emit(id=grant['id'], auto_approved=grant.get('auto_approved', False), review_url=origin + grant['review_url'],
+        emit(id=grant['id'], handbook=grant['handbook'], allowed=grant['allowed'], auto_approved=grant.get('auto_approved', False), review_url=origin + grant['review_url'],
              session_id=grant['session_id'], session_hint=grant['session_hint'])
         status = wait('pending')
         if status['state'] != 'approved':
@@ -92,6 +154,11 @@ def run_plan(guide, plan, task, offer_note=False):
         emit(effective_user=status['effective_user'])
         if plan['account'] == 'root' and status['effective_user'] != 'root':
             return 1
+        if 'transfer' in plan:
+            if plan['transfer']['direction'] not in status['allowed']:
+                raise RuntimeError('transfer unavailable')
+            transfer_file(call, wait, ready, plan['transfer'], payload, download)
+            return 0
         for index in range(len(plan['commands'])):
             call({'op': 'run', 'index': index})
             status = wait('running')
@@ -139,7 +206,14 @@ def run_plan(guide, plan, task, offer_note=False):
 
 if __name__ == '__main__':
     try:
-        sys.exit(run(sys.argv[1], json.loads(sys.stdin.readline()), offer_note=sys.argv[2:] == ["--note"]))
+        parser = argparse.ArgumentParser()
+        parser.add_argument('guide')
+        parser.add_argument('--note', action='store_true', dest='offer_note')
+        files = parser.add_mutually_exclusive_group()
+        files.add_argument('--upload')
+        files.add_argument('--download')
+        args = parser.parse_args()
+        sys.exit(run(plan=json.loads(sys.stdin.readline()), **vars(args)))
     except (Exception, KeyboardInterrupt) as error:
         emit(error=type(error).__name__, http_status=error.code if isinstance(error, HTTPError) else None,
              action='Check the river and review page. Do not replay.')

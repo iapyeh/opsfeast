@@ -7,7 +7,7 @@ test('guide shares only the document origin and preserves manual copy', async t 
   const handlers = {}, status = {}, copy = getMessages('zh-TW').agentGuide;
   const container = {
     querySelector: selector => selector === '[role="status"]' ? status : selector,
-    querySelectorAll: () => ['url','prompt','example'].map(key => ({
+    querySelectorAll: () => ['url','prompt','example','upload','download'].map(key => ({
       dataset: {copy:key}, parentElement:{querySelector:()=>status}, addEventListener: (_, handler) => handlers[key] = handler
     }))
   };
@@ -31,6 +31,11 @@ test('guide shares only the document origin and preserves manual copy', async t 
   assert.equal(status.textContent,copy.done);
   await handlers.example();
   assert.equal(text, copy.example.replace('{url}',url));
+  for (const key of ['upload','download']) {
+    assert.ok(container.innerHTML.includes(`data-copy="${key}"`));
+    await handlers[key]();
+    assert.equal(text, copy[key+'Example'].replace('{url}',url));
+  }
   delete navigator.clipboard;
   globalThis.document = {createRange:()=>({selectNodeContents:node=>{selected=node;}})};
   globalThis.window = {getSelection:()=>({removeAllRanges(){},addRange(){}})};
@@ -41,6 +46,10 @@ test('guide shares only the document origin and preserves manual copy', async t 
   assert.equal(status.textContent,copy.manual);
   await handlers.url();
   assert.equal(selected,'.agent-prompt a');
+  await handlers.upload();
+  assert.equal(selected,'.agent-upload');
+  await handlers.download();
+  assert.equal(selected,'.agent-download');
 });
 
 import {reviewPlan} from '../web/assets/agent-approval.mjs';
@@ -199,4 +208,20 @@ test('administrator reviews plain text and sends edits only to the review endpoi
   fields['[data-note-content]'].value = 'Checked';
   await button.onclick();
   assert.deepEqual(payload,{op:'save_note',title:'Title',content:'Checked'});
+});
+
+test('file review shows exact scope, escapes paths and excludes broad approval', () => {
+  const c = getMessages('zh-TW').agentGuide;
+  for (const direction of ['upload','download']) {
+    const transfer = {direction, path:'/a/<script>', ...(direction === 'upload'
+      ? {size:0,sha256:'a'.repeat(64)} : {max_bytes:123})};
+    const html = reviewPlan({id:'example',state:'pending',target:{profile:'lab',login:'ops',hostname:'test'},
+      plan:{client:'agent',purpose:'copy',host:'lab',account:'login',transfer}}, c,
+      v=>String(v).replaceAll('<','&lt;'));
+    assert.ok(html.includes(c[direction]) && html.includes(c.fileConfirm));
+    assert.match(html, /&lt;script>/);
+    assert.doesNotMatch(html, /data-broad|<script>/);
+    assert.match(html, direction === 'upload' ? /0 bytes/ : /123 bytes/);
+    if (direction === 'upload') assert.ok(html.includes(transfer.sha256));
+  }
 });

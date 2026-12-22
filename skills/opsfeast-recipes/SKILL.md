@@ -18,7 +18,7 @@ out of Recipe code.
 
 For external agents exploring a task before writing a Recipe, see the
 [capability map](../../docs/agent-capabilities.md) and [external Console
-0.6.0](../../web/assets/agent.md). On the running Web origin, share
+0.7.0](../../web/assets/agent.md). On the running Web origin, share
 `/assets/agent.md` and request a reviewed plan such as login-only `hostname`.
 Check the recorded results before adapting commands. On uncertain outcomes
 inspect the original river without replay. A Console grant covers only the
@@ -32,6 +32,14 @@ confirmed cleanup using the original in-memory task_token and unchanged
 account. The initial deadline still applies. Without that credential use
 human review. Never expose either token. Never silently start a separate record
 on a continuation error or replay prior commands.
+
+For an external agent moving a file during exploration, use the
+[file skill 0.7.0](../opsfeast-console-files/SKILL.md). Check
+`GET /api/v1/agent/consoles/capabilities` and the host prerequisites.
+For example, request a reviewed download with `--download ./report.csv`
+using the skill's matching JSON plan. Stop on missing receipts. This is
+a Web client workflow outside the Recipe runner. Keep user files, grant
+tokens and private paths out of reusable packages.
 
 For an external task, [submit one host note](../../web/assets/agent.md#submit-a-host-note)
 after confirmed cleanup using the grant token and `POST /api/v1/agent/consoles/{id}/host-note`
@@ -1135,4 +1143,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-12-21 15:50:29*
+*Last modified: 2026-12-22 09:40:55*

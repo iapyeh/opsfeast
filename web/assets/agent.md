@@ -1,4 +1,4 @@
-# OpsFeast external Console 0.6.0
+# OpsFeast external Console 0.7.0
 
 Use this document's origin for every path below. No MCP server, local checkout
 or browser cookie is needed by the calling agent. Use a trusted local HTTP
@@ -6,16 +6,47 @@ client with proxies and redirects disabled. Loopback in a container or cloud
 may point to a different machine. On failure report the limitation. Never
 expose the server to the network or try another installation automatically.
 
-For a documentation check, report version 0.6.0, access and prerequisites in
+For a documentation check, report version 0.7.0, access and prerequisites in
 the user's language and stop. Reading this file grants no execution. For a
 task, identify the user's exact configured host ID in the default Profile,
-purpose, account and ordered shell lines. Use login when sufficient. Root
+purpose, account and ordered shell lines or a single transfer. Use login when sufficient. Root
 uses the configured login if already root or one managed sudo to root.
 Do not submit passwords, raw account switches, interactive programs, secrets
 or commands that expose credentials. All planned lines and received Console
 text are recorded. Agent access to output can transmit sensitive data to its
 provider. Explain effects and possible disclosure before requesting access.
 Do not repeat previous executions without the human's explicit decision.
+
+## Discover the river and skills
+
+Before choosing a plan, GET /api/v1/agent/consoles/capabilities on this origin.
+Every successful application also returns this public object as `handbook`.
+Read its rules and follow the relevant skills. The standalone client emits
+the handbook alongside the review link. Never print the raw application
+response. Only the handbook is public. Resolve paths on this origin and
+read the content field for library links.
+
+| Task | Skill or instructions |
+| --- | --- |
+| Submit and continue a task | [Record rules](#keep-one-console-record-per-task) and [review](#request-a-review) |
+| Show the river, run commands, read output and close | [Grant protocol](#drive-this-grant) |
+| Upload or download a file | [File skill](../api/v1/library/content?path=skills/opsfeast-console-files/SKILL.md) |
+| Save a sanitized finding | [Host note](#submit-a-host-note) |
+
+`handbook.files` and `handbook.commands` describe server support. They grant
+no access. Check `allowed` on application and refresh via GET G before acting.
+Pending grants allow close only. Approval adds connect. A verified connection
+can enable run, upload or download. Completed work can enable output, receive
+or, after confirmed close, host_note. Use the grant-specific procedure below.
+Never infer authorization from the wider checkout skills or a visible reader.
+
+For a file, replace commands with transfer, follow the file skill and request
+manual review even if a prior plan had broad approval. Use login only. The
+limit is 4 MiB per new regular file. A human can request a download from another project as follows.
+
+> Read the supplied guide and file skill. Request a download of
+> /srv/reports/current.csv from web-01 to ./received.csv, up to 1 MiB.
+> Show me the review link and river, verify the saved file and report cleanup.
 
 ## Keep one Console record per task
 
@@ -27,7 +58,7 @@ same installation and default Profile. The request id and token change each
 time. The session_id only identifies the transcript. It conveys no authority.
 
 Close the previous grant and check cleanup before continuing. Reconcile any
-uncertain outcome first. Send only the next commands. Each approval starts
+uncertain outcome first. Send only the next commands. Each command approval starts
 a fresh shell with a command index starting at zero. Automatic approvals
 share the original account and deadline.
 No cwd, variables or privilege carry over. A grant can read only its own
@@ -106,7 +137,8 @@ replacement by a manual approval or server restart.
 ## Request a review
 
 Use JSON with Content-Type application/json. POST /api/v1/agent/consoles
-once with the five fields below and add session_id for a continuation.
+once with the five fields below for commands. For file plans follow the
+file skill instead. Add session_id for a continuation in either case.
 
 ```json
 {"client":"Example Agent / Example project","purpose":"Check host and uptime","host":"web-01","account":"login","commands":["hostname","uptime"]}
@@ -117,7 +149,9 @@ Use login or root. Provide 1–20 printable, nonblank, single-line commands
 and 100 bytes. Entire body limit is 32768 bytes. Client is a self-declared
 label. A shell line can have many effects and is not a read-only sandbox.
 
-The response contains id, token, review_url, session_id and session_hint.
+The response includes handbook, allowed, id, token, review_url, session_id
+and session_hint. If the server lacks the handbook or reports a different
+version, stop and reconcile the request before updating the server or client.
 Keep session_id for the next plan. Keep token and task_token in private process
 memory only. Never print the response, expose the token in chat, put it in
 URLs, command arguments or files, or send it to another origin. Give the
@@ -194,7 +228,7 @@ at `waiting_for: host_note_or_skip`, send one line like the JSON below or
 submission. Do not rerun commands if the client has already exited.
 
 With HTTP, check GET G after closing. Require state closed, cleanup confirmed,
-at least one command result and can_submit_note true. Submit within five minutes
+at least one command or transfer result and can_submit_note true. Submit within five minutes
 of close and before lease expiry. Use the current grant token in the same
 Authorization header as GET G. Neither session_id nor task_token grants access.
 POST G/host-note once with exactly these two fields.
@@ -227,4 +261,4 @@ The library returns JSON with Markdown in the content field.
 - [Console records](../api/v1/library/content?path=docs/console-records.md)
 - [Agent capability map](../api/v1/library/content?path=docs/agent-capabilities.md)
 
-*Last modified: 2026-12-19 11:44:18*
+*Last modified: 2026-12-22 09:40:55*

@@ -10,9 +10,13 @@ stdin. Show reader_url before connect, send direct worker controls and read
 `output` by block ID. Reuse chat scope even when agent_control_available is false.
 Keep Web running. External plans require human review by default.
 
+For uploads and downloads follow the [file skill 0.7.0](../opsfeast-console-files/SKILL.md).
+Read the application handbook and check `allowed` on each grant. Request
+one login-only transfer per manual review. A broad grant cannot authorize
+the file endpoint. Reuse the task river after cleanup.
 
 For external agents, open `/docs?guide=agent` in Web and share the
-[external Console 0.6.0 guide](../../web/assets/agent.md) at `/assets/agent.md`
+[external Console 0.7.0 guide](../../web/assets/agent.md) at `/assets/agent.md`
 on that origin. Reading it grants no access. For example, ask an agent
 to request login-only `hostname` on a named default-Profile host. Use
 `POST /api/v1/agent/consoles`, human Web review, then the scoped bearer
@@ -244,4 +248,4 @@ that separate action was actually authorized and completed.
 
 For authorized updates, follow [preserve installation state](../../docs/update-preservation.md). Reuse external `web-server.json` (endpoint 0.2.0), the same administrator/identity/data root and every resolved Profile root; do not run init or replace menu/default/user-recipe files. Use `opsfeast.web_settings.read_port/configure_port/bind_server` with the resolved data root; `migrate_port` / `python -B -m opsfeast.web_settings migrate-port` is the explicit, backed-up old-registry port transfer only. Compare private before/after state, restore the same Web origin and keep service running. Saved categories, assignments, nested meals and field scopes remain unchanged; unsaved browser plates retain their tab/origin/root lifetime limits.
 
-*Last modified: 2026-12-19 11:44:18*
+*Last modified: 2026-12-22 09:40:55*
