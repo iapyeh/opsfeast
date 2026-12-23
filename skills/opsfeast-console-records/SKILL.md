@@ -13,7 +13,7 @@ Use each approval block's `external_request` for its self-reported agent,
 project and observed peer IP. A missing address is unknown. See the
 [record contract](../../docs/console-records.md).
 
-For [external Console 0.8.0](../../web/assets/agent.md), the Web worker
+For [external Console 0.9.0](../../web/assets/agent.md), the Web worker
 creates or continues the task river on approval. Show its reader_url before connect.
 Read completed command output by grant-scoped block ID and byte offset.
 Do not create a second river, forward the same text manually, or use a
@@ -21,11 +21,12 @@ writer credential. For a missing result, reconcile the original history
 with the human instead of resubmitting commands.
 Keep the returned `session_id` for this task. After cleanup, include it in
 each follow-up plan for the same client, Profile and host. Every plan gets
-its own token. For [optional broad approval](../../web/assets/agent.md#optional-broad-approval), keep the
-original client alive. Only when broad_active, send the next plan after
-confirmed cleanup using the original in-memory task_token and unchanged
-account. The initial deadline still applies. Without that credential use
-human review. Never expose either token. Never silently start a separate record
+its own token. For [broad recovery](../../web/assets/agent.md#recover-broad-approval)
+after interruption use `python3 -B -u console_client.py GUIDE_URL --resume SESSION_ID`
+before requesting review. Protect the private POSIX task receipt. Wait for
+`ready` and reconcile unknown effects first. Use the original task credential,
+unchanged account and original deadline for new commands only.
+Never expose either token. Never silently start a separate record
 on a continuation error or replay prior commands.
 
 For [file plans](../opsfeast-console-files/SKILL.md), record the remote path,
@@ -169,4 +170,4 @@ Historical readers provide no secret field. Old workers must be replaced and the
 Web service restarted after this update; preserve existing records and reconcile
 active work before doing so. No automatic reconnect or program replay exists.
 
-*Last modified: 2026-12-23 14:00:39*
+*Last modified: 2026-12-23 16:22:35*

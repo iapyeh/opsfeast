@@ -5,14 +5,14 @@ stdin. Show reader_url before connect, send direct worker controls and read
 `output` by block ID. Reuse chat scope even when agent_control_available is false.
 Keep Web running. External agents still require reviewed plans.
 
-**External file transfer 0.8.0** — Use the [file skill](../skills/opsfeast-console-files/SKILL.md)
+**External file transfer 0.9.0** — Use the [file skill](../skills/opsfeast-console-files/SKILL.md)
 and the standalone client's `--upload SOURCE` or `--download DESTINATION`.
 GET `/api/v1/agent/consoles/capabilities` returns the same handbook as
 submission. Check `allowed` in grant status. One manually reviewed login
 transfer supports a new file up to 4 MiB on a POSIX host with python3.
 Check size, SHA-256 and cleanup. Never replay an uncertain transfer.
 
-**External Console 0.8.0** — Share `/assets/agent.md` from the current Web
+**External Console 0.9.0** — Share `/assets/agent.md` from the current Web
 origin via `/docs?guide=agent`. Use the [HTTP contract](../web/assets/agent.md)
 or the [optional Python 3.11+ client](../web/assets/console_client.py).
 For example, request login-only `hostname` with `POST /api/v1/agent/consoles`.
@@ -32,11 +32,12 @@ review requirements. Reuse active broad approval only within task scope.
 Direct note permission applies to one plan. File plans always need review.
 Keep the returned `session_id` for this task. After cleanup, include it in
 each follow-up plan for the same client, Profile and host. Every plan gets
-its own token. For [optional broad approval](../web/assets/agent.md#optional-broad-approval), keep the
-original client alive. Only when broad_active, send the next plan after
-confirmed cleanup using the original in-memory task_token and unchanged
-account. The initial deadline still applies. Without that credential use
-human review. Never expose either token. Never silently start a separate record
+its own token. For [broad recovery](../web/assets/agent.md#recover-broad-approval)
+after interruption use `python3 -B -u console_client.py GUIDE_URL --resume SESSION_ID`
+before requesting review. Protect the private POSIX task receipt. Wait for
+`ready` and reconcile unknown effects first. Use the original task credential,
+unchanged account and original deadline for new commands only.
+Never expose either token. Never silently start a separate record
 on a continuation error or replay prior commands.
 
 For an external task, [submit one host note](../web/assets/agent.md#submit-a-host-note)
@@ -1109,4 +1110,4 @@ exclude these operations. Web, CLI and staged Agent runs use the same exact-ID r
 [CLI failure contract](cli.md#recipe-host-restrictions). No Recipe-side import
 is required. The checkout validator is internal.
 
-*Last modified: 2026-12-23 14:00:39*
+*Last modified: 2026-12-23 16:22:35*

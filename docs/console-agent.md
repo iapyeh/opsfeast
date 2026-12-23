@@ -415,7 +415,7 @@ evidence, not proof of current connectivity or sudo policy on a real host.
 
 ## External Console administration
 
-External Console 0.8.0 separates one durable task record from each approved
+External Console 0.9.0 separates one durable task record from each approved
 plan. See the [request and continuation examples](../web/assets/agent.md#keep-one-console-record-per-task).
 Return the server-generated session_id with the first request and include
 it in subsequent plans. The grant id identifies only one review. No record
@@ -435,7 +435,7 @@ to release the record and refresh. external_task_unavailable covers a
 missing record, different binding or unsupported record type. An outdated
 review revision requires a fresh review. No automatic replacement or merge
 occurs. Older records remain readable. The 64 MiB and 100000 event limits
-apply to the entire session. Before deploying 0.8.0 reconcile active work
+apply to the entire session. Before deploying 0.9.0 reconcile active work
 and restart the Web process to load the new API. Refresh browser tabs and
 use the matching standalone client.
 
@@ -467,7 +467,7 @@ connect, including the one-plan note decision. Ask your agent, “Check your
 current approval without connecting. When does it end and which steps still
 need my review?” The client can send `status` at any decision prompt.
 Automatic follow-ups still submit a plan. The administrator can revoke the
-delegation in the review page. Updating to 0.8.0 requires the matching
+delegation in the review page. Updating to 0.9.0 requires the matching
 standalone client and Web process. No storage conversion is needed.
 
 ### Review a file transfer
@@ -517,7 +517,7 @@ purpose. A task label or a read-only description imposes no shell restriction.
 The authenticated review decision accepts optional Boolean `broad` (default
 false). The original creation response includes a separate random task_token.
 Only its digest is kept by the server. Follow the
-[0.8.0 submission protocol](../web/assets/agent.md#optional-broad-approval)
+[0.9.0 submission protocol](../web/assets/agent.md#optional-broad-approval)
 for the persistent client and HTTP example. Follow-ups without the credential
 remain pending. An invalid or expired credential returns 403. An incompatible
 record or busy worker returns 409. The reviewed client, session, Profile, host,
@@ -531,7 +531,25 @@ the delegation. Automatic grants inherit the original deadline. Revoke from
 the source or a linked active review to stop the delegation and its current
 worker. Check cleanup and prior effects separately. A later manual approval
 on the same record replaces the delegation. Restart discards all task and
-grant capabilities. A client must never persist or display either credential.
+grant capabilities. Never expose a credential in chat, logs, reviews or river content.
+
+### Recover after a client interruption
+
+Ask the original agent to check [task recovery](../web/assets/agent.md#recover-broad-approval)
+before sending a new review. For example, “Check our previous Console
+approval and continue the remaining checks if safe. Do not rerun the failed
+command.” The CLI retains a private local task receipt on POSIX unless
+started with `--memory-only`. Protect the OS account. Other processes running
+as the same user could read the file. A task bearer proves possession only.
+
+An active delegation with a pending request on the same record shows
+`review_reason` of `missing_task_credential` or `file_review_required`.
+Check why review is needed before replacing the delegation. The task
+endpoint reports the latest grant even after normal output retention ends.
+It can close an abandoned idle grant or record an agent's explicit
+reconciliation after worker release. Neither action renews the deadline
+or proves that a remote process terminated. Revocation still takes effect
+across all linked grants.
 
 ### Request lifecycle
 
@@ -574,4 +592,4 @@ recovery, remote kill guarantee, automated client identity or unrestricted
 shell delegation is provided. See tests/test_external_console.py for local
 Bash, simulated sudo and HTTP authorization coverage.
 
-*Last modified: 2026-12-23 14:00:39*
+*Last modified: 2026-12-23 16:22:35*

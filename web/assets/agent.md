@@ -1,4 +1,4 @@
-# OpsFeast external Console 0.8.0
+# OpsFeast external Console 0.9.0
 
 Use this document's origin for every path below. No MCP server, local checkout
 or browser cookie is needed by the calling agent. Use a trusted local HTTP
@@ -6,7 +6,7 @@ client with proxies and redirects disabled. Loopback in a container or cloud
 may point to a different machine. On failure report the limitation. Never
 expose the server to the network or try another installation automatically.
 
-For a documentation check, report version 0.8.0, access and prerequisites in
+For a documentation check, report version 0.9.0, access and prerequisites in
 the user's language and stop. Reading this file grants no execution. For a
 task, identify the user's exact configured host ID in the default Profile,
 purpose, account and ordered shell lines or a single transfer. Use login when sufficient. Root
@@ -16,6 +16,9 @@ or commands that expose credentials. All planned lines and received Console
 text are recorded. Agent access to output can transmit sensitive data to its
 provider. Explain effects and possible disclosure before requesting access.
 Do not repeat previous executions without the human's explicit decision.
+
+For an existing broad task, [recover the original approval](#recover-broad-approval)
+before requesting review again. Keep the original session_id.
 
 ## Explain the purpose of every request
 
@@ -90,7 +93,7 @@ and check the following fields before acting.
 | grant_id, session_id, scope, operation | Check the plan, river, client label, Profile, host, account and command or file operation. Profile is unknown until approval. |
 | approval | Historical decision (none, manual, broad or automatic). Always check state and allowed_now for current access. |
 | allowed_now | Same as top-level allowed. A pending plan allows only close. No action is implied by a missing field. |
-| next_commands | automatic_with_task_token means no new human click for an eligible continuation. Confirm prior cleanup and follow the broad approval procedure. human_review requires a fresh decision. |
+| next_commands | automatic_with_task_token means no new human click for an eligible continuation. Check recovery and follow the broad approval procedure. human_review requires a fresh decision. |
 | next_transfer | Always human_review, including when commands have broad approval. |
 | host_note | direct permits one requested write on this plan only. review requires human review of a draft. unavailable means no submission now. Wait for host_note in allowed_now. |
 | lease, broad | Original approved maximum and currently active delegation. A closed plan may still have an active delegation. A lease timestamp alone grants nothing. |
@@ -110,9 +113,9 @@ never applies to another plan. At connect, use `connect --note` instead
 of `connect` to request the optional note prompt for this plan only.
 No need to restart the client. Polling during work is automatic.
 
-Keep the client alive for follow-ups. Status requires a retained grant and
+Keep the client alive when possible. Per-grant status requires a retained grant and
 its in-memory credential. Closed grants normally disappear after five minutes.
-The broad source remains available while delegated. A lost credential,
+The broad source remains available while delegated. Try task recovery first. A lost task credential,
 401, Web restart or missing status requires reconciliation with the human.
 Never resubmit commands just to recover an authorization summary.
 
@@ -155,10 +158,10 @@ this allows arbitrary later commands at the reviewed privilege, including
 changes and disclosure of data, until the original deadline or revocation.
 Stay within the actual human task and never infer permission for other work.
 
-The initial response includes a separate task_token. Keep it only in private
-process memory, under the same secrecy rules as token. It works only after
+The initial response includes a separate task_token. Protect it using the
+private client storage described below or keep it in memory. It works only after
 the administrator selects broad approval. Check broad_active in grant status.
-After closing the previous shell and confirming cleanup, the same client
+Once recovery reports ready, the same client
 can POST another plan to /api/v1/agent/consoles with the same session_id,
 client, host and account. For automatic approval send the original task
 credential in the Authorization header using the Bearer scheme. Never send
@@ -198,9 +201,57 @@ With broad approval, keep this process alive after successful cleanup.
 At `waiting_for: next_plan_or_done`, send one JSON line such as
 `{"purpose":"Check free space to decide whether the backup will fit","commands":["df -h"]}` or the literal
 line `done`. The client supplies the original scope and private credential.
-Show the reader before each `connect`. Ending the client discards its
-credential. The server-side approval lasts until expiry, revocation,
+Show the reader before each `connect`. Closing the client ends the shell
+workflow. The saved task credential can start a new plan. The server-side approval lasts until expiry, revocation,
 replacement by a manual approval or server restart.
+
+## Recover broad approval
+
+After a client restart or interrupted Console, use the original trusted
+client, local OS account, home directory and exact guide URL. Replace
+SESSION_ID with the recorded task UUID. Start with interactive stdin.
+
+```sh
+python3 -B -u console_client.py GUIDE_URL --resume SESSION_ID
+```
+
+Read the report before sending anything. Check scope, source_id, latest
+grant_id, remaining time and the original river. The following recovery
+states apply to the latest plan, including automatically approved children.
+
+| recovery | Action on stdin |
+| --- | --- |
+| ready | After checking effects send a new JSON plan such as `{"purpose":"Check remaining capacity after backup","commands":["df -h"]}`. Show reader_url before `connect`. |
+| busy or closing | Wait and send `status`. Do not interrupt a running command. |
+| close_required | Confirm the previous client has stopped using the grant. Send `close GRANT_ID` for that exact orphaned approved or idle grant, then check status. |
+| reconcile_required | Inspect the interrupted work and assess possible remaining processes and side effects. Stop if safety is unclear. Only when the next step is safe, send `reconciled GRANT_ID` for that exact grant. The river records your acknowledgement. Cleanup remains unknown. |
+
+Send `done` to exit without another plan. Recovery never reconnects the old
+shell, replays commands or restores grant output, direct note or file rights.
+Each next plan gets a fresh grant. Never rely on the old cwd or shell state.
+
+On POSIX the standalone CLI saves only the broad task credential and expiry
+after observing approval and before connect. The private file is plaintext
+(mode 0600) under `~/.opsfeast-console` (0700), keyed by origin, session and agent context.
+Keep the same context across restarts. The CLI uses OPSFEAST_AGENT_CONTEXT
+when explicitly set, otherwise CODEX_THREAD_ID when available, otherwise
+the working directory. These labels prevent accidental cross-task selection.
+They do not authenticate a process.
+Keep it outside source control, shared storage, backups and agent transcripts.
+Processes with access to the same OS account may use it. Use isolated OS
+accounts for mutually untrusted agents or start with `--memory-only` to
+disable saving. `--forget SESSION_ID` deletes the local receipt only.
+Revoke on Web to end server access. A missing receipt, 403, changed scope or
+Web restart is a stop condition. Check the original task before requesting
+a fresh review. Never automatically fall back to an unauthenticated plan.
+
+HTTP clients use GET `/api/v1/agent/consoles/tasks/{session_id}` with the
+original task bearer for the same report. POST to that path only for
+`{"op":"close","grant_id":"GRANT_ID"}` or
+`{"op":"reconciled","grant_id":"GRANT_ID"}` as above. A 409 requires
+a fresh status check. When ready use the existing automatic submission
+protocol. Keep grant tokens in memory and task credentials in private
+storage only. No API returns a replacement for a lost credential.
 
 ## Request a review
 
@@ -220,9 +271,9 @@ label. A shell line can have many effects and is not a read-only sandbox.
 The response includes handbook, allowed, id, token, review_url, session_id
 and session_hint. If the server lacks the handbook or reports a different
 version, stop and reconcile the request before updating the server or client.
-Keep session_id for the next plan. Keep token and task_token in private process
-memory only. Never print the response, expose the token in chat, put it in
-URLs, command arguments or files, or send it to another origin. Give the
+Keep session_id for the next plan. Keep the grant token only in memory.
+Use the private recovery procedure for the separate task_token. Never print the response, expose either token in chat, put credentials
+in URLs or command arguments, or send them to another origin. Give the
 human the absolute review_url and id. Only the human reviews and decides in
 their authenticated browser. Never automate approval, use an admin session
 or ask the user for credentials. Pending requests expire after 30 minutes.
@@ -329,4 +380,4 @@ The library returns JSON with Markdown in the content field.
 - [Console records](../api/v1/library/content?path=docs/console-records.md)
 - [Agent capability map](../api/v1/library/content?path=docs/agent-capabilities.md)
 
-*Last modified: 2026-12-23 14:00:39*
+*Last modified: 2026-12-23 16:24:10*

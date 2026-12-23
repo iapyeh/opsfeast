@@ -819,6 +819,8 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         self.target['fingerprint'] = 'a'
         pending = await self.api(BASE, followup, [])
         self.assertFalse(pending['auto_approved'])
+        detail = await self.api(BASE+'/'+pending['id']+'/review', headers=self.human)
+        self.assertEqual(detail['review_reason'],'missing_task_credential')
         await self.api(BASE+'/'+pending['id']+'/review', {'op':'deny'}, self.human)
         second = await self.api(BASE, followup, header)
         self.assertTrue(second['auto_approved'])
@@ -844,6 +846,189 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         await self.api(BASE, followup, header, 403)
         self.assertEqual((await self.api(BASE, headers=self.human))['requests'], [])
 
+    async def test_resume_interrupted_grant_and_reconcile_exact_worker(self):
+        first = await self.create()
+        self.accept.update(broad=True, direct_note=True)
+        await self.approve()
+        path = BASE+'/tasks/'+self.sid
+        headers = [(b'authorization', b'Bearer '+first['task_token'].encode())]
+        await self.api(path, expected=403)
+        await self.api(path, headers=[], expected=403)
+        report = await self.api(path, headers=headers)
+        self.assertEqual(report['recovery'], 'close_required')
+        self.assertNotIn('results', report)
+        self.assertNotIn(first['task_token'], str(report))
+        await self.api(path, dict(op='close', grant_id=self.sid), headers, 409)
+        with patch('opsfeast.web.external_console.Worker.close', side_effect=RuntimeError('cleanup failed')):
+            await self.api(path, dict(op='close', grant_id=first['id']), headers)
+            for _ in range(100):
+                report = await self.api(path, headers=headers)
+                if report['cleanup']:
+                    break
+                await asyncio.sleep(.02)
+        self.assertEqual(report['recovery'], 'reconcile_required')
+        follow = dict(PLAN, session_id=self.sid, commands=['printf next'])
+        await self.api(BASE, follow, headers, 409)
+        ack = dict(op='reconciled', grant_id=first['id'])
+        await self.api(path, dict(ack,grant_id=self.sid), headers, 409)
+        report = await self.api(path, ack, headers)
+        self.assertEqual(report['cleanup'], 'unknown')
+        self.assertTrue(report['reconciled'])
+        self.assertEqual(report['recovery'], 'ready')
+        self.assertIn('已核對中斷紀錄',str(self.records.snapshot(self.sid)))
+        await self.api(path, ack, headers, 409)
+        second = await self.api(BASE, follow, headers)
+        self.assertTrue(second['auto_approved'])
+        current = await self.api(path, headers=headers)
+        self.assertEqual(current['grant_id'],second['id'])
+        self.assertEqual(current['broad']['expires_at'],report['broad']['expires_at'])
+        self.assertFalse(current['reconciled'])
+        self.assertEqual(self.opened,0)
+        await self.api(self.review, {'op':'revoke'}, self.human)
+        await self.api(path, headers=headers, expected=403)
+
+    async def test_cli_process_loss_and_resume_without_second_review(self):
+        import os
+        import socket
+        import sys
+        import uvicorn
+        from web.assets import console_client
+        sock = socket.socket()
+        sock.bind(('127.0.0.1', 0))
+        guide = f'http://127.0.0.1:{sock.getsockname()[1]}/assets/agent.md'
+        server = uvicorn.Server(uvicorn.Config(self.app, lifespan='off', proxy_headers=False,
+                                               log_level='error', access_log=False))
+        serving = asyncio.create_task(server.serve(sockets=[sock]))
+        children = []
+
+        async def launch(*args):
+            child = await asyncio.create_subprocess_exec(
+                sys.executable, '-B', '-u', console_client.__file__, guide, *args,
+                env={**os.environ, 'HOME':str(self.root)}, stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            children.append(child)
+            return child
+
+        async def read(child):
+            line = await asyncio.wait_for(child.stdout.readline(),10)
+            self.assertTrue(line)
+            self.assertNotIn(b'"task_token":',line)
+            return json.loads(line)
+
+        try:
+            for _ in range(200):
+                if server.started:
+                    break
+                await asyncio.sleep(.01)
+            self.assertTrue(server.started)
+            first = await launch()
+            first.stdin.write(json.dumps(dict(PLAN,commands=['printf never-run'])).encode()+b'\n')
+            request = await read(first)
+            self.review = BASE+'/'+request['id']+'/review'
+            detail = await self.api(self.review,headers=self.human)
+            self.accept = dict(op='approve', revision=detail['target']['revision'],lease_seconds=1800,broad=True)
+            await self.approve()
+            self.assertTrue((await read(first))['recovery_saved'])
+            self.assertEqual((await read(first))['waiting_for'],'connect')
+            first.kill()
+            await first.wait()
+            second = await launch('--resume',self.sid)
+            current = await read(second)
+            self.assertEqual(current['recovery'],'close_required')
+            second.stdin.write(('close '+current['grant_id']+'\n').encode())
+            current = await read(second)
+            for _ in range(100):
+                if current['recovery'] == 'ready':
+                    break
+                await asyncio.sleep(.03)
+                second.stdin.write(b'status\n')
+                current = await read(second)
+            self.assertEqual(current['recovery'],'ready')
+            second.stdin.write(b'{"purpose":"next","commands":["printf new-plan"]}\n')
+            followup = await read(second)
+            self.assertTrue(followup['auto_approved'])
+            self.assertEqual(followup['session_id'],self.sid)
+            self.assertEqual((await read(second))['waiting_for'],'connect')
+            second.stdin.write(b'connect\ndone\n')
+            output, errors = await asyncio.wait_for(second.communicate(),15)
+            self.assertEqual(second.returncode,0)
+            self.assertFalse(errors)
+            self.assertIn(b'new-plan',output)
+            self.assertNotIn(b'never-run',output)
+            self.assertEqual(self.opened,1)
+        finally:
+            for child in children:
+                if child.returncode is None:
+                    child.kill()
+                    await child.wait()
+            server.should_exit = True
+            await serving
+            sock.close()
+
+    async def test_restart_client_with_private_receipt(self):
+        import io
+        from web.assets import console_client as client
+        base = 'http://localhost:9999'
+        guide = base+'/assets/agent.md'
+        loop = asyncio.get_running_loop()
+        events = []
+        submitted = []
+
+        async def request(req):
+            path = req.full_url.removeprefix(base)
+            headers = [(k.lower().encode(),v.encode()) for k,v in req.header_items()]
+            code, _, body = await self.request(path,req.get_method(),app=self.app,
+                                               body=req.data or b'',headers=headers)
+            self.assertEqual(code,200)
+            if path == BASE:
+                response = json.loads(body)
+                submitted.append(response)
+                if len(submitted) == 1:
+                    self.review = BASE+'/'+response['id']+'/review'
+                    review = await self.api(self.review,headers=self.human)
+                    self.accept = dict(op='approve',revision=review['target']['revision'],
+                                       lease_seconds=1800,broad=True)
+                    await self.approve()
+            return io.BytesIO(body)
+
+        def open_request(req, **kwargs):
+            return asyncio.run_coroutine_threadsafe(request(req),loop).result(10)
+
+        with patch.object(client.Path,'home',return_value=self.root), \
+                patch.object(client,'build_opener',return_value=SimpleNamespace(open=open_request)), \
+                patch.object(client,'emit',side_effect=lambda **e:events.append(e)):
+            with patch.object(client.sys,'stdin',io.StringIO('connect\n')):
+                code = await asyncio.to_thread(client.run,guide,dict(PLAN,commands=['false']),cache=True)
+            self.assertEqual(code,1)
+            receipt = client.cache_path(guide,self.sid)
+            self.assertEqual(receipt.stat().st_mode & 0o777,0o600)
+            self.assertNotIn(submitted[0]['token'],receipt.read_text())
+            self.assertEqual(client.run(guide,dict(PLAN,session_id=self.sid),cache=True),1)
+            lines = 'status\n{"purpose":"new","commands":["printf resumed"]}\nconnect\nstatus\ndone\n'
+            with patch.object(client.sys,'stdin',io.StringIO(lines)):
+                code = await asyncio.to_thread(client.run,guide,None,resume=self.sid,cache=True)
+            self.assertEqual(code,0)
+            self.assertEqual([g['auto_approved'] for g in submitted],[False,True])
+            self.assertIn('resumed',str(events))
+            self.assertNotIn(submitted[0]['task_token'],str(events))
+            self.assertNotIn(submitted[1]['token'],str(events))
+            self.assertEqual(self.opened,2)
+            with self.assertRaises(FileNotFoundError):
+                client.recall(guide.replace('9999','9998'),self.sid)
+            with patch.dict(client.os.environ, OPSFEAST_AGENT_CONTEXT='different-agent'):
+                with self.assertRaises(FileNotFoundError):
+                    client.recall(guide,self.sid)
+            client.remember(guide, dict(session_id=self.sid,task_token='expired'), '2000-01-01T00:00:00+00:00')
+            with self.assertRaises(TimeoutError):
+                client.recall(guide,self.sid)
+            receipt.chmod(0o644)
+            with self.assertRaises(PermissionError):
+                client.recall(guide,self.sid)
+            receipt.unlink()
+            receipt.symlink_to(self.root/'anywhere')
+            with self.assertRaises(OSError):
+                client.recall(guide,self.sid)
+
     async def test_broad_deadline_is_never_renewed(self):
         with patch('opsfeast.web.external_console.time') as clock:
             clock.monotonic.return_value = 0
@@ -862,6 +1047,7 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(status['authorization']['broad']['seconds_left'], 50)
             self.assertEqual(status['authorization']['lease'], (await self.api(self.path))['authorization']['lease'])
             clock.monotonic.return_value = 1800
+            await self.api(BASE+'/tasks/'+self.sid,headers=header,expected=403)
             await self.api(BASE, followup, header, 403)
             expired = await self.api(path, headers=token)
             self.assertEqual(expired['state'], 'expired')

@@ -2,7 +2,7 @@ For login-to-river handoff, use [browser readiness 0.1.0](browser-events.md): op
 
 # Console blocks 0.2.0
 
-[External Console 0.8.0](console-agent.md#external-console-administration)
+[External Console 0.9.0](console-agent.md#external-console-administration)
 stores server-assigned session metadata `external_task` with the original
 `client`, `profile` and `host`. Ordinary record creation cannot supply this
 field. On approval the store checks the binding, prior event sequence and
@@ -10,7 +10,8 @@ worker availability in one write transaction. Subsequent approvals append
 authorization blocks under the same session UUID. Positions, byte usage
 and event sequence continue across grants. Only grant-specific result IDs
 permit external output reads. A session UUID by itself grants no access.
-File plans record the approved remote path and direction. Status blocks record
+After an interruption, a task recovery acknowledgement is a status block.
+It leaves the original cleanup outcome intact. File plans record the approved remote path and direction. Status blocks record
 transfer progress and successful size and SHA-256. File bytes are excluded.
 The authorization block distinguishes manual, broad and automatic approval.
 Automatic entries include broad_source and remaining_seconds at approval.
@@ -455,4 +456,4 @@ saved result link. Registered Profile/host associations make it discoverable fro
 host Console history. This is distinct from a persistent interactive shell worker
 and does not add a new command input/cancellation API to the reader.
 
-*Last modified: 2026-12-23 14:00:39*
+*Last modified: 2026-12-23 16:22:35*

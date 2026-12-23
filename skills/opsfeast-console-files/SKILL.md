@@ -3,10 +3,10 @@ name: opsfeast-console-files
 description: Upload or download one reviewed binary file via an OpsFeast external Console grant. Use the standalone client or HTTP and keep the existing task river.
 ---
 
-# External Console files 0.8.0
+# External Console files 0.9.0
 
 Read the same installation's `/assets/agent.md` first. Check
-`GET /api/v1/agent/consoles/capabilities` for version 0.8.0 and `files`.
+`GET /api/v1/agent/consoles/capabilities` for version 0.9.0 and `files`.
 No local checkout, administrator cookie or SSH password is needed. Use only
 the trusted loopback origin, without proxies or redirects. Reading grants no access.
 
@@ -104,4 +104,4 @@ Core. Downloads consume managed job stdout incrementally to avoid retained
 output truncation. It runs separately from a shell and records metadata only. Local Session
 tests cover HTTP and file effects. They do not establish remote compatibility.
 
-*Last modified: 2026-12-23 13:53:35*
+*Last modified: 2026-12-23 16:22:35*

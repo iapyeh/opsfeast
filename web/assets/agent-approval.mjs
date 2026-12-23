@@ -9,6 +9,11 @@ function requester(data, client, c, e) {
     · ${e(c.sourceIp)} <bdi>${e(who?.source_ip || c.unrecorded)}</bdi>`;
 }
 
+function reviewReason(data, c, e) {
+  const message = {missing_task_credential:c.missingTask, file_review_required:c.manualFile}[data.review_reason];
+  return message ? `<br><strong>${e(message)}</strong>` : '';
+}
+
 export function reviewPlan(data, c, e) {
   const {plan, target, state, reader_url} = data;
   const issue = {external_task_busy:c.sessionBusy, external_task_unavailable:c.sessionUnavailable,
@@ -20,7 +25,7 @@ export function reviewPlan(data, c, e) {
   const note = data.note_state && data.note_state !== 'none' ? data.note_state : null;
   const button = op => `<button ${op === 'approve' ? 'disabled' : ''} class="button" data-decision="${op}">${e(op === 'revoke' && data.broad_active ? c.revokeBroad : c[op])}</button>`;
   return `<h2>${e(c.review)}</h2>
-    <p>${e(c.state)} <strong>${e(c.states[state] || state)}</strong> · ${e(data.id)}</p>
+    <p>${e(c.state)} <strong>${e(c.states[state] || state)}</strong> · ${e(data.id)}${reviewReason(data,c,e)}</p>
     ${data.session_id ? `<p>${e(plan.session_id ? c.resumeSession : c.newSession)} · <code>${e(data.session_id)}</code>
       ${plan.session_id && target ? `<a href="/console/${encodeURIComponent(data.session_id)}/history" target="_blank" rel="noopener">${e(c.checkHistory)}</a>` : ''}</p>` : ''}
     ${data.auto_approved ? `<p><strong>${e(c.automatic)}</strong> · ${e(data.broad_source)}</p>` : ''}
@@ -82,7 +87,7 @@ export async function mountApproval(node, {copy:c, e, authenticated, search}) {
     const data = await response.json();
     if (!id) {
       node.innerHTML = `<h2>${e(c.requests)}</h2><p>${e(c.requestsHelp)}</p>
-        ${data.requests.length ? data.requests.map(row=>`<p><a href="${reviewUrl(row.id)}">${row.note_state === 'pending' ? e(c.notes.pending)+' · ' : ''}${row.broad_active ? e(c.broadActive)+" · " : ""}${e(c.states[row.state])} · ${e(row.id)}</a><br>${requester(row, row.client, c, e)}
+        ${data.requests.length ? data.requests.map(row=>`<p><a href="${reviewUrl(row.id)}">${row.note_state === 'pending' ? e(c.notes.pending)+' · ' : ''}${row.broad_active ? e(c.broadActive)+" · " : ""}${e(c.states[row.state])} · ${e(row.id)}</a>${reviewReason(row,c,e)}<br>${requester(row, row.client, c, e)}
           ${row.purpose ? `<br><strong>${e(c.purpose)}</strong> <bdi>${e(row.purpose)}</bdi>` : ''}
           ${row.session_id ? `<br>${e(c.session)} <code>${e(row.session_id)}</code>` : ''}</p>`).join('') : `<p class="detail-note">${e(c.empty)}</p>`}
         <button class="button" data-refresh>${e(c.refresh)}</button><p>${e(c.history)}</p>`;

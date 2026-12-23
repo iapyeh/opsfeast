@@ -12,10 +12,10 @@ stdin. Show reader_url before connect, send direct worker controls and read
 `output` by block ID. Reuse chat scope even when agent_control_available is false.
 Keep Web running. External plans require human review by default.
 
-For a reviewed upload or download, follow the [file skill 0.8.0](opsfeast-console-files/SKILL.md).
+For a reviewed upload or download, follow the [file skill 0.9.0](opsfeast-console-files/SKILL.md).
 It covers the standalone client, HTTP calls, limits and receipt verification.
 
-For a project outside this checkout, use [external Console 0.8.0](../web/assets/agent.md)
+For a project outside this checkout, use [external Console 0.9.0](../web/assets/agent.md)
 through the [interactive skill](opsfeast-interactive/SKILL.md). Humans can
 copy the current origin and prompt from `/docs?guide=agent`. Individual human review is the default.
 Identify yourself in `client` as `Agent / Project` and reuse that label.
@@ -31,11 +31,12 @@ review requirements. Reuse active broad approval only within task scope.
 Direct note permission applies to one plan. File plans always need review.
 Keep the returned `session_id` for this task. After cleanup, include it in
 each follow-up plan for the same client, Profile and host. Every plan gets
-its own token. For [optional broad approval](../web/assets/agent.md#optional-broad-approval), keep the
-original client alive. Only when broad_active, send the next plan after
-confirmed cleanup using the original in-memory task_token and unchanged
-account. The initial deadline still applies. Without that credential use
-human review. Never expose either token. Never silently start a separate record
+its own token. For [broad recovery](../web/assets/agent.md#recover-broad-approval)
+after interruption use `python3 -B -u console_client.py GUIDE_URL --resume SESSION_ID`
+before requesting review. Protect the private POSIX task receipt. Wait for
+`ready` and reconcile unknown effects first. Use the original task credential,
+unchanged account and original deadline for new commands only.
+Never expose either token. Never silently start a separate record
 on a continuation error or replay prior commands.
 
 For an external task, [submit one host note](../web/assets/agent.md#submit-a-host-note)
@@ -452,4 +453,4 @@ for ordered Agent/Python stages, including a threaded System configuration
 Inventory stage. Agent stages explicitly record their progress and hand off
 through the original execution ID.
 
-*Last modified: 2026-12-23 14:00:39*
+*Last modified: 2026-12-23 16:22:35*

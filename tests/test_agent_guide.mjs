@@ -245,3 +245,11 @@ test('review list and details label and escape the applicant purpose', async t =
     assert.doesNotMatch(html,/<script>/);
   }
 });
+
+test('review explains a repeat request without implying that files inherit broad approval',()=>{
+  const c=getMessages('zh-TW').agentGuide;
+  const data={plan:{client:'Agent',commands:['true']},state:'pending'};
+  assert.match(reviewPlan({...data,review_reason:'missing_task_credential'},c,String),/--resume/);
+  assert.match(reviewPlan({...data,review_reason:'file_review_required'},c,String),/檔案傳輸需要個別審查/);
+  assert.doesNotMatch(reviewPlan(data,c,String),/--resume/);
+});

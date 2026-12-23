@@ -1,6 +1,7 @@
-"""Optional Python 3.11+ loopback client for OpsFeast external Console 0.8.0."""
+"""Optional Python 3.11+ loopback client for OpsFeast external Console 0.9.0."""
 import argparse
 import base64
+from datetime import datetime, timezone
 import hashlib
 import os
 import stat
@@ -10,6 +11,7 @@ import json
 import re
 import sys
 import time
+import uuid
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
@@ -83,6 +85,11 @@ def read_action(waiting_for, query):
         if line != 'status':
             return line
         status = query()
+        if waiting_for == 'next_plan_or_done' and 'recovery' in status:
+            emit(**status, waiting_for=waiting_for if status['recovery'] == 'ready' else None)
+            if status['recovery'] != 'ready':
+                return ''
+            continue
         available = {
             'connect': 'connect' in status['allowed'],
             'host_note_or_skip': status['can_submit_note'],
@@ -113,29 +120,128 @@ def require_purpose(plan):
     return True
 
 
-def run(guide, plan, *, offer_note=False, upload=None, download=None):
+def origin_for(guide):
+    if not re.fullmatch(r'http://(?:127\.0\.0\.1|localhost):[0-9]{1,5}/assets/agent\.md', guide):
+        raise ValueError('expected loopback guide')
+    return guide.removesuffix('/assets/agent.md')
+
+
+def cache_path(guide, sid):
+    # Never follow a link or accept a shared cache. Bind a local receipt
+    # to the exact installation origin and immutable session UUID.
+    if str(uuid.UUID(sid)) != sid:
+        raise ValueError('invalid session id')
+    root = Path.home() / '.opsfeast-console'
+    root.mkdir(mode=0o700, exist_ok=True)
+    info = root.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+        raise PermissionError('unsafe task directory')
+    # Avoid accidental reuse by another conversation or project. These
+    # labels are routing hints. The OS account protects the bearer.
+    context = (os.environ.get('OPSFEAST_AGENT_CONTEXT') or os.environ.get('CODEX_THREAD_ID')
+               or str(Path.cwd()))
+    name = hashlib.sha256(json.dumps([origin_for(guide), sid, context]).encode()).hexdigest()
+    return root / name
+
+
+def remember(guide, task, expiry):
+    path = cache_path(guide, task['session_id'])
+    fd, tmp = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd, 'w') as stream:
+            json.dump(dict(task_token=task['task_token'], expires_at=expiry), stream)
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def recall(guide, sid):
+    path = cache_path(guide, sid)
+    fd = os.open(path, os.O_NOFOLLOW | os.O_NONBLOCK | os.O_RDONLY)
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > 1024):
+            raise PermissionError('unsafe task file')
+        saved = json.load(stream)
+    if datetime.fromisoformat(saved['expires_at']) <= datetime.now(timezone.utc):
+        raise TimeoutError('saved approval expired')
+    return saved['task_token']
+
+
+def resume_task(guide, sid):
+    token = recall(guide, sid)
+    origin = origin_for(guide)
+    url = origin + '/api/v1/agent/consoles/tasks/' + sid
+    http = build_opener(ProxyHandler({}), NoRedirect)
+
+    def query(body=None):
+        req = Request(url, data=None if body is None else json.dumps(body).encode(),
+                      headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+        with http.open(req, timeout=15) as response:
+            return json.load(response)
+
+    body = None
+    while True:
+        report = query(body)
+        if report['session_id'] != sid or not report['broad']:
+            raise ValueError('inactive task')
+        state = report['recovery']
+        emit(**{**report, 'reader_url': origin + report['reader_url']},
+             waiting_for='next_plan_or_done' if state == 'ready' else 'recovery',
+             options=['status', 'done'] + {
+                 'close_required': ['close ' + report['grant_id']],
+                 'reconcile_required': ['reconciled ' + report['grant_id']],
+             }.get(state, []))
+        line = sys.stdin.readline().strip()
+        if not line or line == 'done':
+            return None, None
+        body = None
+        if line == 'status':
+            continue
+        if state == 'ready':
+            task = {**report['scope'], 'session_id': sid, 'task_token': token, 'source_status': query}
+            return task, next_plan(task, line)
+        op = {'close_required':'close', 'reconcile_required':'reconciled'}.get(state)
+        if not op or line != op + ' ' + report['grant_id']:
+            raise ValueError('invalid recovery action')
+        body = {'op':op, 'grant_id':report['grant_id']}
+
+
+def next_plan(task, line):
+    plan = json.loads(line)
+    scope = {k: task[k] for k in ('session_id', 'host', 'client', 'account')}
+    if not isinstance(plan, dict) or any(plan.get(k, v) != v for k, v in scope.items()):
+        raise ValueError('task scope changed')
+    return {**scope, **plan}
+
+
+def run(guide, plan, *, offer_note=False, upload=None, download=None, resume=None, cache=False):
     task = {}
+    if resume:
+        if upload or download or plan is not None:
+            raise ValueError('resume requires a new command plan after status')
+        task, plan = resume_task(guide, resume)
+        if task is None:
+            return 0
+    elif cache and 'session_id' in plan and 'transfer' not in plan and cache_path(guide, plan['session_id']).exists():
+        emit(action='Check --resume SESSION_ID first. If expired or revoked, use --forget SESSION_ID. No plan submitted.')
+        return 1
     while True:
         if not require_purpose(plan):
             return 1
-        code = run_plan(guide, plan, task, offer_note, upload, download)
+        code = run_plan(guide, plan, task, offer_note, upload, download, cache=cache)
         if code or not task.get('active'):
             return code
         emit(waiting_for='next_plan_or_done', session_id=task['session_id'])
         line = read_action('next_plan_or_done', task['source_status'])
         if not line or line == 'done':
             return 0
-        plan = json.loads(line)
-        if not isinstance(plan, dict) or any(plan.get(k, task[k]) != task[k]
-                                             for k in ('session_id', 'host', 'client', 'account')):
-            raise ValueError('task scope changed')
-        plan = {**{k: task[k] for k in ('session_id', 'host', 'client', 'account')}, **plan}
+        plan = next_plan(task, line)
 
 
-def run_plan(guide, plan, task, offer_note=False, upload=None, download=None):
-    if not re.fullmatch(r'http://(?:127\.0\.0\.1|localhost):[0-9]{1,5}/assets/agent\.md', guide):
-        raise ValueError('expected loopback guide')
-    origin = guide.removesuffix('/assets/agent.md')
+def run_plan(guide, plan, task, offer_note=False, upload=None, download=None, *, cache=False):
+    origin = origin_for(guide)
     http = build_opener(ProxyHandler({}), NoRedirect)
     endpoint = origin + '/api/v1/agent/consoles'
     headers = {'Content-Type': 'application/json'}
@@ -157,6 +263,11 @@ def run_plan(guide, plan, task, offer_note=False, upload=None, download=None):
             emit(state=status['state'], cleanup=status.get('cleanup'))
             raise RuntimeError('console unavailable')
 
+    if cache and not task:
+        book = call(suffix='/capabilities')
+        if book.get('version') != '0.9.0':
+            emit(error='external_console_0.9.0_required', action='Check the Web version. No plan submitted.')
+            return 1
     payload = prepare_file(plan, upload, download)
     if task:
         if 'transfer' in plan:
@@ -166,9 +277,9 @@ def run_plan(guide, plan, task, offer_note=False, upload=None, download=None):
     endpoint += '/' + grant['id']
     headers['Authorization'] = 'Bearer ' + grant['token']
     try:
-        if (grant.get('handbook', {}).get('version') != '0.8.0' or not grant.get('session_id') or not grant.get('session_hint')
+        if (grant.get('handbook', {}).get('version') != '0.9.0' or not grant.get('session_id') or not grant.get('session_hint')
                 or (offer_note and not grant.get('note_hint'))):
-            emit(id=grant['id'], error='external_console_0.8.0_required',
+            emit(id=grant['id'], error='external_console_0.9.0_required',
                  action='Check the Web version. Closing this request without connecting.')
             return 1
         if plan.get('session_id', grant['session_id']) != grant['session_id']:
@@ -183,6 +294,9 @@ def run_plan(guide, plan, task, offer_note=False, upload=None, download=None):
         if status['state'] != 'approved':
             emit(state=status['state'], authorization=status['authorization'])
             return 1
+        if cache and status.get('broad_active') and not grant['auto_approved']:
+            remember(guide, task, status['authorization']['broad']['expires_at'])
+            emit(recovery_saved=True, session_id=task['session_id'], action='Restart with --resume SESSION_ID')
         emit(reader_url=origin + status['reader_url'], waiting_for='connect',
              broad_active=status.get('broad_active', False), authorization=status['authorization'],
              options=['status', 'connect', 'connect --note'])
@@ -255,9 +369,25 @@ if __name__ == '__main__':
         files = parser.add_mutually_exclusive_group()
         files.add_argument('--upload')
         files.add_argument('--download')
+        mode = parser.add_mutually_exclusive_group()
+        mode.add_argument('--resume', metavar='SESSION_ID', help='Check a saved broad approval before another plan')
+        mode.add_argument('--forget', metavar='SESSION_ID', help='Remove the local receipt only')
+        mode.add_argument('--memory-only', action='store_true', help='Do not save a task credential')
         args = parser.parse_args()
-        sys.exit(run(plan=json.loads(sys.stdin.readline()), **vars(args)))
+        if args.forget is not None:
+            cache_path(args.guide, args.forget).unlink(missing_ok=True)
+            emit(forgotten=True, server_revoked=False)
+            sys.exit(0)
+        if args.resume == '':
+            parser.error('missing session ID')
+        sys.exit(run(args.guide, None if args.resume else json.loads(sys.stdin.readline()),
+                     offer_note=args.offer_note, upload=args.upload, download=args.download,
+                     resume=args.resume, cache=not args.memory_only))
     except (Exception, KeyboardInterrupt) as error:
+        action = 'Check the river and review page. Do not replay.'
+        if isinstance(error, (FileNotFoundError, TimeoutError, PermissionError, HTTPError)):
+            action += (' For recovery check the original client context, file permissions and deadline.'
+                       ' Only after confirming expiry or revocation remove the receipt with --forget SESSION_ID.')
         emit(error=type(error).__name__, http_status=error.code if isinstance(error, HTTPError) else None,
-             action='Check the river and review page. Do not replay.')
+             action=action)
         sys.exit(1)

@@ -10,13 +10,13 @@ stdin. Show reader_url before connect, send direct worker controls and read
 `output` by block ID. Reuse chat scope even when agent_control_available is false.
 Keep Web running. External plans require human review by default.
 
-For uploads and downloads follow the [file skill 0.8.0](../opsfeast-console-files/SKILL.md).
+For uploads and downloads follow the [file skill 0.9.0](../opsfeast-console-files/SKILL.md).
 Read the application handbook and check `allowed` on each grant. Request
 one login-only transfer per manual review. A broad grant cannot authorize
 the file endpoint. Reuse the task river after cleanup.
 
 For external agents, open `/docs?guide=agent` in Web and share the
-[external Console 0.8.0 guide](../../web/assets/agent.md) at `/assets/agent.md`
+[external Console 0.9.0 guide](../../web/assets/agent.md) at `/assets/agent.md`
 on that origin. Reading it grants no access. For example, ask an agent
 to request login-only `hostname` on a named default-Profile host. Use
 `POST /api/v1/agent/consoles`, human Web review, then the scoped bearer
@@ -38,11 +38,12 @@ review requirements. Reuse active broad approval only within task scope.
 Direct note permission applies to one plan. File plans always need review.
 Keep the returned `session_id` for this task. After cleanup, include it in
 each follow-up plan for the same client, Profile and host. Every plan gets
-its own token. For [optional broad approval](../../web/assets/agent.md#optional-broad-approval), keep the
-original client alive. Only when broad_active, send the next plan after
-confirmed cleanup using the original in-memory task_token and unchanged
-account. The initial deadline still applies. Without that credential use
-human review. Never expose either token. Never silently start a separate record
+its own token. For [broad recovery](../../web/assets/agent.md#recover-broad-approval)
+after interruption use `python3 -B -u console_client.py GUIDE_URL --resume SESSION_ID`
+before requesting review. Protect the private POSIX task receipt. Wait for
+`ready` and reconcile unknown effects first. Use the original task credential,
+unchanged account and original deadline for new commands only.
+Never expose either token. Never silently start a separate record
 on a continuation error or replay prior commands.
 
 For an external task, [submit one host note](../../web/assets/agent.md#submit-a-host-note)
@@ -259,4 +260,4 @@ that separate action was actually authorized and completed.
 
 For authorized updates, follow [preserve installation state](../../docs/update-preservation.md). Reuse external `web-server.json` (endpoint 0.2.0), the same administrator/identity/data root and every resolved Profile root; do not run init or replace menu/default/user-recipe files. Use `opsfeast.web_settings.read_port/configure_port/bind_server` with the resolved data root; `migrate_port` / `python -B -m opsfeast.web_settings migrate-port` is the explicit, backed-up old-registry port transfer only. Compare private before/after state, restore the same Web origin and keep service running. Saved categories, assignments, nested meals and field scopes remain unchanged; unsaved browser plates retain their tab/origin/root lifetime limits.
 
-*Last modified: 2026-12-23 14:00:39*
+*Last modified: 2026-12-23 16:22:35*
