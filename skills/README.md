@@ -12,12 +12,23 @@ stdin. Show reader_url before connect, send direct worker controls and read
 `output` by block ID. Reuse chat scope even when agent_control_available is false.
 Keep Web running. External plans require human review by default.
 
-For a reviewed upload or download, follow the [file skill 0.7.0](opsfeast-console-files/SKILL.md).
+For a reviewed upload or download, follow the [file skill 0.8.0](opsfeast-console-files/SKILL.md).
 It covers the standalone client, HTTP calls, limits and receipt verification.
 
-For a project outside this checkout, use [external Console 0.7.0](../web/assets/agent.md)
+For a project outside this checkout, use [external Console 0.8.0](../web/assets/agent.md)
 through the [interactive skill](opsfeast-interactive/SKILL.md). Humans can
 copy the current origin and prompt from `/docs?guide=agent`. Individual human review is the default.
+Identify yourself in `client` as `Agent / Project` and reuse that label.
+Web records the submitting peer IP. Do not supply `source_ip`.
+Include a [brief purpose](../web/assets/agent.md#explain-the-purpose-of-every-request)
+in the human's language for each plan, including transfers and automatic
+follow-ups. Explain the action and goal in one sentence and give that
+purpose with the review link. Never include secrets.
+Read the [authorization snapshot](../web/assets/agent.md#check-your-authorization)
+at approval. Refresh with GET /api/v1/agent/consoles/{id} using the grant
+credential or send `status` at a client prompt. Explain deadlines and
+review requirements. Reuse active broad approval only within task scope.
+Direct note permission applies to one plan. File plans always need review.
 Keep the returned `session_id` for this task. After cleanup, include it in
 each follow-up plan for the same client, Profile and host. Every plan gets
 its own token. For [optional broad approval](../web/assets/agent.md#optional-broad-approval), keep the
@@ -441,4 +452,4 @@ for ordered Agent/Python stages, including a threaded System configuration
 Inventory stage. Agent stages explicitly record their progress and hand off
 through the original execution ID.
 
-*Last modified: 2026-12-22 09:40:55*
+*Last modified: 2026-12-23 14:00:39*

@@ -180,7 +180,7 @@ agent's authorization discipline remain necessary.
 
 ## External Console submissions
 
-Use [external Console 0.7.0](../web/assets/agent.md#submit-a-host-note)
+Use [external Console 0.8.0](../web/assets/agent.md#submit-a-host-note)
 for a grant-scoped addition. It uses the same plain-text validation
 (`opsfeast.host_notes.validate_content(changes)` checks a proposed note
 without writing) and revision-checked create operation. The server adds
@@ -347,4 +347,4 @@ any host or prove arbitrary filesystem-writer isolation.
 
 Host notes now support [immutable document bundles](host-note-attachments.md): Markdown with local images and explicitly opened, isolated HTML/three.js previews. Plain note edits preserve attachments; merges union them; note deletion removes their references and reports physical cleanup. Preserve `.host-note-attachments/` alongside `.host-notes.json` on update. Use the shared bundle service for file copy/validation rather than injecting paths into notes. Reader/search/export/limits and scoped preview authorization are documented in that guide.
 
-*Last modified: 2026-12-22 09:36:26*
+*Last modified: 2026-12-22 14:51:48*

@@ -3,15 +3,17 @@ name: opsfeast-console-files
 description: Upload or download one reviewed binary file via an OpsFeast external Console grant. Use the standalone client or HTTP and keep the existing task river.
 ---
 
-# External Console files 0.7.0
+# External Console files 0.8.0
 
 Read the same installation's `/assets/agent.md` first. Check
-`GET /api/v1/agent/consoles/capabilities` for version 0.7.0 and `files`.
+`GET /api/v1/agent/consoles/capabilities` for version 0.8.0 and `files`.
 No local checkout, administrator cookie or SSH password is needed. Use only
 the trusted loopback origin, without proxies or redirects. Reading grants no access.
 
 ## Establish scope
 
+Include a one-sentence `purpose` explaining the file's use in the human's
+language. Include it with the review link. Omit sensitive content.
 Confirm direction, local and remote paths, purpose, host, data sensitivity,
 and disclosure to the agent or its provider. Use a trusted local directory.
 Never transfer credentials. Treat incoming files as untrusted and never
@@ -46,7 +48,7 @@ python3 -B -u console_client.py GUIDE_URL --upload ./report.csv
 ```
 
 ```json
-{"client":"Agent / Reports","purpose":"Deliver reviewed report","host":"web-01","account":"login","transfer":{"direction":"upload","path":"/srv/reports/new.csv"}}
+{"client":"Agent / Reports","purpose":"Upload the reviewed report for the monthly archive","host":"web-01","account":"login","transfer":{"direction":"upload","path":"/srv/reports/new.csv"}}
 ```
 
 The client reads the file once before review and adds size and sha256.
@@ -59,11 +61,13 @@ python3 -B -u console_client.py GUIDE_URL --download ./received.csv
 ```
 
 ```json
-{"client":"Agent / Reports","purpose":"Collect report","host":"web-01","account":"login","transfer":{"direction":"download","path":"/srv/reports/current.csv","max_bytes":1048576}}
+{"client":"Agent / Reports","purpose":"Download the report to compare monthly totals","host":"web-01","account":"login","transfer":{"direction":"download","path":"/srv/reports/current.csv","max_bytes":1048576}}
 ```
 
 Immediately give the human review_url and id. Only the human approves.
-After approval show reader_url in the visible browser before sending
+After approval check authorization.operation and scope. At a decision
+prompt send `status` to refresh deadlines and rights. Every additional
+file needs another review. Show reader_url in the visible browser before sending
 `connect` on stdin. Require verified=true, compare the receipt with any
 independent expected digest, and report cleanup separately. Add --note
 only for an authorized sanitized summary. Keep bytes and tokens out of chat.
@@ -100,4 +104,4 @@ Core. Downloads consume managed job stdout incrementally to avoid retained
 output truncation. It runs separately from a shell and records metadata only. Local Session
 tests cover HTTP and file effects. They do not establish remote compatibility.
 
-*Last modified: 2026-12-22 09:40:55*
+*Last modified: 2026-12-23 13:53:35*

@@ -110,6 +110,7 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         created = await self.create(plan)
         self.assertEqual(created['handbook'], await self.api(BASE+'/capabilities', headers=[]))
         self.assertEqual(created['allowed'], ['close'])
+        self.assertEqual(created['authorization']['operation'], 'download')
         await self.api(self.path+'/transfer', {}, expected=409)
         await self.api(self.review, dict(self.accept, broad=True), self.human, 403)
         await self.approve()
@@ -281,6 +282,106 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         await self.api(self.review, {'op':'revoke'}, self.human)
         await self.api(self.path, {'op':'run','index':0}, expected=409)
 
+    async def test_authorization_snapshot_lifetime_and_privacy(self):
+        from datetime import datetime
+        with patch('opsfeast.web.external_console.time') as clock:
+            clock.monotonic.return_value = 0
+            first = await self.create()
+            pending = first['authorization']
+            self.assertEqual(pending['approval'], 'none')
+            self.assertIsNone(pending['lease'])
+            self.assertEqual(pending['review']['seconds_left'], 1800)
+            self.assertEqual(pending['host_note'], 'unavailable')
+            self.accept.update(broad=True, direct_note=True)
+            await self.approve()
+            status = await self.api(self.path)
+            auth = status['authorization']
+            self.assertEqual(auth['approval'], 'broad')
+            self.assertEqual(auth['scope'], dict(client='example', profile='test', host='fixture', account='login'))
+            self.assertEqual(auth['next_commands'], 'automatic_with_task_token')
+            self.assertEqual(auth['next_transfer'], 'human_review')
+            self.assertEqual(auth['host_note'], 'direct')
+            self.assertNotIn('host_note', auth['allowed_now'])
+            self.assertEqual(auth['lease'], auth['broad'])
+            self.assertEqual(auth['lease']['seconds_left'], 28800)
+            self.assertIsNotNone(datetime.fromisoformat(auth['lease']['expires_at']).tzinfo)
+            self.assertIn('No new human click', str(auth['summary']))
+            for private in (first['token'], first['task_token'], PLAN['commands'][0], 'fingerprint'):
+                self.assertNotIn(private, str(auth))
+            clock.monotonic.return_value = 100
+            await self.close_and_wait()
+            later = (await self.api(self.path))['authorization']
+            self.assertEqual(later['broad']['seconds_left'], 28700)
+            self.assertEqual(later['broad']['expires_at'], auth['broad']['expires_at'])
+            self.assertEqual(later['host_note'], 'unavailable')
+            await self.api(self.review, {'op':'revoke'}, self.human)
+            revoked = (await self.api(self.path))['authorization']
+            self.assertIsNone(revoked['broad'])
+            self.assertEqual(revoked['next_commands'], 'human_review')
+            self.assertEqual(self.opened, 0)
+
+    async def test_purpose_required_on_every_plan_and_shown_to_reviewer(self):
+        for plan in [PLAN, self.file_plan(), dict(PLAN, session_id='00000000-0000-0000-0000-000000000001')]:
+            missing = {k:v for k,v in plan.items() if k != 'purpose'}
+            for fields in [{}, *[dict(purpose=v) for v in ('', None, '  ', 'a\nb', '查'*134)]]:
+                error = await self.api(BASE, {**missing, **fields}, expected=422)
+                self.assertEqual(error['detail'], 'invalid_purpose')
+        purpose = '查'*133 + 'x'
+        grant = await self.create(dict(PLAN, purpose=purpose))
+        self.assertIn('purpose', str(grant['handbook']['rules']))
+        rows = (await self.api(BASE, headers=self.human))['requests']
+        self.assertEqual([row['purpose'] for row in rows], [purpose])
+        self.assertEqual((await self.api(self.review, headers=self.human))['plan']['purpose'], purpose)
+        await self.api(BASE, headers=[], expected=401)
+        self.assertEqual(self.opened, 0)
+
+    async def test_client_prompts_for_missing_purpose_before_submission(self):
+        import io
+        from web.assets import console_client
+        plan = {k:v for k,v in PLAN.items() if k != 'purpose'}
+        with patch.object(console_client, 'run_plan', return_value=0) as submit, \
+                patch.object(console_client, 'emit') as emit, \
+                patch.object(console_client.sys, 'stdin', io.StringIO('done\n')):
+            self.assertEqual(console_client.run('guide', plan), 1)
+            submit.assert_not_called()
+            self.assertEqual(emit.call_args.kwargs['waiting_for'], 'purpose')
+            lines = 'connect\n{"purpose":"核對空間以確認能否備份"}\n'
+            with patch.object(console_client.sys, 'stdin', io.StringIO(lines)):
+                self.assertEqual(console_client.run('guide', plan), 0)
+            self.assertEqual(submit.call_args.args[1]['purpose'], '核對空間以確認能否備份')
+
+    async def test_requester_attribution_and_history(self):
+        plan = dict(PLAN, client='Example Agent / Lab project', purpose='Check space before backup')
+        await self.api(BASE, dict(plan, source_ip='192.0.2.2'), expected=422)
+        await self.api(BASE, dict(plan, client=' / Lab project'), expected=422)
+        first = await self.api(BASE, plan, headers=[(b'x-forwarded-for', b'192.0.2.10'),
+                                                   (b'forwarded', b'for=192.0.2.11')])
+        self.path = BASE + '/' + first['id']
+        self.agent = [(b'authorization', ('Bearer '+first['token']).encode())]
+        self.review = self.path + '/review'
+        review = await self.api(self.review, headers=self.human)
+        who = dict(agent='Example Agent', project='Lab project', source_ip='127.0.0.1')
+        self.assertEqual(review['requester'], who)
+        self.assertEqual((await self.api(BASE, headers=self.human))['requests'][0]['requester'], who)
+        self.accept = dict(op='approve', revision=review['target']['revision'], lease_seconds=28800)
+        await self.approve()
+        await self.close_and_wait()
+        block = self.records.snapshot(self.sid)['blocks'][0]
+        expected = dict(**who, purpose=plan['purpose'], grant_id=first['id'])
+        self.assertEqual(block['external_request'], expected)
+        self.assertEqual(json.loads(block['head'])['source_ip'], who['source_ip'])
+        self.assertEqual(self.records.events(self.sid, 0)[0]['block']['external_request'], expected)
+        second = await self.create(dict(plan, session_id=self.sid, purpose='Check backup size'))
+        await self.approve()
+        await self.close_and_wait()
+        self.assertEqual(self.records.snapshot(self.sid)['session']['external_request']['grant_id'], second['id'])
+        old = self.records.snapshot(self.sid, block_id=block['id'])['session']
+        self.assertEqual(old['external_request'], expected)
+        history = self.records.list_sessions('test / fixture')['sessions']
+        self.assertEqual([row['purpose'] for row in history], ['Check backup size'])
+        self.assertNotIn('export EXAMPLE', str(history))
+        self.assertNotIn(first['token'], str(history))
+
     async def test_lease_expiry(self):
         with patch('opsfeast.web.external_console.time') as clock:
             clock.monotonic.return_value = 0
@@ -312,12 +413,18 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
             await self.create()
             await self.approve()
             await self.api(self.path, {'op':'connect'})
-            self.assertEqual((await self.wait('ready'))['seconds_left'], 1800)
+            ready = await self.wait('ready')
+            self.assertEqual(ready['seconds_left'], 1800)
+            self.assertEqual(ready['authorization']['idle']['seconds_left'], 1800)
+            self.assertEqual(ready['authorization']['lease']['seconds_left'], 28800)
             clock.monotonic.return_value = 1799
             self.assertEqual((await self.api(self.path))['seconds_left'], 1)
             running = await self.api(self.path, {'op':'run','index':0})
             self.assertEqual(running['seconds_left'], 28800 - 1799)
-            self.assertEqual((await self.wait('ready'))['seconds_left'], 1800)
+            ready = await self.wait('ready')
+            self.assertEqual(ready['seconds_left'], 1800)
+            self.assertEqual(ready['authorization']['idle']['seconds_left'], 1800)
+            self.assertEqual(ready['authorization']['lease']['seconds_left'], 28800 - 1799)
             clock.monotonic.return_value += 1799
             self.assertEqual((await self.api(self.path))['seconds_left'], 1)
             clock.monotonic.return_value += 1
@@ -391,6 +498,8 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         await self.note_grant(broad=True)
         status = await self.api(self.note_path, self.note)
         self.assertEqual(status['note_state'], 'pending')
+        self.assertIsNotNone(status['authorization']['note_review'])
+        self.assertEqual(status['authorization']['host_note'], 'unavailable')
         self.assertNotIn('draft', status)
         self.assertEqual(self.saved_notes(), [])
         self.assertEqual((await self.api(BASE, headers=self.human))['requests'][0]['note_state'], 'pending')
@@ -413,12 +522,17 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
     async def test_direct_note_scope_and_single_write(self):
         await self.api(BASE, dict(PLAN, direct_note=True), expected=422)
         await self.note_grant(direct_note=True)
+        auth = (await self.api(self.path))['authorization']
+        self.assertEqual(auth['host_note'], 'direct')
+        self.assertIn('host_note', auth['allowed_now'])
+        self.assertLessEqual(auth['post_close']['seconds_left'], 300)
         self.target['fingerprint'] = 'changed'
         await self.api(self.note_path, self.note, expected=409)
         self.assertEqual(self.saved_notes(), [])
         self.target['fingerprint'] = 'a'
         status = await self.api(self.note_path, self.note)
         self.assertEqual(status['note_state'], 'saved')
+        self.assertEqual(status['authorization']['host_note'], 'unavailable')
         await self.api(self.note_path, self.note, expected=409)
         self.assertEqual([n['uuid'] for n in self.saved_notes()], [status['note_uuid']])
 
@@ -505,7 +619,7 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
                 private.append(response['task_token'])
                 self.review = path+'/'+response['id']+'/review'
                 review = await self.api(self.review, headers=self.human)
-                self.accept = {'op':'approve','revision':review['target']['revision'], 'lease_seconds':28800, 'broad':broad}
+                self.accept = {'op':'approve','revision':review['target']['revision'], 'lease_seconds':28800, 'broad':broad, 'direct_note':broad}
                 await self.approve()
             return io.BytesIO(body)
 
@@ -516,20 +630,25 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
             events.append(event)
 
         plan = file_plan or {**PLAN, 'commands':['printf client-ok']}
-        lines = 'connect\n'
+        lines = 'status\nconnect\n' if broad else 'status\nconnect --note\n'
         if not broad:
-            lines += json.dumps(dict(title='Note', content='Observed')) + '\n'
+            lines += 'status\n' + json.dumps(dict(title='Note', content='Observed')) + '\n'
         if broad:
-            lines += '{"purpose":"next","commands":["printf followup-ok"]}\nconnect\ndone\n'
+            lines += 'status\n{"purpose":"next","commands":["printf followup-ok"]}\nconnect\nstatus\ndone\n'
         with patch.object(console_client, 'build_opener', return_value=SimpleNamespace(open=open_request)), \
                 patch.object(console_client, 'emit', side_effect=emit), \
                 patch.object(console_client.sys, 'stdin', io.StringIO(lines)):
-            code = await asyncio.to_thread(console_client.run, base+'/assets/agent.md', plan, offer_note=not broad, **options)
+            code = await asyncio.to_thread(console_client.run, base+'/assets/agent.md', plan, **options)
         self.assertEqual(code,0,events)
         self.assertIn('review_url',events[0])
+        self.assertEqual(events[0]['purpose'], plan['purpose'])
         self.assertEqual(events[0]['session_id'], self.sid)
         self.assertIn('session_id', events[0]['session_hint'])
         self.assertIn('reader_url',events[1])
+        self.assertEqual(events[1]['authorization']['host_note'], 'direct' if broad else 'review')
+        self.assertEqual(events[1]['authorization']['approval'], 'broad' if broad else 'manual')
+        self.assertEqual(events[2]['waiting_for'], 'connect')
+        self.assertEqual(events[2]['authorization']['allowed_now'], ['close','connect'])
         self.assertIn('files', events[0]['handbook']['skills'])
         if file_plan:
             self.assertTrue(any(e.get('verified') for e in events))
@@ -541,6 +660,9 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn(credential, str(events))
         if broad:
             self.assertIn('followup-ok', str(events))
+            approvals = [e['authorization'] for e in events if 'reader_url' in e]
+            self.assertEqual([a['host_note'] for a in approvals], ['direct', 'review'])
+            self.assertEqual(events[-1]['authorization']['grant_id'], approvals[0]['grant_id'])
             self.assertEqual([e['auto_approved'] for e in events if 'id' in e], [False, True])
             self.assertEqual(self.opened, 2)
             self.assertEqual(events[-1]['waiting_for'], 'next_plan_or_done')
@@ -707,6 +829,8 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(status['state'], 'approved')
         self.assertEqual(status['broad_source'], first['id'])
         self.assertFalse(status['direct_note'])
+        self.assertEqual(status['authorization']['host_note'], 'review')
+        self.assertEqual(status['authorization']['approval'], 'automatic')
         self.assertEqual(self.opened, 0)
         await self.api(BASE, followup, header, 409)
         snapshot = self.records.snapshot(self.sid)
@@ -733,10 +857,17 @@ class ExternalConsoleTests(unittest.IsolatedAsyncioTestCase):
             second = await self.api(BASE, followup, header)
             path = BASE+'/'+second['id']
             token = [(b'authorization', b'Bearer '+second['token'].encode())]
-            self.assertEqual((await self.api(path, headers=token))['seconds_left'], 50)
+            status = await self.api(path, headers=token)
+            self.assertEqual(status['seconds_left'], 50)
+            self.assertEqual(status['authorization']['broad']['seconds_left'], 50)
+            self.assertEqual(status['authorization']['lease'], (await self.api(self.path))['authorization']['lease'])
             clock.monotonic.return_value = 1800
             await self.api(BASE, followup, header, 403)
-            self.assertEqual((await self.api(path, headers=token))['state'], 'expired')
+            expired = await self.api(path, headers=token)
+            self.assertEqual(expired['state'], 'expired')
+            self.assertIsNone(expired['authorization']['broad'])
+            self.assertEqual(expired['authorization']['lease']['seconds_left'], 0)
+            self.assertEqual(expired['authorization']['next_commands'], 'human_review')
 
     async def test_manual_replacement_cancels_delegation(self):
         first = await self.create()

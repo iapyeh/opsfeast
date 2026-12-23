@@ -36,3 +36,10 @@ test('empty history and initial read failure are recoverable without execution',
  failure=false;await root.querySelector('#console-refresh').onclick();assert.ok(root.innerHTML.includes('目前沒有這台主機'));
  assert.ok(root.innerHTML.includes('不會連線主機或重新執行指令'));
 });
+
+test('the latest approved purpose stays in the host history row as plain text',()=>{
+ const row=consoleHistoryMarkup(session('a',{purpose:'核對 <img> 備份'}),escape);
+ assert.match(row,/核對 &lt;img&gt; 備份/);
+ assert.doesNotMatch(row,/<img>/);
+ assert.match(consoleHistoryMarkup(session(),escape),/—/);
+});

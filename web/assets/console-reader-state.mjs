@@ -4,6 +4,8 @@ export function consume(snapshot,event,{latest=false,blockId=null}={}){
   if(event.seq!==snapshot.seq+1)throw Error('event_gap');
   let session=Object.hasOwn(event,'activity')?{...snapshot.session,activity:event.activity}:snapshot.session;
   if(Object.hasOwn(event,'target_activities'))session={...session,target_activities:event.target_activities};
+  if(!blockId && event.type==='block.created' && event.block?.external_request)
+    session={...session,external_request:event.block.external_request};
   const next={...snapshot,session,seq:event.seq};
   if(!event.block||(blockId&&event.block.id!==blockId))return next;
   if(snapshot.pagination){
@@ -20,6 +22,12 @@ export function consume(snapshot,event,{latest=false,blockId=null}={}){
   if(index<0)blocks.push(event.block);else blocks[index]=event.block;
   return {...next,blocks};
 }
+export function requesterText(info){
+  if(!info)return '';
+  const project=info.project ? ` · 專案 ${info.project}` : '';
+  return `Agent（自述） ${info.agent}${project} · 來源 IP ${info.source_ip || '未記錄'} · 申請目的 ${info.purpose || '未記錄'}`;
+}
+
 export function displayText(raw){return raw.replace(/\r\n/g,'\n').split('\n').map(line=>line.split('\r').at(-1)).join('\n').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'');}
 export function preview(block,compact=false){
   const head=block.head.split('\n').slice(0,5).join('\n').slice(0,600);

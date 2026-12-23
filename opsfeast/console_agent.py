@@ -134,12 +134,17 @@ class Publisher:
         if snapshot and snapshot.get('worker_registration') is True:
             transport.post('/' + self.sid + '/worker', {'pid': os.getpid()})
 
-    def block(self, kind, text='', *, title='', complete=False):
+    def block(self, kind, text='', *, title='', complete=False, external_request=None):
         bid = str(uuid.uuid4())
-        self.transport.post('/' + self.sid + '/blocks', {
+        body = {
             'event_id': str(uuid.uuid4()), 'block_id': bid, 'kind': kind,
             'title': title or kind, 'text': text[:4000], 'form': None,
-            **({'target_id':self.target_id} if self.target_id is not None else {})})
+            **({'target_id':self.target_id} if self.target_id is not None else {})}
+        if external_request is None:
+            self.transport.post('/' + self.sid + '/blocks', body)
+        else:
+            # Only the local Web publisher may attach connection metadata.
+            self.transport.records.add_block(self.sid, body, external_request=external_request)
         self.offsets[bid] = len(text[:4000].encode())
         self.append(bid, text[4000:])
         if complete:

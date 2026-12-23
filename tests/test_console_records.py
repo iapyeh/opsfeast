@@ -48,6 +48,25 @@ class RecordsTests(unittest.TestCase):
         with self.assertRaises(RecordError):
             reopened.snapshot(sid)
 
+    def test_saved_purpose_without_ip_and_trusted_attribution_boundary(self):
+        sid = uid()
+        binding = dict(client='Agent / Lab', profile='lab', host='fixture')
+        self.records.create(dict(self.body, session_id=sid,host_id='lab / fixture'),
+                            external_task=binding,worker_pid=555)
+        data = dict(session_id=sid, client=binding['client'], purpose='Review logs',
+                    source_ip='192.0.2.1', commands=['private command'])
+        auth = block(json.dumps(data), 'authorization')
+        auth['title'] = '管理員核准的外部 Agent 計畫（尚未執行）'
+        with self.assertRaises(RecordError):
+            self.records.add_block(sid, dict(auth, external_request=data))
+        self.records.add_block(sid, auth)
+        self.records.add_block(sid, block('sudo', 'authorization'))
+        info = self.records.snapshot(sid)['session']['external_request']
+        self.assertEqual(info, dict(agent='Agent', project='Lab', purpose='Review logs', source_ip=None))
+        history = self.records.list_sessions('lab / fixture')['sessions']
+        self.assertEqual(history[0]['purpose'], 'Review logs')
+        self.assertNotIn('private command', str(history))
+
     def test_history_exact_scope_stable_pagination_and_bounded_summaries(self):
         ids=[str(uuid.UUID(int=i)) for i in range(1,5)]
         with patch('opsfeast.console_records.now',return_value='2000-01-01T00:00:00.000+00:00'):

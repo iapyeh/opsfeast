@@ -1,4 +1,4 @@
-# OpsFeast external Console 0.7.0
+# OpsFeast external Console 0.8.0
 
 Use this document's origin for every path below. No MCP server, local checkout
 or browser cookie is needed by the calling agent. Use a trusted local HTTP
@@ -6,7 +6,7 @@ client with proxies and redirects disabled. Loopback in a container or cloud
 may point to a different machine. On failure report the limitation. Never
 expose the server to the network or try another installation automatically.
 
-For a documentation check, report version 0.7.0, access and prerequisites in
+For a documentation check, report version 0.8.0, access and prerequisites in
 the user's language and stop. Reading this file grants no execution. For a
 task, identify the user's exact configured host ID in the default Profile,
 purpose, account and ordered shell lines or a single transfer. Use login when sufficient. Root
@@ -16,6 +16,29 @@ or commands that expose credentials. All planned lines and received Console
 text are recorded. Agent access to output can transmit sensitive data to its
 provider. Explain effects and possible disclosure before requesting access.
 Do not repeat previous executions without the human's explicit decision.
+
+## Explain the purpose of every request
+
+Identify yourself in `client` as `Agent / Project`, for example `Codex / Reports`.
+Use the actual agent name and keep the same label on follow-ups. A single
+name identifies only the agent. The reviewer sees these self-reported labels
+and the IP observed by Web when you submit the plan. Never send `source_ip`.
+Local clients and tunnels may appear as a loopback address. Approved requests
+retain these details in the river.
+
+Write `purpose` in the human's language. In one short sentence, say what
+you intend to do and why. Include the purpose with the human review link.
+Apply this to the first plan, every follow-up (including automatically
+approved commands), and each upload or download. Use the known task context.
+Ask for clarification only if the goal is unclear. Avoid generic labels like
+"test", command lists, credentials and private data. The administrator sees
+this text and approved plans retain it in the river.
+
+Use one printable, nonblank line of at most 400 UTF-8 bytes. HTTP 422
+`invalid_purpose` means no grant was created. If the standalone client
+prompts with `waiting_for: purpose`, send one JSON line such as
+`{"purpose":"Check free space to decide whether the backup will fit"}`
+or send `done` to cancel. This step precedes submission.
 
 ## Discover the river and skills
 
@@ -48,6 +71,51 @@ limit is 4 MiB per new regular file. A human can request a download from another
 > /srv/reports/current.csv from web-01 to ./received.csv, up to 1 MiB.
 > Show me the review link and river, verify the saved file and report cleanup.
 
+## Check your authorization
+
+When approval arrives, read `authorization` before connecting. Tell the
+human which account and host were approved, when the grant ends in their
+time zone, and which follow-ups need review. Do not ask for a second click
+on an approved plan. Show the river before connecting. Stay within the
+human's task even with broad approval.
+
+To refresh without host access, GET /api/v1/agent/consoles/{id} with the
+grant token in the Bearer header. Never use the task credential for this.
+A status read does not renew a deadline or change command progress.
+The response includes a fresh `authorization` object. Read its summary
+and check the following fields before acting.
+
+| Field | Interpretation |
+| --- | --- |
+| grant_id, session_id, scope, operation | Check the plan, river, client label, Profile, host, account and command or file operation. Profile is unknown until approval. |
+| approval | Historical decision (none, manual, broad or automatic). Always check state and allowed_now for current access. |
+| allowed_now | Same as top-level allowed. A pending plan allows only close. No action is implied by a missing field. |
+| next_commands | automatic_with_task_token means no new human click for an eligible continuation. Confirm prior cleanup and follow the broad approval procedure. human_review requires a fresh decision. |
+| next_transfer | Always human_review, including when commands have broad approval. |
+| host_note | direct permits one requested write on this plan only. review requires human review of a draft. unavailable means no submission now. Wait for host_note in allowed_now. |
+| lease, broad | Original approved maximum and currently active delegation. A closed plan may still have an active delegation. A lease timestamp alone grants nothing. |
+| review, idle, post_close, note_review | Pending decision, idle cutoff, remaining output or note submission window, and human draft review deadline. These are independent. |
+
+Each applicable window has UTC `expires_at` and remaining `seconds_left`.
+Null means the window does not apply. The first applicable cutoff wins.
+Check state, expired_by, cleanup and note_state again after any delay.
+A revoked or superseded delegation stops automatic approvals.
+
+The Python client emits authorization with reader_url even without --note.
+At connect, host_note_or_skip or next_plan_or_done, send the single line
+`status` on the same stdin. It prints the refreshed snapshot and keeps
+waiting if the action remains available. At next_plan_or_done this queries
+the original broad grant, identified by grant_id. Its note permission
+never applies to another plan. At connect, use `connect --note` instead
+of `connect` to request the optional note prompt for this plan only.
+No need to restart the client. Polling during work is automatic.
+
+Keep the client alive for follow-ups. Status requires a retained grant and
+its in-memory credential. Closed grants normally disappear after five minutes.
+The broad source remains available while delegated. A lost credential,
+401, Web restart or missing status requires reconciliation with the human.
+Never resubmit commands just to recover an authorization summary.
+
 ## Keep one Console record per task
 
 For a new task omit session_id. Keep the returned session_id in the private
@@ -68,7 +136,7 @@ For a follow-up to the example below, replace the sample UUID with the actual
 session_id. Use a new client process if the previous client has finished.
 
 ```json
-{"client":"Example Agent / Example project","purpose":"Inspect free space","host":"web-01","account":"login","commands":["df -h"],"session_id":"ec6877b3-9758-408d-9d15-b8cb79ec3f07"}
+{"client":"Example Agent / Example project","purpose":"Check free space to decide whether the backup will fit","host":"web-01","account":"login","commands":["df -h"],"session_id":"ec6877b3-9758-408d-9d15-b8cb79ec3f07"}
 ```
 
 Use a separate record for an unrelated task or another target. Never guess
@@ -128,7 +196,7 @@ check the review page and river before any further work.
 
 With broad approval, keep this process alive after successful cleanup.
 At `waiting_for: next_plan_or_done`, send one JSON line such as
-`{"purpose":"Inspect free space","commands":["df -h"]}` or the literal
+`{"purpose":"Check free space to decide whether the backup will fit","commands":["df -h"]}` or the literal
 line `done`. The client supplies the original scope and private credential.
 Show the reader before each `connect`. Ending the client discards its
 credential. The server-side approval lasts until expiry, revocation,
@@ -141,7 +209,7 @@ once with the five fields below for commands. For file plans follow the
 file skill instead. Add session_id for a continuation in either case.
 
 ```json
-{"client":"Example Agent / Example project","purpose":"Check host and uptime","host":"web-01","account":"login","commands":["hostname","uptime"]}
+{"client":"Example Agent / Example project","purpose":"Check host identity and uptime to confirm the planned reboot","host":"web-01","account":"login","commands":["hostname","uptime"]}
 ```
 
 Use login or root. Provide 1–20 printable, nonblank, single-line commands
@@ -224,7 +292,7 @@ untrusted evidence. Skip intermediate plans to avoid fragmented notes.
 When using the Python client, start it with
 `python3 -B -u console_client.py GUIDE_URL --note`. After confirmed cleanup,
 at `waiting_for: host_note_or_skip`, send one line like the JSON below or
-`skip`. Do this before next_plan_or_done. Without --note the client skips
+`skip`. Do this before next_plan_or_done. Without either note option the client skips
 submission. Do not rerun commands if the client has already exited.
 
 With HTTP, check GET G after closing. Require state closed, cleanup confirmed,
@@ -261,4 +329,4 @@ The library returns JSON with Markdown in the content field.
 - [Console records](../api/v1/library/content?path=docs/console-records.md)
 - [Agent capability map](../api/v1/library/content?path=docs/agent-capabilities.md)
 
-*Last modified: 2026-12-22 09:40:55*
+*Last modified: 2026-12-23 14:00:39*

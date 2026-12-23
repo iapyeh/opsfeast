@@ -1,4 +1,4 @@
-"""Optional Python 3.11+ loopback client for OpsFeast external Console 0.7.0."""
+"""Optional Python 3.11+ loopback client for OpsFeast external Console 0.8.0."""
 import argparse
 import base64
 import hashlib
@@ -76,14 +76,53 @@ def transfer_file(call, wait, ready, spec, payload, download):
     emit(verified=True, result=result)
 
 
+def read_action(waiting_for, query):
+    """A status line is read-only and never consumes a decision or next plan."""
+    while True:
+        line = sys.stdin.readline().strip()
+        if line != 'status':
+            return line
+        status = query()
+        available = {
+            'connect': 'connect' in status['allowed'],
+            'host_note_or_skip': status['can_submit_note'],
+            'next_plan_or_done': status.get('broad_active', False),
+        }[waiting_for]
+        emit(authorization=status['authorization'], waiting_for=waiting_for if available else None)
+        if not available:
+            return ''
+
+
+def require_purpose(plan):
+    purpose = plan.get('purpose')
+    while not (isinstance(purpose, str) and purpose.strip() and purpose.isprintable()
+               and len(purpose.encode()) <= 400):
+        emit(waiting_for='purpose', action='Before submission, send {"purpose":"..."} explaining what '
+             'you will do and why in the human’s language. Limit 400 UTF-8 bytes. Omit secrets. '
+             'Send done to cancel.')
+        line = sys.stdin.readline()
+        if not line or line.strip() == 'done':
+            return False
+        try:
+            reply = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(reply, dict) and set(reply) == {'purpose'}:
+            purpose = reply['purpose']
+    plan['purpose'] = purpose
+    return True
+
+
 def run(guide, plan, *, offer_note=False, upload=None, download=None):
     task = {}
     while True:
+        if not require_purpose(plan):
+            return 1
         code = run_plan(guide, plan, task, offer_note, upload, download)
         if code or not task.get('active'):
             return code
         emit(waiting_for='next_plan_or_done', session_id=task['session_id'])
-        line = sys.stdin.readline().strip()
+        line = read_action('next_plan_or_done', task['source_status'])
         if not line or line == 'done':
             return 0
         plan = json.loads(line)
@@ -127,9 +166,9 @@ def run_plan(guide, plan, task, offer_note=False, upload=None, download=None):
     endpoint += '/' + grant['id']
     headers['Authorization'] = 'Bearer ' + grant['token']
     try:
-        if (grant.get('handbook', {}).get('version') != '0.7.0' or not grant.get('session_id') or not grant.get('session_hint')
+        if (grant.get('handbook', {}).get('version') != '0.8.0' or not grant.get('session_id') or not grant.get('session_hint')
                 or (offer_note and not grant.get('note_hint'))):
-            emit(id=grant['id'], error='external_console_0.7.0_required',
+            emit(id=grant['id'], error='external_console_0.8.0_required',
                  action='Check the Web version. Closing this request without connecting.')
             return 1
         if plan.get('session_id', grant['session_id']) != grant['session_id']:
@@ -137,21 +176,24 @@ def run_plan(guide, plan, task, offer_note=False, upload=None, download=None):
             return 1
         if not task and grant.get('task_token'):
             task.update({k: plan[k] for k in ('client', 'host', 'account')},
-                        task_token=grant['task_token'], session_id=grant['session_id'])
+                        task_token=grant['task_token'], session_id=grant['session_id'], source_status=call)
         emit(id=grant['id'], handbook=grant['handbook'], allowed=grant['allowed'], auto_approved=grant.get('auto_approved', False), review_url=origin + grant['review_url'],
-             session_id=grant['session_id'], session_hint=grant['session_hint'])
+             session_id=grant['session_id'], purpose=plan['purpose'], session_hint=grant['session_hint'])
         status = wait('pending')
         if status['state'] != 'approved':
-            emit(state=status['state'])
+            emit(state=status['state'], authorization=status['authorization'])
             return 1
         emit(reader_url=origin + status['reader_url'], waiting_for='connect',
-             broad_active=status.get('broad_active', False))
-        if sys.stdin.readline().strip() != 'connect':
+             broad_active=status.get('broad_active', False), authorization=status['authorization'],
+             options=['status', 'connect', 'connect --note'])
+        action = read_action('connect', call)
+        if action not in ('connect', 'connect --note'):
             return 1
+        offer_note = offer_note or action == 'connect --note'
         call({'op': 'connect'})
         status = wait('connecting')
         ready(status)
-        emit(effective_user=status['effective_user'])
+        emit(effective_user=status['effective_user'], authorization=status['authorization'])
         if plan['account'] == 'root' and status['effective_user'] != 'root':
             return 1
         if 'transfer' in plan:
@@ -191,14 +233,15 @@ def run_plan(guide, plan, task, offer_note=False, upload=None, download=None):
             status = call()
         task['active'] = bool(task.get('task_token') and status.get('broad_active')
                               and status['state'] == 'closed' and status.get('cleanup') == 'confirmed')
-        emit(state=status['state'], cleanup=status.get('cleanup'))
+        emit(state=status['state'], cleanup=status.get('cleanup'), authorization=status.get('authorization'))
         if offer_note and status.get('can_submit_note'):
             emit(waiting_for='host_note_or_skip', direct_note=status['direct_note'],
                  seconds_left=status['seconds_left'])
-            line = sys.stdin.readline().strip()
+            line = read_action('host_note_or_skip', call)
             if line and line != 'skip':
                 receipt = call(json.loads(line), '/host-note')
                 emit(note_state=receipt['note_state'], note_uuid=receipt['note_uuid'],
+                     authorization=receipt['authorization'],
                      review_url=origin + grant['review_url'])
         if status.get('reader_url') and status.get('cleanup') in (None, 'unknown'):
             raise RuntimeError('cleanup unknown')

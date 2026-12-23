@@ -155,7 +155,7 @@ def run(app, token, *, port, listener=None):
         # Never expose the capability, even if an endpoint echoes submitted input.
         text=json.dumps(value,ensure_ascii=False).replace(token,'[agent capability hidden]')
         with lock:sys.stdout.write(text+'\n');sys.stdout.flush()
-    server=uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',port=port,access_log=False,log_level='error',timeout_graceful_shutdown=5))
+    server=uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',proxy_headers=False,port=port,access_log=False,log_level='error',timeout_graceful_shutdown=5))
     thread=threading.Thread(target=lambda:server.run(sockets=[listener] if listener else None),daemon=True);thread.start()
     controller=Controller('http://127.0.0.1:'+str(port),token,emit)
     controls=Controls(sys.stdin.fileno())

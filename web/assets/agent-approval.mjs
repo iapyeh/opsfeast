@@ -2,6 +2,13 @@ const base = '/api/v1/agent/consoles';
 export const reviewList = '/docs?guide=agent&tab=review';
 const reviewUrl = id => '/docs?guide=agent&request=' + encodeURIComponent(id);
 
+function requester(data, client, c, e) {
+  const who = data.requester;
+  return `<strong>${e(c.claim)}</strong> <bdi>${e(who?.agent || client)}</bdi>
+    ${who?.project ? ` · ${e(c.project)} <bdi>${e(who.project)}</bdi>` : ''}
+    · ${e(c.sourceIp)} <bdi>${e(who?.source_ip || c.unrecorded)}</bdi>`;
+}
+
 export function reviewPlan(data, c, e) {
   const {plan, target, state, reader_url} = data;
   const issue = {external_task_busy:c.sessionBusy, external_task_unavailable:c.sessionUnavailable,
@@ -20,7 +27,8 @@ export function reviewPlan(data, c, e) {
     ${data.broad_active ? `<p><strong>${e(c.broadActive)}</strong> · ${e(c.remaining)} ${e(data.broad_seconds_left)} ${e(c.seconds)}</p>` : ''}
     ${data.lease_seconds && !data.auto_approved ? `<p>${e(c.duration)} · ${e(new Map(durations).get(data.lease_seconds))}</p>` : ''}
     ${data.expired_by ? `<p>${e(c.expiry[data.expired_by])}</p>` : ''}
-    <p>${e(c.claim)} <bdi>${e(plan.client)}</bdi> · <bdi>${e(plan.purpose)}</bdi></p>
+    <p>${requester(data, plan.client, c, e)}</p>
+    <p><strong>${e(c.purpose)}</strong> <bdi>${e(plan.purpose)}</bdi></p>
     <p>${target ? e(target.profile+' / '+plan.host+' · '+target.login+'@'+target.hostname) : e(issue)}
       → <strong>${e(plan.account === 'root' ? 'root' : c.login)}</strong></p>
     ${file ? `<h3>${e(c[file.direction])}</h3>
@@ -74,7 +82,9 @@ export async function mountApproval(node, {copy:c, e, authenticated, search}) {
     const data = await response.json();
     if (!id) {
       node.innerHTML = `<h2>${e(c.requests)}</h2><p>${e(c.requestsHelp)}</p>
-        ${data.requests.length ? data.requests.map(row=>`<p><a href="${reviewUrl(row.id)}">${row.note_state === 'pending' ? e(c.notes.pending)+' · ' : ''}${row.broad_active ? e(c.broadActive)+" · " : ""}${e(c.states[row.state])} · <bdi>${e(row.client)}</bdi> · ${e(row.id)}</a>${row.session_id ? ` · ${e(c.session)} <code>${e(row.session_id)}</code>` : ''}</p>`).join('') : `<p class="detail-note">${e(c.empty)}</p>`}
+        ${data.requests.length ? data.requests.map(row=>`<p><a href="${reviewUrl(row.id)}">${row.note_state === 'pending' ? e(c.notes.pending)+' · ' : ''}${row.broad_active ? e(c.broadActive)+" · " : ""}${e(c.states[row.state])} · ${e(row.id)}</a><br>${requester(row, row.client, c, e)}
+          ${row.purpose ? `<br><strong>${e(c.purpose)}</strong> <bdi>${e(row.purpose)}</bdi>` : ''}
+          ${row.session_id ? `<br>${e(c.session)} <code>${e(row.session_id)}</code>` : ''}</p>`).join('') : `<p class="detail-note">${e(c.empty)}</p>`}
         <button class="button" data-refresh>${e(c.refresh)}</button><p>${e(c.history)}</p>`;
       node.querySelector('[data-refresh]').onclick = reload;
       return;

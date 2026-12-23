@@ -2,7 +2,7 @@ For login-to-river handoff, use [browser readiness 0.1.0](browser-events.md): op
 
 # Console blocks 0.2.0
 
-[External Console 0.7.0](console-agent.md#external-console-administration)
+[External Console 0.8.0](console-agent.md#external-console-administration)
 stores server-assigned session metadata `external_task` with the original
 `client`, `profile` and `host`. Ordinary record creation cannot supply this
 field. On approval the store checks the binding, prior event sequence and
@@ -104,11 +104,21 @@ The response contains `protocol_version: "0.2.0"`, `profile`, `host_id`, `sessio
 and nullable `next_cursor`. Each session includes its original metadata,
 `bytes`, `seq`, `reader_url`, `block_count`, `block_states` (counts by stored block
 status), and `updated_at` (last event's server receive time, or creation time when
-empty). It excludes block content, previews and form replies. Creation time
+empty). External sessions also show `purpose` from the latest approved plan.
+The list excludes block content, previews and form replies. Creation time
 descending, then UUID descending, defines a stable order; `before` is the prior
 page's `next_cursor`, scoped to the same recorded target. `limit` defaults to 25
 and accepts 1–100; null cursor means no older page. Inserts or appends do not move
 records across the creation-order cursor. Refresh starts again from the newest.
+
+The river header uses `session.external_request` from the latest approval.
+A single-block view uses the approval at or before that block. New approval
+blocks also carry their own `external_request` in snapshots and live events,
+including `grant_id`, `purpose`, self-reported `agent` and nullable `project`,
+and the nullable direct peer `source_ip` observed when Web received the plan.
+An older session can show its client label and a matching saved approval's
+purpose from a bounded read. Missing IPs remain unknown. Never infer the
+applicant's IP from the reader, target host or text in a block.
 
 Streaming/waiting/failed/interrupted block counts describe stored evidence, not
 current worker liveness, successful outcomes or confirmed remote termination.
@@ -445,4 +455,4 @@ saved result link. Registered Profile/host associations make it discoverable fro
 host Console history. This is distinct from a persistent interactive shell worker
 and does not add a new command input/cancellation API to the reader.
 
-*Last modified: 2026-12-22 09:36:26*
+*Last modified: 2026-12-23 14:00:39*

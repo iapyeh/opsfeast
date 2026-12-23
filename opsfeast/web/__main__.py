@@ -59,7 +59,7 @@ def serve(args, data_root, parser, uvicorn, create_app, WEB_ROOT):
             # Browser-only service for an already configured administrator.
             del token
             print(f'Web workspace: http://127.0.0.1:{port}',flush=True)
-            server=uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',port=port,access_log=False,timeout_graceful_shutdown=5))
+            server=uvicorn.Server(uvicorn.Config(app,host='127.0.0.1',proxy_headers=False,port=port,access_log=False,timeout_graceful_shutdown=5))
             server.run(sockets=[listener])
     finally:
         listener.close()

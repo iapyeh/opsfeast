@@ -223,3 +223,17 @@ test('secret input retains focus across polling and newly streamed blocks withou
   assert.ok(children.indexOf(children.find(el=>el.dataset.blockId==='new-block'))<children.indexOf(secret));
  }finally{cleanup.forEach(fn=>fn());}
 });
+
+test('river shows the latest requester and retains the individual approval source',async()=>{
+  const {ids,cleanup,snapshot}=setup(true);
+  const info={agent:'Agent <Demo>',project:'Lab',purpose:'Check backup',source_ip:'127.0.0.1'};
+  snapshot.session.external_request={...info,source_ip:'::1'};
+  snapshot.blocks[0]={...snapshot.blocks[0],kind:'authorization',external_request:info};
+  try{
+    await import('../web/assets/console-reader.mjs?requester-fixture');
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.match(document.getElementById('requester').textContent,/Agent <Demo>.*Lab.*來源 IP ::1/);
+    const origin=elements(ids.get('transcript')).find(el=>el.className==='request-origin');
+    assert.match(origin.textContent,/來源 IP 127\.0\.0\.1.*Check backup/);
+  }finally{cleanup.forEach(fn=>fn());}
+});

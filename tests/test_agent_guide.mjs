@@ -225,3 +225,23 @@ test('file review shows exact scope, escapes paths and excludes broad approval',
     if (direction === 'upload') assert.ok(html.includes(transfer.sha256));
   }
 });
+
+test('review list and details label and escape the applicant purpose', async t => {
+  const {mountApproval} = await import('../web/assets/agent-approval.mjs');
+  const copy = getMessages('zh-TW').agentGuide;
+  const e = value => String(value).replaceAll('<','&lt;');
+  const row = {id:'example', state:'pending', client:'Agent', requester:{agent:'<Agent>', project:'Lab', source_ip:'127.0.0.1'}, purpose:'確認備份空間 <script>'};
+  const original = globalThis.fetch;
+  t.after(()=>{globalThis.fetch=original;});
+  globalThis.fetch = async () => ({ok:true, json:async()=>({requests:[row]})});
+  const node = {querySelector:()=>({})};
+  await mountApproval(node, {copy, e, authenticated:true, search:'?tab=review'});
+  const detail = reviewPlan({...row,plan:{...row,commands:['df'],host:'test'}},copy,e);
+  for (const html of [node.innerHTML, detail]) {
+    assert.match(html,/&lt;Agent>/);
+    assert.match(html,/專案.*Lab/);
+    assert.match(html,/來源 IP.*127\.0\.0\.1/);
+    assert.match(html,/申請目的.*確認備份空間 &lt;script>/);
+    assert.doesNotMatch(html,/<script>/);
+  }
+});

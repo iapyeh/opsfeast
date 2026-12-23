@@ -50,7 +50,7 @@ class WebPreviewTests(unittest.IsolatedAsyncioTestCase):
         status, _, raw = await self.request('/api/v1/agent/consoles/capabilities', app=app)
         self.assertEqual(status, 200)
         book = json.loads(raw)
-        self.assertEqual(book['version'], '0.7.0')
+        self.assertEqual(book['version'], '0.8.0')
         for url in [book['guide'], book['client'], *book['skills'].values()]:
             path, _, fragment = url.partition('#')
             code, _, content = await self.request(path, app=app)
@@ -83,7 +83,7 @@ class WebPreviewTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.request(route))[0], 200)
         status, _, guide = await self.request('/assets/agent.md')
         self.assertEqual(status, 200)
-        self.assertIn(b'OpsFeast external Console 0.7.0', guide)
+        self.assertIn(b'OpsFeast external Console 0.8.0', guide)
         self.assertNotIn(str(self.root).encode(), guide)
         self.assertEqual((await self.request('/assets/agent.md', 'POST'))[0], 405)
 

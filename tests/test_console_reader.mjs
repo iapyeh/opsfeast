@@ -101,3 +101,16 @@ test('thinking fills the command handoff, expires locally and clears on next inp
  assert.throws(()=>consume(thinking,{type:'activity.updated',session_id:'one',seq:3,activity}),/event_gap/);
  assert.equal(activityState({...thinking,session:{activity:{state:'thinking',expires_at:'bad'}}},now).thinking,false);
 });
+
+test('live river follows the latest approval and an earlier block keeps its own requester',async()=>{
+  const {requesterText}=await import('../web/assets/console-reader-state.mjs');
+  const old={agent:'Example',project:'Lab',purpose:'Backup',source_ip:null};
+  const latest={...old,purpose:'Verify',source_ip:'::1'};
+  const snapshot={session:{session_id:'s',external_request:old},blocks:[],seq:1};
+  const event={session_id:'s',seq:2,type:'block.created',block:{id:'new',external_request:latest}};
+  assert.equal(consume(snapshot,event).session.external_request,latest);
+  assert.equal(consume(snapshot,event,{blockId:'first'}).session.external_request,old);
+  assert.match(requesterText(latest),/Example.*Lab.*來源 IP ::1.*Verify/);
+  assert.match(requesterText(old),/來源 IP 未記錄/);
+  assert.equal(requesterText(null),'');
+});

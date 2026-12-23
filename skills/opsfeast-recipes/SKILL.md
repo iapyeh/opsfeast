@@ -18,12 +18,23 @@ out of Recipe code.
 
 For external agents exploring a task before writing a Recipe, see the
 [capability map](../../docs/agent-capabilities.md) and [external Console
-0.7.0](../../web/assets/agent.md). On the running Web origin, share
+0.8.0](../../web/assets/agent.md). On the running Web origin, share
 `/assets/agent.md` and request a reviewed plan such as login-only `hostname`.
 Check the recorded results before adapting commands. On uncertain outcomes
 inspect the original river without replay. A Console grant covers only the
 approved lines. Keep bearer tokens out of Recipes and use the Recipe runner
 with separate execution authorization for repeatable work.
+Identify yourself in `client` as `Agent / Project` and reuse that label.
+Web records the submitting peer IP. Do not supply `source_ip`.
+Include a [brief purpose](../../web/assets/agent.md#explain-the-purpose-of-every-request)
+in the human's language for each plan, including transfers and automatic
+follow-ups. Explain the action and goal in one sentence and give that
+purpose with the review link. Never include secrets.
+Read the [authorization snapshot](../../web/assets/agent.md#check-your-authorization)
+at approval. Refresh with GET /api/v1/agent/consoles/{id} using the grant
+credential or send `status` at a client prompt. Explain deadlines and
+review requirements. Reuse active broad approval only within task scope.
+Direct note permission applies to one plan. File plans always need review.
 Keep the returned `session_id` for this task. After cleanup, include it in
 each follow-up plan for the same client, Profile and host. Every plan gets
 its own token. For [optional broad approval](../../web/assets/agent.md#optional-broad-approval), keep the
@@ -34,7 +45,7 @@ human review. Never expose either token. Never silently start a separate record
 on a continuation error or replay prior commands.
 
 For an external agent moving a file during exploration, use the
-[file skill 0.7.0](../opsfeast-console-files/SKILL.md). Check
+[file skill 0.8.0](../opsfeast-console-files/SKILL.md). Check
 `GET /api/v1/agent/consoles/capabilities` and the host prerequisites.
 For example, request a reviewed download with `--download ./report.csv`
 using the skill's matching JSON plan. Stop on missing receipts. This is
@@ -1143,4 +1154,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-12-22 09:40:55*
+*Last modified: 2026-12-23 14:00:39*

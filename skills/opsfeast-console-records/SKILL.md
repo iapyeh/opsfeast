@@ -8,7 +8,12 @@ publishes directly to the running installation's record store. Open reader_url
 before connecting. Use the worker's `output` control with stdout_block or
 stderr_block and next_offset. Never forward output a second time.
 
-For [external Console 0.7.0](../../web/assets/agent.md), the Web worker
+For external history, read the latest approved `purpose` in the host list.
+Use each approval block's `external_request` for its self-reported agent,
+project and observed peer IP. A missing address is unknown. See the
+[record contract](../../docs/console-records.md).
+
+For [external Console 0.8.0](../../web/assets/agent.md), the Web worker
 creates or continues the task river on approval. Show its reader_url before connect.
 Read completed command output by grant-scoped block ID and byte offset.
 Do not create a second river, forward the same text manually, or use a
@@ -164,4 +169,4 @@ Historical readers provide no secret field. Old workers must be replaced and the
 Web service restarted after this update; preserve existing records and reconcile
 active work before doing so. No automatic reconnect or program replay exists.
 
-*Last modified: 2026-12-22 09:40:55*
+*Last modified: 2026-12-23 14:00:39*

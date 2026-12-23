@@ -415,7 +415,7 @@ evidence, not proof of current connectivity or sudo policy on a real host.
 
 ## External Console administration
 
-External Console 0.7.0 separates one durable task record from each approved
+External Console 0.8.0 separates one durable task record from each approved
 plan. See the [request and continuation examples](../web/assets/agent.md#keep-one-console-record-per-task).
 Return the server-generated session_id with the first request and include
 it in subsequent plans. The grant id identifies only one review. No record
@@ -435,9 +435,40 @@ to release the record and refresh. external_task_unavailable covers a
 missing record, different binding or unsupported record type. An outdated
 review revision requires a fresh review. No automatic replacement or merge
 occurs. Older records remain readable. The 64 MiB and 100000 event limits
-apply to the entire session. Before deploying 0.7.0 reconcile active work
+apply to the entire session. Before deploying 0.8.0 reconcile active work
 and restart the Web process to load the new API. Refresh browser tabs and
 use the matching standalone client.
+
+### Review the purpose
+
+Check `requester.agent`, `requester.project` and `requester.source_ip` on
+the authenticated request list and detail. The first two come from the
+applicant's `client` label split at the first literal ` / `. The project
+may be absent. Web records the direct peer at submission and ignores
+Forwarded and X-Forwarded-For. A proxy or local tunnel can therefore appear
+as the peer. Neither the label nor the IP authenticates the applicant.
+[Console records](console-records.md) retain the details on approval.
+
+Require the [applicant’s purpose](../web/assets/agent.md#explain-the-purpose-of-every-request)
+for every command or file plan. In **審核與連線**, compare **申請目的**
+on the request list and detail page with the task you assigned. For example,
+“Check free space to decide whether the backup will fit” explains why the
+agent needs disk information. Check the exact actions as well. The purpose
+is self-reported. The server checks formatting, not accuracy or intent.
+The authenticated list includes `requests[].purpose`. Approved plans retain
+the statement in the authorization block. A changed purpose never expands
+the scope of consent.
+
+### Explain the approval to the calling agent
+
+The [authorization snapshot](../web/assets/agent.md#check-your-authorization)
+is returned on each grant status read. The standalone client shows it before
+connect, including the one-plan note decision. Ask your agent, “Check your
+current approval without connecting. When does it end and which steps still
+need my review?” The client can send `status` at any decision prompt.
+Automatic follow-ups still submit a plan. The administrator can revoke the
+delegation in the review page. Updating to 0.8.0 requires the matching
+standalone client and Web process. No storage conversion is needed.
 
 ### Review a file transfer
 
@@ -486,7 +517,7 @@ purpose. A task label or a read-only description imposes no shell restriction.
 The authenticated review decision accepts optional Boolean `broad` (default
 false). The original creation response includes a separate random task_token.
 Only its digest is kept by the server. Follow the
-[0.7.0 submission protocol](../web/assets/agent.md#optional-broad-approval)
+[0.8.0 submission protocol](../web/assets/agent.md#optional-broad-approval)
 for the persistent client and HTTP example. Follow-ups without the credential
 remain pending. An invalid or expired credential returns 403. An incompatible
 record or busy worker returns 409. The reviewed client, session, Profile, host,
@@ -543,4 +574,4 @@ recovery, remote kill guarantee, automated client identity or unrestricted
 shell delegation is provided. See tests/test_external_console.py for local
 Bash, simulated sudo and HTTP authorization coverage.
 
-*Last modified: 2026-12-22 09:36:26*
+*Last modified: 2026-12-23 14:00:39*

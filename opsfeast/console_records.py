@@ -122,6 +122,8 @@ class Records:
             CREATE INDEX IF NOT EXISTS session_target_host ON session_target(target_id,session);
             CREATE TABLE IF NOT EXISTS block_target(session TEXT,block TEXT,target_id TEXT,PRIMARY KEY(session,block));
             CREATE TABLE IF NOT EXISTS block_recipe_trace(session TEXT,block TEXT,trace TEXT,PRIMARY KEY(session,block));
+            CREATE TABLE IF NOT EXISTS external_request(
+                session TEXT, position INTEGER, details TEXT, PRIMARY KEY(session,position));
             CREATE TABLE IF NOT EXISTS session_worker(session TEXT,pid INTEGER,PRIMARY KEY(session,pid));
             CREATE TABLE IF NOT EXISTS deleted_session(id TEXT PRIMARY KEY);
             ''')
@@ -153,6 +155,11 @@ class Records:
         if source:result['target_id']=source['target_id']
         trace=db.execute('SELECT trace FROM block_recipe_trace WHERE session=? AND block=?',(sid,bid)).fetchone()
         if trace:result['recipe_trace']=json.loads(trace['trace'])
+        if row['kind'] == 'authorization':
+            request = db.execute('SELECT details FROM external_request WHERE session=? AND position=?',
+                                 (sid, row['position'])).fetchone()
+            if request:
+                result['external_request'] = json.loads(request['details'])
         if result['form'] and result['form']['expires_at']:
             result['expired']=time_value(result['form']['expires_at'])<=datetime.now(timezone.utc)
         return result
@@ -265,7 +272,7 @@ class Records:
 
     def delete_activity_sessions(self, db, identifiers):
         for sid in identifiers:
-            for table in ('block_recipe_trace', 'block_target', 'session_target', 'request', 'event', 'block', 'session_worker'):
+            for table in ('external_request', 'block_recipe_trace', 'block_target', 'session_target', 'request', 'event', 'block', 'session_worker'):
                 db.execute(f'DELETE FROM {table} WHERE session=?', (sid,))
             db.execute('DELETE FROM session WHERE id=?', (sid,))
             db.execute('INSERT INTO deleted_session VALUES(?)', (sid,))
@@ -277,15 +284,45 @@ class Records:
                 self._block(db, sid, block_id)
             return seq
 
+    def _external_request(self, db, metadata, position=None):
+        binding = metadata.get('external_task')
+        if not binding:
+            return None
+        sid = metadata['session_id']
+        end = position if position is not None else 2**63 - 1
+        record = db.execute('SELECT details FROM external_request WHERE session=? AND position<=? '
+                            'ORDER BY position DESC LIMIT 1', (sid, end)).fetchone()
+        if record:
+            return json.loads(record['details'])
+        # Previously recorded plans contain a purpose but no trusted peer address.
+        # Read only one bounded authorization, never a command or output block.
+        agent, _, project = binding['client'].partition(' / ')
+        details = dict(agent=agent.strip(), project=project.strip() or None, source_ip=None, purpose=None)
+        previous = db.execute("SELECT substr(content,1,65536) FROM block WHERE session=? AND position<=? "
+                              "AND kind='authorization' AND title LIKE '%外部 Agent 計畫（尚未執行）' "
+                              "ORDER BY position DESC LIMIT 1", (sid, end)).fetchone()
+        if previous:
+            try:
+                plan = json.loads(previous[0])
+                if (isinstance(plan, dict) and plan.get('session_id') == sid
+                        and plan.get('client') == binding['client']):
+                    details['purpose'] = string(plan.get('purpose'), 400)
+            except (ValueError, RecordError, RecursionError):
+                pass
+        return details
+
     def snapshot(self, sid, page=None, block_id=None):
         with self.db() as db:
             db.execute('BEGIN')
             row = self._session(db, sid)
             session = {**json.loads(row['metadata']), 'bytes': row['bytes']}
             if block_id is not None:
-                self._block(db, sid, block_id)
-                return {'protocol_version': VERSION, 'session': session, 'seq': row['seq'],
-                        'blocks': [self._summary(db, sid, block_id)]}
+                block = self._summary(db, sid, identifier(block_id))
+                if 'external_task' in session:
+                    session['external_request'] = self._external_request(db, session, block['position'])
+                return {'protocol_version': VERSION, 'session': session, 'seq': row['seq'], 'blocks': [block]}
+            if 'external_task' in session:
+                session['external_request'] = self._external_request(db, session)
             total = db.execute('SELECT coalesce(max(position),0) FROM block WHERE session=?', (sid,)).fetchone()[0]
             pages = max(1, (total + BLOCKS_PER_PAGE - 1) // BLOCKS_PER_PAGE)
             page = pages if page is None else page
@@ -309,7 +346,7 @@ class Records:
                 'ORDER BY b.position', (sid, target_id, target_id, reference, reference))
             return {'seq': seq, 'blocks': [self._summary(db, sid, row[0]) for row in ids]}
     def list_sessions(self,host_id,*,limit=25,before=None):
-        """Bounded, exact-target history; summaries never read block content.
+        """Bounded, exact-target history; only external approval metadata is projected.
 
         host_id is the worker's recorded target (``PROFILE / HOST``). Status
         counts describe stored blocks, not worker liveness or remote outcomes.
@@ -331,6 +368,8 @@ class Records:
                 counts=dict(db.execute('SELECT status,count(*) FROM block WHERE session=? GROUP BY status',(row['id'],)).fetchall())
                 event=db.execute('SELECT stored FROM event WHERE session=? AND seq=?',(row['id'],row['seq'])).fetchone()
                 metadata=json.loads(row['metadata'])
+                if 'external_task' in metadata:
+                    metadata['purpose'] = self._external_request(db, metadata)['purpose']
                 items.append({**metadata,'bytes':row['bytes'],'seq':row['seq'],
                               'block_count':sum(counts.values()),'block_states':counts,
                               'updated_at':json.loads(event['stored'])['received_at'] if event else metadata['created_at'],
@@ -393,7 +432,7 @@ class Records:
             result=callback(db)
             db.execute('INSERT INTO request VALUES(?,?,?,?)',(sid,request_id,digest,json.dumps(result)))
             return result
-    def add_block(self,sid,body,*,recipe_trace=None):
+    def add_block(self,sid,body,*,recipe_trace=None,external_request=None):
         scoped=isinstance(body,dict) and 'target_id' in body
         exact(body,'event_id block_id kind title text form'+(' target_id' if scoped else ''))
         bid=identifier(body['block_id']);kind=body['kind'];string(body['title'],500);string(body['text'],32768,True)
@@ -407,6 +446,13 @@ class Records:
             identifier(recipe_trace['id']);string(recipe_trace['reference'],400)
             if not scoped or kind not in ('command','stdout','stderr','status'):
                 raise RecordError('invalid_recipe_trace')
+        if external_request is not None:
+            exact(external_request, 'grant_id agent project source_ip purpose')
+            identifier(external_request['grant_id'])
+            string(external_request['purpose'], 400)
+            string(external_request['agent'], 80)
+            if kind != 'authorization':
+                raise RecordError('invalid_external_request')
         def apply(db):
             self._target(db,sid,body.get('target_id'))
             if db.execute('SELECT 1 FROM block WHERE session=? AND id=?',(sid,bid)).fetchone():raise RecordError('block_exists')
@@ -417,12 +463,18 @@ class Records:
                 if body.get('target_id') is not None:self._set_activity(db,sid,'idle',0,body['target_id'])
                 elif activity and activity['state']=='thinking':self._set_activity(db,sid,'idle',0)
             db.execute('INSERT INTO block VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',(sid,bid,position,kind,body['title'],'waiting' if form else 'streaming',1,raw,raw.count(b'\n'),json.dumps(form) if form else None,None,now()))
+            if external_request is not None:
+                if 'external_task' not in json.loads(self._session(db,sid)['metadata']):
+                    raise RecordError('invalid_external_request')
+                db.execute('INSERT INTO external_request VALUES(?,?,?)', (sid, position, json.dumps(external_request)))
             if body.get('target_id') is not None:db.execute('INSERT INTO block_target VALUES(?,?,?)',(sid,bid,body['target_id']))
             if recipe_trace is not None:
                 db.execute('INSERT INTO block_recipe_trace VALUES(?,?,?)',(sid,bid,json.dumps(recipe_trace)))
             db.execute('UPDATE session SET bytes=bytes+? WHERE id=?',(len(raw),sid))
             return self._emit(db,sid,'block.created',bid)
         fingerprint = {**body, 'recipe_trace': recipe_trace} if recipe_trace is not None else body
+        if external_request is not None:
+            fingerprint = {**fingerprint, 'external_request': external_request}
         return self._action(sid,body['event_id'],'create_block',fingerprint,apply)
     def append(self,sid,bid,body):
         exact(body,'event_id offset text');string(body['text'],32768,True)
