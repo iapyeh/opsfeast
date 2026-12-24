@@ -1,3 +1,8 @@
+For temporary HTML pages and two-way JSON, use the
+[interactive skill](opsfeast-interactive/SKILL.md) and the
+[Agent WebView 0.1.0 guide](../web/assets/webview.md). Every request needs
+separate administrator approval. No Console session is required.
+
 For OpsFeast Web page design, implementation and review, read
 [OpsFeast Web design 0.1.3](opsfeast-web-design/SKILL.md). Use the Settings
 home example for GOV.UK reading order, compact comparisons and W2UI selection.
@@ -15,9 +20,15 @@ Keep Web running. External plans require human review by default.
 For a reviewed upload or download, follow the [file skill 0.9.0](opsfeast-console-files/SKILL.md).
 It covers the standalone client, HTTP calls, limits and receipt verification.
 
-For a project outside this checkout, use [external Console 0.9.0](../web/assets/agent.md)
-through the [interactive skill](opsfeast-interactive/SKILL.md). Humans can
-copy the current origin and prompt from `/docs?guide=agent`. Individual human review is the default.
+For a project outside this checkout, start with the
+[external project skill 0.1.0](opsfeast-external-agent/SKILL.md).
+The human can copy a project setup prompt at `/docs?guide=agent&tab=use`.
+It instructs their agent to persist task triggers in the other project's skill
+and verify discovery without submitting requests. The same page offers one-off
+examples. Every document still needs separate WebView review.
+
+For [external Console 0.9.0](../web/assets/agent.md), follow the
+[interactive skill](opsfeast-interactive/SKILL.md). Individual review is the default.
 Identify yourself in `client` as `Agent / Project` and reuse that label.
 Web records the submitting peer IP. Do not supply `source_ip`.
 Include a [brief purpose](../web/assets/agent.md#explain-the-purpose-of-every-request)
@@ -453,4 +464,4 @@ for ordered Agent/Python stages, including a threaded System configuration
 Inventory stage. Agent stages explicitly record their progress and hand off
 through the original execution ID.
 
-*Last modified: 2026-12-23 16:22:35*
+*Last modified: 2026-12-24 12:28:48*

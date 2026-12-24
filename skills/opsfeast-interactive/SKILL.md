@@ -1,7 +1,18 @@
 ---
 name: opsfeast-interactive
-description: Operate a persistent SSHScript shell with a human through chat and a visible Web river; use the shipped Console worker for incremental instructions or the separate exact-plan executor when that approval mode is selected.
+description: Use Agent WebView for individually approved temporary HTML and two-way JSON. Operate a persistent SSHScript shell with a human through chat and a visible Web river; use the shipped Console worker for incremental instructions or the separate exact-plan executor when that approval mode is selected.
 ---
+
+For proactive use from another project, start with the
+[external agent skill 0.1.0](../opsfeast-external-agent/SKILL.md).
+The setup prompt at `/docs?guide=agent&tab=use` covers project-local discovery,
+Console, post-task notes, file transfers and WebView. Setup grants no execution.
+
+For a temporary interactive page, use [Agent WebView 0.1.0](../../web/assets/webview.md)
+with the running loopback Web service. Follow the standalone client example
+(`/assets/webview_client.py`), show the exact review URL and wait for a fresh
+administrator decision for every HTML document. Use the injected SDK for
+two-way JSON. No history, host access or Recipe execution is granted.
 
 For an authorized OpsFeast checkout agent with Web already running, use
 [Project Console 0.1.0](../../docs/console-agent.md#project-console-010) from the checkout root.
@@ -260,4 +271,4 @@ that separate action was actually authorized and completed.
 
 For authorized updates, follow [preserve installation state](../../docs/update-preservation.md). Reuse external `web-server.json` (endpoint 0.2.0), the same administrator/identity/data root and every resolved Profile root; do not run init or replace menu/default/user-recipe files. Use `opsfeast.web_settings.read_port/configure_port/bind_server` with the resolved data root; `migrate_port` / `python -B -m opsfeast.web_settings migrate-port` is the explicit, backed-up old-registry port transfer only. Compare private before/after state, restore the same Web origin and keep service running. Saved categories, assignments, nested meals and field scopes remain unchanged; unsaved browser plates retain their tab/origin/root lifetime limits.
 
-*Last modified: 2026-12-23 16:22:35*
+*Last modified: 2026-12-24 12:28:48*

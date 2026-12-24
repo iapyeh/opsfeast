@@ -7,15 +7,16 @@ test('guide shares only the document origin and preserves manual copy', async t 
   const handlers = {}, status = {}, copy = getMessages('zh-TW').agentGuide;
   const container = {
     querySelector: selector => selector === '[role="status"]' ? status : selector,
-    querySelectorAll: () => ['url','prompt','example','upload','download'].map(key => ({
+    querySelectorAll: () => ['url','setup','prompt','example','note','upload','download','webview'].map(key => ({
       dataset: {copy:key}, parentElement:{querySelector:()=>status}, addEventListener: (_, handler) => handlers[key] = handler
     }))
   };
   mountAgentGuide({querySelector:()=>container}, {copy, e:String, origin:'http://localhost:9123', search:'?guide=agent&tab=use'});
-  const url = 'http://localhost:9123/assets/agent.md';
+  const url = 'http://localhost:9123/api/v1/library/content?path=skills/opsfeast-external-agent/SKILL.md';
+  const guide = 'http://localhost:9123/assets/agent.md';
   assert.ok(container.innerHTML.includes(`href="${url}"`));
   assert.deepEqual([...container.innerHTML.matchAll(/<h2>(.*?)<\/h2>/g)].map(match=>match[1]),
-    [copy.next]);
+    [copy.setupTitle,copy.next]);
   const optional = container.innerHTML.indexOf(`<details><summary>${copy.send}</summary>`);
   assert.ok(optional > container.innerHTML.indexOf('data-copy="example"'));
   assert.ok(container.innerHTML.indexOf('data-copy="prompt"') > optional);
@@ -26,30 +27,30 @@ test('guide shares only the document origin and preserves manual copy', async t 
   navigator.clipboard = {writeText: async value => {text = value;}};
   await handlers.url();
   assert.equal(text, url);
+  await handlers.setup();
+  assert.equal(text,copy.setupPrompt.replace('{url}', url));
+  assert.match(text,/主動使用/);
+  assert.match(text,/不提出申請/);
+  assert.doesNotMatch(text,/\{url\}|127\.0\.0\.1|[?&]token=/);
   await handlers.prompt();
   assert.equal(text, copy.prompt.replace('{url}',url));
   assert.equal(status.textContent,copy.done);
   await handlers.example();
-  assert.equal(text, copy.example.replace('{url}',url));
-  for (const key of ['upload','download']) {
+  assert.equal(text, copy.example.replace('{url}',guide));
+  for (const key of ['upload','download','note','webview']) {
     assert.ok(container.innerHTML.includes(`data-copy="${key}"`));
     await handlers[key]();
-    assert.equal(text, copy[key+'Example'].replace('{url}',url));
+    assert.equal(text, copy[key+'Example'].replace('{url}',key==='webview' ? 'http://localhost:9123/assets/webview.md' : guide));
   }
   delete navigator.clipboard;
   globalThis.document = {createRange:()=>({selectNodeContents:node=>{selected=node;}})};
   globalThis.window = {getSelection:()=>({removeAllRanges(){},addRange(){}})};
-  await handlers.prompt();
-  assert.equal(selected,'.agent-check');
-  await handlers.example();
-  assert.equal(selected,'.agent-example');
-  assert.equal(status.textContent,copy.manual);
-  await handlers.url();
-  assert.equal(selected,'.agent-prompt a');
-  await handlers.upload();
-  assert.equal(selected,'.agent-upload');
-  await handlers.download();
-  assert.equal(selected,'.agent-download');
+  for (const key of Object.keys(handlers)) {
+    await handlers[key]();
+    assert.equal(selected,`[data-sample="${key}"]`);
+    assert.ok(container.innerHTML.includes(selected.slice(1,-1)));
+    assert.equal(status.textContent,copy.manual);
+  }
 });
 
 import {reviewPlan} from '../web/assets/agent-approval.mjs';
@@ -91,14 +92,17 @@ test('overview, instructions, and review each show only their own content', asyn
   const overview = await render('?guide=agent');
   assert.match(overview,/aria-current="page">功能介紹/);
   assert.ok(overview.includes(copy.overview));
+  assert.equal(copy.steps.length,4);
+  for (const row of copy.steps) for (const part of row) assert.ok(overview.includes(part));
+  assert.ok(overview.includes('href="/docs?guide=agent&tab=use"'));
   assert.doesNotMatch(overview,/data-copy|agent-approval|\/login\?/);
   const use = await render('?guide=agent&tab=use');
   assert.match(use,/data-copy="example"/);
-  assert.doesNotMatch(use,/agent-steps|agent-approval/);
+  assert.doesNotMatch(use,/agent-services|agent-approval/);
   const dest = '/docs?guide=agent&tab=review';
   const review = await render(dest.slice(5));
   assert.match(review,/aria-current="page">審核與連線/);
-  assert.doesNotMatch(review,/data-copy|agent-steps/);
+  assert.doesNotMatch(review,/data-copy|agent-services/);
   assert.ok(review.includes(encodeURIComponent(dest)));
   assert.equal(loginDestination('?next='+encodeURIComponent(dest)),dest);
   const request = '/docs?guide=agent&request=00000000-0000-0000-0000-000000000001';
@@ -252,4 +256,12 @@ test('review explains a repeat request without implying that files inherit broad
   assert.match(reviewPlan({...data,review_reason:'missing_task_credential'},c,String),/--resume/);
   assert.match(reviewPlan({...data,review_reason:'file_review_required'},c,String),/檔案傳輸需要個別審查/);
   assert.doesNotMatch(reviewPlan(data,c,String),/--resume/);
+});
+
+test('only an exact WebView review path survives login', () => {
+  const path='/webviews/12345678-1234-1234-1234-123456789abc';
+  const after=target=>loginDestination('?next='+encodeURIComponent(target));
+  assert.equal(after(path),path);
+  for(const bad of ['//example.invalid'+path,path+'?approve=1',path+'/review',path+'#token'])
+    assert.equal(after(bad),'/workspace');
 });

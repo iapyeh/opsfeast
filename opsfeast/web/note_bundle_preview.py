@@ -12,9 +12,9 @@ PREVIEW_HOST='127.0.0.1'
 TYPES={'.html':'text/html; charset=utf-8','.htm':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.gif':'image/gif','.webp':'image/webp','.glb':'model/gltf-binary','.gltf':'model/gltf+json','.woff':'font/woff','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.md':'text/plain; charset=utf-8'}
 
 
-class BundlePreview:
-    def __init__(self,product):
-        self.product=product
+class PreviewListener:
+    """Shared loopback listener lifecycle. Each service owns its own port."""
+    def __init__(self):
         self.lock=threading.Lock()
         self.grants={}
         self.server=None
@@ -35,6 +35,18 @@ class BundlePreview:
                 self.server=server
                 self.thread=threading.Thread(target=server.serve_forever,daemon=True);self.thread.start()
             return f'http://{PREVIEW_HOST}:{self.server.server_port}'
+
+    def close(self):
+        with self.lock:
+            server=self.server;self.server=None;self.grants.clear()
+        if server is not None:server.shutdown();server.server_close()
+        if self.thread is not None:self.thread.join(2)
+
+
+class BundlePreview(PreviewListener):
+    def __init__(self, product):
+        super().__init__()
+        self.product = product
 
     def issue(self,scope):
         state=bundles.inspect(self.product,**scope)
@@ -87,9 +99,3 @@ class BundlePreview:
             if body and request.command!='OPTIONS':request.wfile.write(raw)
         except Exception:
             request.send_response(404);request.send_header('Content-Length','0');request.send_header('Cache-Control','no-store');request.end_headers()
-
-    def close(self):
-        with self.lock:
-            server=self.server;self.server=None;self.grants.clear()
-        if server is not None:server.shutdown();server.server_close()
-        if self.thread is not None:self.thread.join(2)

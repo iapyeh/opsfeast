@@ -7,6 +7,11 @@ For agent website operations, use the [memory-only owner controller](docs/agent-
 
 # OpsFeast
 
+Ask your agent “Show me an interactive form without saving its answers in
+OpsFeast.” [Agent WebView 0.1.0](web/assets/webview.md) lets an external project
+supply HTML, CSS and JavaScript. Review each page before opening it. Your input
+can reach the requesting project even before you select Submit.
+
 Use **Recipes** (`/recipes`) to browse/review recipes and their developing content, and **執行餐盤** (`/recipe-plate`) to compose a run. See [review and execution navigation](docs/web-recipe-menu.md#recipes-review-and-execution-plate).
 
 
@@ -395,4 +400,4 @@ PID markers refuse startup; ask your agent to inspect exceptions. See [manual
 startup and agent PID recovery](docs/web-server.md#manual-shell-launcher-and-pid-marker)
 for interpreter selection, background/controller mode and precise limits.
 
-*Last modified: 2026-12-19 11:01:22*
+*Last modified: 2026-12-24 12:14:18*

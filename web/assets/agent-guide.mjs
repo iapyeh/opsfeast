@@ -18,9 +18,9 @@ export function mountAgentGuide(container, {copy, e, origin, authenticated, sear
   if (tab === 'overview') {
     panel.innerHTML = `<section class="panel">
       <h2>${e(copy.overview)}</h2><p>${e(copy.intro)}</p>
-      <ol class="agent-steps">${copy.steps.map(([title, text]) =>
-        `<li><strong>${e(title)}</strong><p>${e(text)}</p></li>`).join('')}</ol>
       <a class="button primary" href="${e(links.use)}">${e(copy.begin)} →</a>
+      <ul class="agent-services">${copy.steps.map(([title, example, text]) =>
+        `<li><h3>${e(title)}</h3><p>${e(example)}</p><p>${e(text)}</p></li>`).join('')}</ul>
     </section>`;
     return;
   }
@@ -32,44 +32,47 @@ export function mountAgentGuide(container, {copy, e, origin, authenticated, sear
 }
 
 function mountInstructions(container, {copy, e, origin}) {
-  const url = new URL('/assets/agent.md', origin).href;
-  const prompt = copy.prompt.replace('{url}', url);
-  const example = copy.example.replace('{url}', url);
-  const samples = {url, prompt, example, upload:copy.uploadExample.replace('{url}', url),
-    download:copy.downloadExample.replace('{url}', url)};
-  const selectors = {url:'.agent-prompt a', prompt:'.agent-check', example:'.agent-example',
-    upload:'.agent-upload', download:'.agent-download'};
+  const url = new URL('/api/v1/library/content?path=skills/opsfeast-external-agent/SKILL.md', origin).href;
+  const consoleGuide = new URL('/assets/agent.md', origin).href;
+  const webviewGuide = new URL('/assets/webview.md', origin).href;
+  const samples = {
+    url, setup:copy.setupPrompt.replace('{url}', url), prompt:copy.prompt.replace('{url}', url),
+    example:copy.example.replace('{url}', consoleGuide), note:copy.noteExample.replace('{url}', consoleGuide),
+    upload:copy.uploadExample.replace('{url}', consoleGuide), download:copy.downloadExample.replace('{url}', consoleGuide),
+    webview:copy.webviewExample.replace('{url}', webviewGuide)
+  };
+  const copyButton = (key, label, primary = false) =>
+    `<button class="button${primary ? ' primary' : ''}" type="button" data-copy="${key}">${e(label)}</button>`;
+  const exampleKeys = ['example','note','upload','download','webview','prompt'];
   container.innerHTML = `
       <section class="panel">
-        <h2>${e(copy.next)}</h2><p>${e(copy.scope)}</p>
-        <blockquote class="agent-example agent-prompt">${e(example).replace(e(url), `<a href="${e(url)}">${e(url)}</a>`)}</blockquote>
+        <h2>${e(copy.setupTitle)}</h2><p>${e(copy.setupHelp)}</p>
         <div class="agent-actions">
-          <button class="button primary" type="button" data-copy="example">${e(copy.copyExample)}</button>
-          <button class="button" type="button" data-copy="url">${e(copy.url)}</button>
+          ${copyButton('setup', copy.setupAction, true)}
+          ${copyButton('url', copy.skillUrl)}
           <span role="status"></span>
         </div>
-        <p>${e(copy.limit)}</p>
-        <a class="button" href="${e(reviewList)}">${e(copy.tabs.review)} →</a>
+        <blockquote class="agent-prompt" data-sample="setup">${e(samples.setup).replace(e(url), `<a data-sample="url" href="${e(url)}">${e(url)}</a>`)}</blockquote>
+        <p>${e(copy.setupResult)}</p>
       </section>
       <section class="panel">
-        ${['upload','download'].map(key => `
-          <details><summary>${e(copy[key])}</summary>
-            <blockquote class="agent-${key}">${e(samples[key])}</blockquote>
+        <h2>${e(copy.next)}</h2><p>${e(copy.scope)}</p>
+        ${exampleKeys.map(key => {
+          const check = key === 'prompt';
+          const title = check ? copy.send : key === 'example' ? copy.console : copy[key];
+          return `<details><summary>${e(title)}</summary>
+            ${check ? `<p>${e(copy.check)}</p>` : ''}
+            <blockquote data-sample="${key}">${e(samples[key])}</blockquote>
             <div class="agent-actions">
-              <button class="button" type="button" data-copy="${key}">${e(copy.copyExample)}</button>
+              ${copyButton(key, check ? copy.action : copy.copyExample)}
               <span role="status"></span>
             </div>
-          </details>`).join('')}
-        <details><summary>${e(copy.send)}</summary>
-          <p>${e(copy.check)}</p>
-          <blockquote class="agent-check">${e(prompt)}</blockquote>
-          <div class="agent-actions">
-            <button class="button" type="button" data-copy="prompt">${e(copy.action)}</button>
-            <span role="status"></span>
-          </div>
-          <p>${e(copy.result)}</p>
-        </details>
+            ${check ? `<p>${e(copy.result)}</p>` : ''}
+          </details>`;
+        }).join('')}
         <details><summary>${e(copy.trouble)}</summary><p>${e(copy.recovery)}</p></details>
+        <p>${e(copy.limit)}</p>
+        <a class="button" href="${e(reviewList)}">${e(copy.tabs.review)} →</a>
       </section>`;
   for (const button of container.querySelectorAll('[data-copy]')) {
     button.addEventListener('click', async () => {
@@ -82,7 +85,7 @@ function mountInstructions(container, {copy, e, origin}) {
       } catch {
         status.textContent = copy.manual;
         const range = document.createRange();
-        range.selectNodeContents(container.querySelector(selectors[key]));
+        range.selectNodeContents(container.querySelector(`[data-sample="${key}"]`));
         const selection = window.getSelection();
         selection.removeAllRanges();
         selection.addRange(range);

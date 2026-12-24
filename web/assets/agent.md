@@ -1,5 +1,15 @@
 # OpsFeast external Console 0.9.0
 
+For proactive use in another project, read the
+[external agent skill](../api/v1/library/content?path=skills/opsfeast-external-agent/SKILL.md)
+from JSON `content`. Follow its project setup procedure only when requested.
+The human can copy the setup prompt at `/docs?guide=agent&tab=use`.
+
+For a form, interactive report or other temporary HTML page, follow
+[Agent WebView 0.1.0](webview.md) on this same origin. Each document needs a
+separate administrator decision. Console credentials and broad approvals do
+not apply. OpsFeast keeps no WebView history.
+
 Use this document's origin for every path below. No MCP server, local checkout
 or browser cookie is needed by the calling agent. Use a trusted local HTTP
 client with proxies and redirects disabled. Loopback in a container or cloud
@@ -380,4 +390,4 @@ The library returns JSON with Markdown in the content field.
 - [Console records](../api/v1/library/content?path=docs/console-records.md)
 - [Agent capability map](../api/v1/library/content?path=docs/agent-capabilities.md)
 
-*Last modified: 2026-12-23 16:24:10*
+*Last modified: 2026-12-24 12:28:48*

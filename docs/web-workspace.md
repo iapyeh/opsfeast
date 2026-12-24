@@ -1,10 +1,31 @@
+### Review a temporary external page
+
+Open the exact `/webviews/{id}` link from the requesting project. Sign in,
+inspect the purpose and source, then approve once or reject. Use the outer
+toolbar to revoke. [Agent WebView](../web/assets/webview.md) is independent of
+the default Profile. Its messages never enter the Console river.
+
 ### Connect an external agent
 
 Open 教科書與文件 → 連結 AI Agent (`/docs?guide=agent`) for the overview.
-Select 在其他 Agent 使用 (`&tab=use`) to copy the prompt
-with the current [guide URL](../web/assets/agent.md). The sample includes the URL, so
-even a new agent can begin with the task. The separate reading check is
-optional and useful when changing agents, environments or URLs. By default each new plan requires your review.
+Select 在其他 Agent 使用 (`&tab=use`) and copy **複製專案設定提示詞**.
+Paste it into the intended project. The prompt uses the actual origin and
+`/api/v1/library/content?path=skills/opsfeast-external-agent/SKILL.md`.
+The receiving agent reads the [external agent skill](../skills/opsfeast-external-agent/SKILL.md)
+from JSON `content`, checks both services, and writes proactive task selection
+rules to its own project skill. It should report the saved path, registration,
+trigger conditions and any unverified loading. Web does not edit another
+project or grant access by copying the prompt. Try a fresh conversation
+with “How would you check uptime on web-01? Explain only, do not apply.”
+The agent should identify Console approval and the live river without a hint.
+
+For one task, copy a Console, post-task note, transfer or WebView example
+instead. A separate read-only prompt tests connectivity without setup.
+Console and transfers use the [Console guide](../web/assets/agent.md).
+Request a note with the Console task so the client can prepare a draft
+after cleanup. Use each WebView's own review link outside the Console list.
+
+By default each new plan requires your review.
 For a trusted client you can check [廣泛授權](console-agent.md#broad-approval-for-one-task)
 to allow arbitrary follow-up commands in the same task at the same privilege.
 Only use this if you accept changes and data access without another prompt.
@@ -429,4 +450,4 @@ overall status and successful receipts while preserving processing problems. Hos
 links open separately. Package counts describe acquired installed-package input
 records, not findings or evidence that all packages were assessed.
 
-*Last modified: 2026-12-19 21:35:07*
+*Last modified: 2026-12-24 12:28:48*

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent WebView</title>
+<link rel="icon" href="/assets/mark.svg">
+<link rel="stylesheet" href="/assets/workbench.css">
+<link rel="stylesheet" href="/assets/webview.css">
+<script type="module" src="/assets/webview.mjs"></script>
+</head>
+<body class="webview">
+<header>
+  <strong id="owner"></strong><small>OpsFeast · Agent WebView</small>
+  <span id="profile"></span>
+</header>
+<main>
+  <div id="bar">
+    <h1 id="heading">Agent WebView 使用申請</h1>
+    <span id="status" role="status">正在讀取申請…</span>
+    <time id="remaining"></time>
+    <button class="button" id="revoke" hidden>結束並撤銷</button>
+  </div>
+  <section id="review" hidden>
+    <h2 id="title"></h2>
+    <p id="purpose"></p>
+    <dl>
+      <dt>申請者（自述）</dt><dd id="client"></dd>
+      <dt>來源 IP</dt><dd id="peer"></dd>
+      <dt>申請時間</dt><dd id="created"></dd>
+      <dt>核准後有效時間</dt><dd id="duration"></dd>
+    </dl>
+    <h2>僅核准這一次</h2>
+    <p>這份 HTML 可執行 JavaScript，與申請者雙向通訊。<strong>按下送出前，您的輸入與操作就可能傳給申請者。</strong>請只開啟可信任的內容，不要輸入密碼或金鑰。</p>
+    <p>OpsFeast 不保存互動紀錄。撤銷會停止通訊，無法收回已傳出的資料。申請者可能另行保存資料。</p>
+    <details><summary>檢視 HTML 原始碼</summary><pre id="source"></pre></details>
+    <div id="actions">
+      <button class="button primary" id="approve">核准並開啟</button>
+      <button class="button" id="reject">拒絕</button>
+    </div>
+  </section>
+  <a id="recover" hidden>重新檢查申請狀態</a>
+</main>
+<!-- Last modified: 2026-12-24 12:10:10 -->
+</body>
+</html>

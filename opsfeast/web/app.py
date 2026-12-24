@@ -37,6 +37,7 @@ def create_app(installation=None, *, data_root=None, agent_token=None, edit_toke
         try:yield
         finally:
             from starlette.concurrency import run_in_threadpool
+            await webviews.shutdown()
             preview=getattr(application.state,'note_bundle_preview',None)
             if preview is not None:await run_in_threadpool(preview.close)
     app = FastAPI(title='OpsFeast Web preview', docs_url=None, redoc_url=None, openapi_url=None,lifespan=lifespan)
@@ -159,6 +160,10 @@ def create_app(installation=None, *, data_root=None, agent_token=None, edit_toke
         except (ValueError,UnicodeError):raise HTTPException(422,'invalid_json') from None
         if not isinstance(value,dict):raise HTTPException(422,'object_required')
         return value
+
+    from .webviews import WebViews
+    webviews = WebViews(app, WEB_ROOT, human_authenticated, check_origin, json_body)
+    app.state.webviews = webviews
 
     from .interactive_api import install
     install(app,root=root,product=product,web_root=WEB_ROOT,options=interactive_options,

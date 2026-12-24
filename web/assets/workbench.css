@@ -1749,7 +1749,7 @@ footer { color:var(--ui-muted); border-color:var(--ui-border); gap:16px; flex-wr
 .recipe-transcript-meta { display:flex; flex-wrap:wrap; gap:4px 12px; color:var(--ui-terminal-muted); font-size:.8125rem; }
 .recipe-transcript a { color:#c1e4ac; }
 
-.agent-guide { max-width: 840px; display:grid; gap:18px; line-height:1.75; }
+.agent-guide { grid-template-columns:minmax(0,1fr); max-width: 840px; display:grid; gap:18px; line-height:1.75; }
 .agent-guide .panel { min-width:0; padding:clamp(18px,3vw,30px); }
 .agent-guide h2 { font-size:1.15rem; margin:0; }
 .agent-guide p { margin:10px 0 16px; }
@@ -1772,10 +1772,13 @@ footer { color:var(--ui-muted); border-color:var(--ui-border); gap:16px; flex-wr
 .agent-tabs a { display:flex; align-items:center; padding:10px 2px; text-align:center; border-bottom:3px solid transparent; color:#50635c; }
 .agent-tabs a:hover { color:#106b55; background:#edf4f0; }
 .agent-tabs a[aria-current] { border-color:#106b55; color:#106b55; font-weight:700; }
-.agent-steps { list-style:none; padding:0; margin:22px 0; counter-reset:step; }
-.agent-steps li { position:relative; padding-left:46px; counter-increment:step; }
-.agent-steps li::before { content:counter(step); position:absolute; left:0; top:0; width:32px; line-height:32px; text-align:center; border-radius:50%; background:#e5f1eb; color:#106b55; font-weight:700; }
-.agent-steps li p { margin-top:3px; color:#50635c; }
+.agent-guide .agent-prompt { white-space:pre-wrap; }
+.agent-services { list-style:none; margin:20px 0 0; padding:0; }
+.agent-services li { border-top:1px solid var(--ui-border); padding:18px 0; }
+.agent-services li:last-child { padding-bottom:0; }
+.agent-services h3 { font-size:1.05rem; margin:0; }
+.agent-services li p { margin:5px 0 0; }
+.agent-services li p:last-child { color:#50635c; }
 @media(max-width:480px) { .agent-tabs { gap:6px; justify-content:space-between; font-size:14px; } }
 
 /* Host credential management */
@@ -1942,10 +1945,6 @@ main .panel :is(.table-scroll,.panel):where(:not(.host-delete-zone,.recipe-dish-
   border-top:1px solid var(--ui-border);
 }
 main .menu-stage .panel { padding-inline:0; }
-main .agent-steps { margin-block:14px; }
-main .agent-steps li { border-top:1px solid var(--ui-border); padding-block:12px; margin:0; }
-main .agent-steps li::before { top:12px; }
-main .agent-steps p { margin-bottom:0; }
 
 /* Identity, sign-in and supporting information follow DOM order. */
 main .public-content { grid-template-columns:minmax(0,1fr); gap:20px; padding-block:24px; min-height:0; }

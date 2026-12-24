@@ -1,0 +1,26 @@
+.webview [hidden] {display:none}
+.webview header,.webview #bar,.webview #actions {display:flex;flex-wrap:wrap;align-items:center;gap:.7rem 1rem}
+.webview header {background:white;padding:.7rem 4vw;border-bottom:1px solid #ccd7d4}
+.webview #profile {margin-left:auto}
+.webview main {max-width:48rem;margin:3rem auto;padding:0 1.25rem}
+.webview h1 {font-size:1.6rem;margin:0}
+.webview h2 {margin:2rem 0 .5rem;font-size:1.25rem}
+.webview p {line-height:1.7;margin:.6rem 0}
+.webview :is(header,h1,h2,dd,p,span) {overflow-wrap:anywhere;unicode-bidi:isolate}
+.webview dl {display:grid;grid-template-columns:auto 1fr;gap:.6rem 1rem;border-block:1px solid #ccd7d4;padding:1rem 0}
+.webview dd {margin:0}
+.webview details {margin:1.4rem 0}
+.webview summary,.webview #recover {cursor:pointer;color:#075e52;text-decoration:underline}
+.webview pre {overflow:auto;background:white;max-height:40vh;padding:1rem}
+.webview.live {display:flex;flex-direction:column;height:100dvh}
+.webview.live main {margin:0;padding:0;max-width:none;display:flex;flex-direction:column;flex:1;min-height:0}
+.webview.live #bar {padding:.65rem 4vw}
+.webview.live h1 {font-size:1.1rem;flex:1;min-width:10rem}
+.webview iframe {width:100%;flex:1;min-height:0;border:none;background:white}
+.webview #revoke {color:#922815}
+@media(max-width:520px){
+ .webview main {margin:1.25rem auto}
+ .webview #profile {margin:0}
+ .webview dl {grid-template-columns:1fr;gap:.3rem}
+ .webview dd {margin-bottom:.5rem}
+}

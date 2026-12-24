@@ -21,6 +21,8 @@ def login_destination(next_url):
     if next_url in ('/docs?guide=agent', '/docs?guide=agent&tab=review', '/settings/profiles', '/settings/site', '/setup', '/hosts', '/interactive'):
         return next_url
     uuid = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+    if re.fullmatch(r'/webviews/' + uuid, next_url):
+        return next_url
     if re.fullmatch(r'/docs\?guide=agent&request=' + uuid, next_url):
         return next_url
     if re.fullmatch(r'/interactive\?work=' + uuid, next_url):

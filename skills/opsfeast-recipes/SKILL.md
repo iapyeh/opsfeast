@@ -3,6 +3,14 @@ name: opsfeast-recipes
 description: Help OpsFeast users discover, run, author and share operation/report recipes, and review third-party candidates before authorized installation. Use for turning interactive discovery into repeatable recipe/config/retention/consumer workflows, recipe discovery, existing tool/module reuse, tool selection, platform implementation authoring and authorized inventory/Python-session execution; prefer SSHScript when suitable while supporting other tools.
 ---
 
+For one-off interactive input before a Recipe, see the
+[Agent WebView 0.1.0 example](../../web/assets/webview.md). Check
+`GET /api/v1/agent/webviews` and run the standalone client outside the runner.
+Have the administrator approve that document. Validate the returned JSON against
+the Recipe's input schema. Never treat Submit as authorization to run or pass
+credentials. Stop on cancellation, expiry or uncertain delivery. No saved
+Recipe result or automatic wakeup is produced.
+
 For a move between installations, route the human to [host transfer 0.1.0](../../docs/web-hosts.md#single-file-host-transfer-010). Keep downloads, plaintext files and Web credentials outside Recipes. Recheck source paths and host bindings after a move.
 
 When a saved host credential needs attention, direct the owner to [Secrets management 0.1.0](../../docs/web-hosts.md#manage-host-secrets-010) under **Hosts**. Only human sessions can manage passwords. Never use the reveal/copy endpoints in Recipe code. Use the supplied session, and reload the configuration after a local update.
@@ -1155,4 +1163,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-12-23 16:22:35*
+*Last modified: 2026-12-24 12:14:18*

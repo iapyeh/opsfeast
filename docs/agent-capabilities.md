@@ -1,3 +1,14 @@
+For proactive use from another project, start with the
+[external agent skill 0.1.0](../skills/opsfeast-external-agent/SKILL.md).
+The setup prompt at `/docs?guide=agent&tab=use` covers project-local discovery,
+Console, post-task notes, file transfers and WebView. Setup grants no execution.
+
+**Agent WebView 0.1.0** supports one approved HTML document and two-way JSON.
+Check `GET /api/v1/agent/webviews` on the running local installation. Follow the
+[standalone client, SDK and HTTP contract](../web/assets/webview.md).
+Use `WebView(...)` and `for event in view` outside the Recipe runner. The service
+keeps no history. It does not authorize any command or Recipe.
+
 For an authorized OpsFeast checkout agent with Web already running, use
 [Project Console 0.1.0](console-agent.md#project-console-010) from the checkout root.
 Run `python -B -u -m opsfeast.console_agent --project --host web-01` with persistent
@@ -1110,4 +1121,4 @@ exclude these operations. Web, CLI and staged Agent runs use the same exact-ID r
 [CLI failure contract](cli.md#recipe-host-restrictions). No Recipe-side import
 is required. The checkout validator is internal.
 
-*Last modified: 2026-12-23 16:22:35*
+*Last modified: 2026-12-24 12:28:48*

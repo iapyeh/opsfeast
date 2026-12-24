@@ -87,6 +87,22 @@ class WebPreviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(str(self.root).encode(), guide)
         self.assertEqual((await self.request('/assets/agent.md', 'POST'))[0], 405)
 
+    async def test_external_skill_discovery_without_login(self):
+        from opsfeast.web.app import create_app, WEB_ROOT
+        app = create_app(WEB_ROOT.parent, data_root=self.root)
+        for skill in ('opsfeast-external-agent','opsfeast-console-files'):
+            path = f'skills/{skill}/SKILL.md'
+            status, _, raw = await self.request('/api/v1/library/content?path='+path, app=app)
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(raw),dict(path=path, content=(WEB_ROOT.parent/path).read_text()))
+        for url in ('/api/v1/agent/consoles/capabilities','/api/v1/agent/webviews'):
+            status, _, raw = await self.request(url, app=app)
+            self.assertEqual(status, 200)
+            info = json.loads(raw)
+            for key in ('guide','client'):
+                self.assertEqual((await self.request(info[key], app=app))[0], 200)
+        self.assertFalse(app.state.webviews.items)
+
     async def test_no_private_file_or_arbitrary_spa_fallback(self):
         for path in ("/AGENTS.local.md", "/hosts.yaml", "/.git/config", "/missing", "/assets/../index.html"):
             with self.subTest(path=path):
