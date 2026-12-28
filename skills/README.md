@@ -388,6 +388,8 @@ For preserving host analysis reports and their images/scripts/data, use [host-no
 
 ## OS package security
 
+For [SARIF 2.1.0](../docs/os-package-security.md#sarif-210), use the saved attachment or convert an existing 0.3.0 report offline with `python -B -m opsfeast.package_security sarif --input package-security.json --output package-security.sarif`. Web offers `/sarif` for files up to 16 MiB. Use a new output path, report incomplete coverage and preserve the source JSON. Do not rerun collection or publish data for a conversion request.
+
 Route OS-managed package weakness reports through [the recipes skill](opsfeast-recipes/SKILL.md#os-package-security-030) and [the canonical workflow](../docs/os-package-security.md). Reuse the new collector, vendor-data module CLI and offline report recipe. This differs from the basic software overview; do not guess vendor versions or equate missing advisories with safety.
 
 ## Profile lifecycle and default Web scope
@@ -464,4 +466,4 @@ for ordered Agent/Python stages, including a threaded System configuration
 Inventory stage. Agent stages explicitly record their progress and hand off
 through the original execution ID.
 
-*Last modified: 2026-12-24 12:28:48*
+*Last modified: 2026-12-28 15:33:45*

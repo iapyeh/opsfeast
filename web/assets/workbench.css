@@ -2112,3 +2112,25 @@ main :is(.profile-import,#execution-settings-form) > label {
 .access-page [data-state=failed],#access-error {color:var(--ui-danger,#a32222);font-weight:700}
 .access-page [data-state=success] {color:var(--ui-success,#136245)}
 #access-error:empty {display:none}
+
+/* Package Security exchange */
+.sidebar nav a[href="/sarif"] {color:var(--ui-accent);font-weight:750}
+.sarif {max-width:54rem;line-height:1.7;overflow-wrap:anywhere}
+.sarif header {background:var(--ui-accent);color:var(--ui-surface);padding:clamp(1.3rem,4vw,2.6rem);border-radius:var(--ui-radius)}
+#roadmap-view .sarif header p {color:var(--ui-surface);margin:0;max-width:40rem;font-size:1.08rem}
+#roadmap-view .sarif header .sarif-format {font:600 .84rem var(--ui-mono);letter-spacing:.08em}
+.sarif h1 {font-size:clamp(1.85rem,4vw,3rem);color:inherit;line-height:1.25;margin:.8rem 0}
+.sarif section {padding:1.6rem 0;border-bottom:1px solid var(--ui-border)}
+.sarif h2 {font-size:1.48rem;margin:0}
+.sarif h3,.sarif label {display:block;font-size:1.1rem;font-weight:700;margin:1.3rem 0 .25rem}
+.sarif p {margin:.5rem 0 1rem}
+.sarif input {display:block;max-width:100%;margin:0 0 1rem;font:inherit}
+.sarif input::file-selector-button {padding:.5rem .8rem;margin-right:.75rem;border:1px solid var(--ui-control);border-radius:var(--ui-control-radius);background:var(--ui-surface);cursor:pointer}
+.sarif #sarif-hint {color:var(--ui-muted);font-size:.94rem;margin-top:0}
+.sarif [role=alert] {color:var(--ui-danger)}
+.sarif [role=status] {font-weight:650}
+.sarif p:empty {margin:0}
+.sarif dt {font-weight:700;color:var(--ui-accent)}
+.sarif dd {margin:0 0 .8rem}
+.sarif summary {color:var(--ui-accent);font-weight:700;cursor:pointer}
+.sarif pre {white-space:pre-wrap;overflow-wrap:anywhere;background:var(--ui-subtle);padding:1rem}

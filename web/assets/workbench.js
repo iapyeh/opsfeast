@@ -77,7 +77,7 @@ if (settingsPage) {
 }
 const firstUsePage=path==="/setup" || (["/","/login"].includes(path)&&!authState.unavailable&&!authState.configured);
 const publicPage = firstUsePage || path === "/" || path === "/login";
-const title = agentGuide ? s.agent : workspacePaths.includes(path) ? workspaceCopy.titles[path] : path === "/" ? s.entry : path === "/login" ? a.loginTitle : settingsPage ? (m.settings.categories[settingsCategory]?.title || m.settings.title) : path === "/hosts" ? s.hosts : s.home;
+const title = path === "/sarif" ? "SARIF 弱點報告" : agentGuide ? s.agent : workspacePaths.includes(path) ? workspaceCopy.titles[path] : path === "/" ? s.entry : path === "/login" ? a.loginTitle : settingsPage ? (m.settings.categories[settingsCategory]?.title || m.settings.title) : path === "/hosts" ? s.hosts : s.home;
 document.documentElement.lang = locale;
 document.title = `${siteName} · ${title}`;
 document.querySelector('link[rel="icon"]').href = siteAssetUrl(site, "logo");
@@ -110,9 +110,9 @@ function profileLabel() {
   return profileState.default_profile||m.profiles.none;
 }
 function sidebarView() {
-  const links = [["home", "/workspace", "home"], ["hosts", "/hosts", "hosts"], ["recipes", "/recipes", "recipes"], ["recipe-plate", "/recipe-plate", "plate"], ["logs", "/logs", "logs"], ["work", "/work", "work"], ["apps", "/apps", "apps"], ["settings", "/settings", "settings"]];
+  const links = [["home", "/workspace", "home"], ["hosts", "/hosts", "hosts"], ["recipes", "/recipes", "recipes"], ["recipe-plate", "/recipe-plate", "plate"], ["logs", "/logs", "logs"], ["sarif", "/sarif", "sarif"], ["work", "/work", "work"], ["apps", "/apps", "apps"], ["settings", "/settings", "settings"]];
   function nav([id, href, icon]) {
-    const label = id === "settings" ? m.settings.title : (workspaceCopy.nav[id] || s[id]);
+    const label = id === "sarif" ? "SARIF 弱點報告" : id === "settings" ? m.settings.title : (workspaceCopy.nav[id] || s[id]);
     const active = key === id || id === "recipes" && (path === "/recipes/data" || path === "/retention") || id === "settings" && settingsPage;
     return `<a href="${href}" title="${e(label)}"${active ? ' class="active" aria-current="page"' : ""}>
       <span class="nav-icon">${uiIcon(icon)}</span><span class="sidebar-link-label">${e(label)}</span>
@@ -131,7 +131,7 @@ function sidebarView() {
 }
 
 function workspaceView() {
-  return `<a class="skip" href="#main">${e(s.skip)}</a>${sidebarView()}<div class="shell"><header class="topbar">${authState.authenticated?`<div class="topbar-profile">Profile <strong data-current-profile>${e(profileLabel())}</strong></div>`:''}<nav class="breadcrumb" aria-label="${e(s.area)}"><a href="/workspace">${e(s.area)}</a><span>/</span><strong>${e(title)}</strong></nav><div class="topbar-right">${languageControl()}<span class="preview-pill">${e(authState.authenticated?t("admin.authenticated",{username:authState.username}):s.user)}</span>${authState.authenticated?`<button id="logout" class="logout-button" type="button">${e(m.admin.logout)}</button>`:""}</div></header><main id="main" tabindex="-1">${notice()}${(workspacePaths.includes(path)||path==="/hosts") ? `<section id="roadmap-view"></section>` : key === "site" ? `<section id="site-settings"></section>` : settingsCategory === "profiles" ? `<section id="profile-settings"></section>` : settingsPage ? settingsView() : ""}${footer()}</main></div>`;
+  return `<a class="skip" href="#main">${e(s.skip)}</a>${sidebarView()}<div class="shell"><header class="topbar">${authState.authenticated?`<div class="topbar-profile">Profile <strong data-current-profile>${e(profileLabel())}</strong></div>`:''}<nav class="breadcrumb" aria-label="${e(s.area)}"><a href="/workspace">${e(s.area)}</a><span>/</span><strong>${e(title)}</strong></nav><div class="topbar-right">${languageControl()}<span class="preview-pill">${e(authState.authenticated?t("admin.authenticated",{username:authState.username}):s.user)}</span>${authState.authenticated?`<button id="logout" class="logout-button" type="button">${e(m.admin.logout)}</button>`:""}</div></header><main id="main" tabindex="-1">${notice()}${(workspacePaths.includes(path)||path==="/hosts"||path==="/sarif") ? `<section id="roadmap-view"></section>` : key === "site" ? `<section id="site-settings"></section>` : settingsCategory === "profiles" ? `<section id="profile-settings"></section>` : settingsPage ? settingsView() : ""}${footer()}</main></div>`;
 }
 function settingsView() {
   const c = m.settings;
@@ -183,6 +183,10 @@ document.getElementById("language").addEventListener("change", event => {
   saveLocale(storage, event.target.value);
   location.reload();
 });
+if(path==="/sarif") {
+  const {mountSarif} = await import("./sarif.mjs");
+  mountSarif(document.getElementById("roadmap-view"), {profile:profileState?.default_profile,search:location.search});
+}
 if(path==="/hosts") mountHostManager(document.getElementById("roadmap-view"),{m,e,search:location.search,setBreadcrumb});
 if (agentGuide) mountAgentGuide(document.getElementById("roadmap-view"), {copy:m.agentGuide, e, origin:location.origin, authenticated:authState.authenticated, search:location.search});
 else if (workspacePaths.includes(path)) mountWorkspace(document.getElementById("roadmap-view"), {path,e,siteName,search:location.search,profiles:profileState});

@@ -1141,6 +1141,8 @@ Use `python -B -m opsfeast.note_bundles --installation PRODUCT --profile NAME --
 
 ## OS package security
 
+For [SARIF 2.1.0](os-package-security.md#sarif-210), use the saved attachment or convert an existing 0.3.0 report offline with `python -B -m opsfeast.package_security sarif --input package-security.json --output package-security.sarif`. Web offers `/sarif` for files up to 16 MiB. Use a new output path, report incomplete coverage and preserve the source JSON. Do not rerun collection or publish data for a conversion request.
+
 `python -B -m opsfeast.package_security fetch|import|assess` is the JSON module CLI for explicit official-vendor snapshots and offline report generation. Fetch/import require vendor, release and a new output path; import also requires original source URL/retrieval time. Assess requires explicit inventory/advisory files and a new output directory. Exit 0 means generation/acquisition completed, not absence of vulnerabilities; invalid input/I/O returns exit 1 with sanitized JSON stderr. Use `recipes run system/software/inventory/os-packages` for authorized host collection and `recipes run feast/report/package-security --input INVENTORY --input ADVISORIES` for normal report history/artifacts. Read [all arguments, native matching, freshness and limitations](os-package-security.md) before selecting these commands. No new top-level `security` command or automatic feed refresh exists.
 
 ## Profile lifecycle services and Web
@@ -1214,4 +1216,4 @@ Explicit hosts cannot override this restriction. `recipes execution begin`
 checks before creating a river. Check the Profile and narrow the selection
 within authorization before retrying. Keep Agent launch and review steps.
 
-*Last modified: 2026-12-28 12:15:50*
+*Last modified: 2026-12-28 15:33:45*

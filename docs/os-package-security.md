@@ -9,6 +9,62 @@ is insufficient for this assessment and is not silently converted.
 
 For a host-selected end-to-end run, use [the package-security meal](package-security-meal.md). It supplies the three steps below automatically, including explicit authorized controller HTTPS and linked reports. The separate collector, advisory CLI and offline report remain available.
 
+## SARIF 2.1.0
+
+Ask your agent “Convert this saved package-security.json to SARIF, tell me how
+many assessments are incomplete, and keep the files local.” Use the existing
+artifact directly if the report already has one. Starting with Recipe 0.3.2,
+the meal, offline report Recipe and module `assess` produce a fourth artifact
+`package-security.sarif` (`application/sarif+json`). JSON remains 0.3.0.
+Consumers that assume exactly three files must select by path instead.
+
+In Web, open **SARIF 弱點報告** at `/sarif` and select the JSON file. A saved
+report also offers direct download or a conversion link for an older report.
+Confirm the default Profile and exact report ID before using that link.
+Web sends the selected bytes to the authenticated local service in memory,
+with a 16 MiB input limit. The saved artifact reader also limits downloads to
+16 MiB and checks integrity. For larger reports use the original local file.
+
+```sh
+python -B -m opsfeast.package_security sarif --input package-security.json --output package-security.sarif
+```
+
+Use a new output file in an existing directory. The command accepts the UTF-8
+`os-package-security-reports` 0.3.0 envelope with one or more assessments.
+It rejects unsupported versions, inconsistent finding counts, host mismatches
+and duplicate JSON keys. A raw execution receipt, inventory or SARIF file is
+not a report. Conversion checks structure, without authenticating the input
+or recalculating findings. Exit 0 reports runs, affected results and incomplete
+assessments on JSON stdout. Exit 1 returns sanitized JSON on stderr for invalid
+input or I/O failure. Argument errors use argparse exit 2. Neither path updates
+advisories, contacts hosts, modifies history nor publishes files.
+
+Checkout Python callers can use `from opsfeast.package_security.sarif import convert`
+and `log = convert(report_data)` for a parsed envelope. Web clients use
+authenticated same-origin `POST /api/v1/reports/sarif` with `application/json`
+and receive a SARIF attachment with `X-Sarif-` counts for Runs, Affected,
+Unknown, Omitted and Incomplete. Check authentication and origin (401/403),
+Profile changes (409), size (413), media type (415) and input (422).
+
+Each assessment becomes one run. Only final `affected` rows become results.
+The vendor advisory ID identifies the rule. Host, package kind, name and
+architecture identify the logical package location. These fields plus the
+rule form the stable partial fingerprint. Named critical/high ratings map to
+error, low/negligible to note and other ratings (including unparsed vectors)
+to warning. Use original severity, CVEs, references, comparison evidence and
+fix boundaries in result properties for review. A fix boundary may apply to
+a source package or a particular version range.
+
+Run properties retain assessment times, gaps, omitted counts and totals for
+affected, fixed, not_affected and unknown. Incomplete assessments also carry
+a warning even with zero results. Keep the original JSON for per-row evidence.
+Successful export does not establish safety, exploitability or remediation.
+Review private host identifiers and versions before sharing. No source file
+positions are invented. [GitHub Code Scanning](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support)
+may not display these logical locations. Synthetic conversion tests cover the
+[format](https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/sarif-v2.1.0-os.html)
+without certifying downstream import.
+
 ## Availability and prerequisites
 
 | Environment | New package inventory | Vendor assessment |
@@ -181,7 +237,7 @@ python -B -m opsfeast.package_security assess \
   --output-dir /data/new-package-report
 ```
 
-The report recipe writes `package-security.html`, `.md` and `.json` under its new
+The report recipe writes `package-security.html`, `.md`, `.json` and `.sarif` under its new
 run artifact directory; normal report history/artifact interfaces apply. The
 standalone CLI requires a **new** output directory and returns artifact receipts
 on JSON stdout. Both accept direct inventory objects or general raw execution
@@ -297,4 +353,4 @@ Read [native vendor security 0.3.0](native-vendor-security.md) for FreeBSD, Prox
 and ESXi acquisition, exact branch matching, API/import examples and coverage limits.
 Report/run outputs are 0.3.0; inventory stays 0.2.0 and vendor snapshots stay 0.1.0.
 
-*Last modified: 2026-11-13 23:25:46*
+*Last modified: 2026-12-28 15:33:45*

@@ -5,6 +5,7 @@ const paths={
   plate:'M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0 M7 12a5 5 0 1 0 10 0 5 5 0 0 0-10 0',
   recipes:'M5 3h14v18H5Z M8 7h8 M8 11h8 M8 15h5',
   work:'M8 5H4v16h16V5h-4 M8 3h8v4H8Z M8 12l2 2 5-5',
+  sarif:'M12 2 3 6v6q1 7 9 10 8-3 9-10V6Z M8 12l3 3 5-6',
   logs:'M4 5h16 M4 12h16 M4 19h16 M8 3v4 M16 10v4 M11 17v4',
   apps:'M3 3h7v7H3Z M14 3h7v7h-7Z M3 14h7v7H3Z M14 14h7v7h-7Z',
   settings:'M9 3h6l1 4 4 1v8l-4 1-1 4H9l-1-4-4-1V8l4-1Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',

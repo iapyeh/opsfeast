@@ -3,7 +3,7 @@
 Use **OS 套件弱點分析套餐** (`bundle:package-security`), which runs
 `system/software/check/package-security` for each selected host. The same workflow
 now collects inventory, selects official vendor data, reuses a fresh Profile-local
-snapshot and saves linked HTML/Markdown/JSON reports for FreeBSD, Proxmox VE and
+snapshot and saves linked HTML/Markdown/JSON/SARIF 2.1.0 reports for FreeBSD, Proxmox VE and
 ESXi. Collection remains read-only; downloads occur on the controller. No packages,
 repositories, privileges, credentials or host connections are changed by assessment.
 
@@ -192,4 +192,4 @@ and [VMSA Response Matrix example](https://support.broadcom.com/web/ecx/support-
 The FreeBSD ordering port retains the original source's complete copyright/license
 notice in `opsfeast/package_security/freebsd_versions.py`.
 
-*Last modified: 2026-11-13 23:25:46*
+*Last modified: 2026-12-28 15:33:45*

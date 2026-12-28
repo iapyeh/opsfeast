@@ -6,7 +6,7 @@ Profile, review and confirm execution. Each host then runs three dependent stage
 1. Collect a full native OS package snapshot through its supplied Recipe session.
 2. Acquire the matching vendor advisory snapshot on the controller, or reuse an
    intact, fresh snapshot for the same Profile/vendor/release/advisory selection.
-3. Generate saved HTML, Markdown and JSON vulnerability reports from those exact
+3. Generate saved HTML, Markdown, JSON and [SARIF 2.1.0](os-package-security.md#sarif-210) vulnerability reports from those exact
    inputs. Expand the host task and choose **開啟產生的報告** when it completes.
 
 No manually copied input paths or separate report selection are needed. The menu
@@ -173,4 +173,4 @@ when a public API is unavailable, or use the explicit import/offline-report flow
 Acquisition/parse gaps remain in stage receipts and the report. The existing
 `advisory_budget_seconds`, cache freshness and no-retry rules still apply.
 
-*Last modified: 2026-11-13 23:25:46*
+*Last modified: 2026-12-28 15:33:45*

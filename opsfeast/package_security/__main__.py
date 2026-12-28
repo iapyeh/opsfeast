@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 import sys
 
-from . import advisories
+from . import advisories, sarif
 from .report import generate, render
 
 
@@ -32,13 +32,24 @@ def parser():
     command.add_argument('--max-inventory-age-hours', type=float, default=24)
     command.add_argument('--max-advisory-age-days', type=float, default=7)
     command.add_argument('--max-findings', type=int, default=100000)
+    command = commands.add_parser('sarif', help='Convert an existing package-security.json offline')
+    command.add_argument('--input', type=Path, required=True)
+    command.add_argument('--output', type=Path, required=True)
     return root
 
 
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
-        if args.command in ('fetch', 'import'):
+        if args.command == 'sarif':
+            data = sarif.decode(args.input.read_bytes())
+            output = sarif.encode(data)
+            with args.output.open('xb') as stream:
+                stream.write(output)
+            receipt = {'kind': 'sarif', 'version': '2.1.0', 'runs': len(data['reports']),
+                       'affected': sum(r['counts']['affected'] for r in data['reports']),
+                       'incomplete': sum(not r['assessment_complete'] for r in data['reports'])}
+        elif args.command in ('fetch', 'import'):
             if args.output.exists():
                 raise ValueError('output_already_exists')
             scope = {'os_id': advisories.OS_IDS[args.vendor],
@@ -62,7 +73,7 @@ def main(argv=None):
                        'reports':[{'host_id':r['host_id'],'status':r['status'],'counts':r['counts']} for r in data['reports']]}
         print(json.dumps({'status':'success','data':receipt}, ensure_ascii=False))
         return 0
-    except (ValueError, KeyError, TypeError, OSError) as error:
+    except (ValueError, KeyError, TypeError, RecursionError, OSError) as error:
         # Do not echo private file paths or native exception payloads.
         print(json.dumps({'status':'failed','reason_code':'package_security_operation_failed','error_type':type(error).__name__,'detail_code':str(error) if isinstance(error,ValueError) and re.fullmatch('[a-z][a-z0-9_:]{1,127}',str(error)) else 'invalid_input_or_io_failure'}), file=sys.stderr)
         return 1

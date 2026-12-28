@@ -9,11 +9,16 @@ export function renderReportList(data,{e,profile}) {
 export function renderReport(report,{e,profile,artifact}) {
  const meta=report.artifacts.find(a=>a.path===artifact)||(!artifact?report.artifacts[0]:null);
  let html=`<a href="${e(url('/recipe-plate',{profile}))}">← ${e(c.back)}</a><div class="page-heading"><div><h1>${e(c.title)}</h1><p>${e(report.recipe_reference)}</p><p>${e(c.status)}：${e(c.states[report.status]||report.status)} · ${e(c.generated)}：${e(time(report.completed_at||report.started_at))}</p></div></div><p class="field-hint">${e(c.verified)}</p><div class="recipe-actions">${report.artifacts.map(a=>`<a class="button" href="${e(url('/recipe-plate',{profile,report:report.result_id,artifact:a.path}))}">${e(a.title||a.path)} · ${e(a.path)}</a>`).join('')}</div>`;
+ if(report.artifacts.some(a=>a.path==='package-security.json')){
+   const ready=report.artifacts.some(a=>a.path==='package-security.sarif');
+   const href=ready?artifactUrl(profile,report.result_id,'package-security.sarif','download'):url('/sarif',{profile,report:report.result_id});
+   html+=`<p><a class="button primary" href="${e(href)}">${ready?'下載':'轉換為'} SARIF 2.1.0</a></p>`;
+ }
  if(!meta)return html+`<p role="status">${e(artifact?c.invalid:c.noArtifacts)}</p>`;
  html+=`<section class="panel report-artifact"><h2>${e(meta.title||meta.path)}</h2><p>${e(meta.path)} · ${e(meta.media_type)} · ${e(meta.size_bytes)} bytes</p><div class="recipe-actions"><a class="button" href="${e(artifactUrl(profile,report.result_id,meta.path,'download'))}" download>${e(c.download)}</a></div><details><summary>${e(c.integrity)}</summary><pre>${e(meta.sha256)}</pre></details>`;
  if(meta.media_type==='text/html')html+=`<p>${e(c.htmlNote)}</p><iframe title="${e(c.preview+' · '+meta.title)}" sandbox="" referrerpolicy="no-referrer" src="${e(artifactUrl(profile,report.result_id,meta.path,'preview'))}" class="report-preview"></iframe><details id="report-source"><summary>${e(c.source)}</summary><pre id="report-text"></pre></details>`;
  else if(['image/png','image/jpeg','image/gif','image/webp'].includes(meta.media_type))html+=`<img class="report-image" alt="${e(meta.title)}" src="${e(artifactUrl(profile,report.result_id,meta.path,'preview'))}">`;
- else if(meta.media_type.startsWith('text/')||['application/json','image/svg+xml','application/xml'].includes(meta.media_type))html+=`<p>${e(c.rawNote)}</p><pre id="report-text"></pre>`;
+ else if(meta.media_type.startsWith('text/')||['application/json','application/sarif+json','image/svg+xml','application/xml'].includes(meta.media_type))html+=`<p>${e(c.rawNote)}</p><pre id="report-text"></pre>`;
  else html+=`<p>${e(c.downloadOnly)}</p>`;
  return html+'</section>';
 }

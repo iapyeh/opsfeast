@@ -1046,6 +1046,8 @@ When a reviewed host analysis/report needs local images, scripts or data, reuse 
 
 ## OS package security 0.3.0
 
+For [SARIF 2.1.0](../../docs/os-package-security.md#sarif-210), use the saved attachment or convert an existing 0.3.0 report offline with `python -B -m opsfeast.package_security sarif --input package-security.json --output package-security.sarif`. Web offers `/sarif` for files up to 16 MiB. Use a new output path, report incomplete coverage and preserve the source JSON. Do not rerun collection or publish data for a conversion request.
+
 Before authoring a package scanner or weak-version report, read [the canonical service guide](../../docs/os-package-security.md). Reuse `system/software/inventory/os-packages` (python-recipe 0.1.0, portable `os-package-inventory` 0.2.0) and `feast/report/package-security` (python-report 0.1.0), not the truncated/basic overview package property. The checkout module `opsfeast.package_security` and JSON CLI supply `collect`, explicit official `fetch`/user-attested `import_local`/validated `load`, offline `assess` and `generate/render`. Require Python 3.11+, normal product dependencies and SSHScript 7.0.1 for collection; target Python 3.8+ and native package tools on Linux/FreeBSD; ESXi uses native XML esxcli without target Python. Inspect descriptors/platforms/dependencies before human-authorized host collection. Collection, controller feed download, offline report and remediation are separate scopes.
 
 Use `python -B -m opsfeast.package_security fetch --vendor debian --release 12 --codename bookworm --output NEW_FILE` only within download scope; use the documented Ubuntu/RHEL variants for those vendors. No existing snapshot is overwritten. Then run `python -B tools/opsfeast.py recipes run feast/report/package-security --profile NAME --input INVENTORY_RESULT --input ADVISORY_SNAPSHOT --json`. Explicit local inputs only; no implicit latest/feed refresh/connection. Preserve native epoch/revision/source versions and exact release/product stream. RHEL/Ubuntu Pro streams must be explicitly declared in collection vars; Debian/Ubuntu compare source versions, RHEL binary RPM EVR. Red Hat fetch selects RHSA records, not a complete open-vulnerability feed. FreeBSD VuXML/base SAs, Proxmox VE PSAs and ESXi VMSA matrices now have native comparison. Proxmox does not inherit an unqualified Debian verdict. macOS is unsupported by this collector.
@@ -1181,4 +1183,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-12-28 12:15:50*
+*Last modified: 2026-12-28 15:33:45*

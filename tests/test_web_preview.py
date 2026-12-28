@@ -138,6 +138,29 @@ class WebPreviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(b'synthetic-setup-capability',body)
         self.assertEqual((await self.request('/api/v1/setup',headers=[(b'origin',b'https://untrusted.example')],app=app))[0],403)
 
+    async def test_sarif_conversion(self):
+        from opsfeast.web.app import create_app
+        from opsfeast.web.security import login_destination
+        from test_package_sarif import fixture
+        app = create_app(self.root, agent_token='a' * 32)
+        self.assertEqual(login_destination('/sarif'), '/sarif')
+        self.assertEqual((await self.request('/sarif', app=app))[0], 200)
+        endpoint = '/api/v1/reports/sarif'
+        auth = [(b'authorization', b'Bearer ' + b'a'*32)]
+        headers = auth + [(b'content-type', b'application/json')]
+        async def post(body, h=headers):
+            return await self.request(endpoint, 'POST', body=body, headers=h, app=app)
+        self.assertEqual((await post(b'{}', []))[0], 401)
+        self.assertEqual((await post(b'{}', auth))[0], 415)
+        self.assertEqual((await post(b'{}', headers+[(b'origin', b'https://external.example')]))[0], 403)
+        self.assertEqual((await post(b'{}'))[0], 422)
+        self.assertEqual((await post(b'x' * (16*1024*1024+1)))[0], 413)
+        status, meta, body = await post(json.dumps(fixture()).encode())
+        self.assertEqual(status, 200)
+        self.assertEqual(meta[b'x-sarif-affected'], b'1')
+        self.assertEqual(meta[b'content-type'], b'application/sarif+json')
+        self.assertEqual(json.loads(body)['version'], '2.1.0')
+
     async def test_host_notes_admin_origin_crud_merge_and_conflicts(self):
         from opsfeast import admin, profile_settings
         from opsfeast.web.app import create_app

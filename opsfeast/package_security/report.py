@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from . import sarif
 from .analysis import assess,unwrap
 
 VERSION='0.3.0'
@@ -56,11 +57,12 @@ def render(data,directory):
         markdown+=['\n### 涵蓋範圍與公告來源','\n<pre>'+escape(json.dumps(details,ensure_ascii=False,indent=2))+'</pre>']
     web='<!doctype html><html lang="zh-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>'+esc(title)+'</title><style>body{font:16px system-ui;max-width:90rem;margin:2rem auto;padding:1rem;line-height:1.6}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:.5rem;vertical-align:top}pre{white-space:pre-wrap;overflow-wrap:anywhere}details{margin:.7rem 0}</style><h1>'+esc(title)+'</h1><p>版本與廠商公告的離線判讀；缺少資料、過期或範圍不符都不代表安全。產生報告不會重新採集或更新公告。</p>'+''.join(html)+'</html>'
     stamp=datetime.now(ZoneInfo('Asia/Taipei')).strftime('%Y-%m-%d %H:%M:%S');markdown+=['\n*Last modified: '+stamp+'*\n']
+    (directory/'package-security.sarif').write_bytes(sarif.encode(data))
     (directory/'package-security.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     web=web.replace('</html>','<footer>Last modified: '+stamp+'</footer></html>')
     (directory/'package-security.html').write_text(web,encoding='utf-8')
     (directory/'package-security.md').write_text('\n'.join(markdown),encoding='utf-8')
-    return [{'path':'package-security.'+ext,'title':title+suffix,'media_type':mime} for ext,suffix,mime in [('html',' · 閱讀版','text/html'),('md',' · Markdown','text/markdown'),('json',' · 判讀證據','application/json')]]
+    return [{'path':'package-security.'+ext,'title':title+suffix,'media_type':mime} for ext,suffix,mime in [('html',' · 閱讀版','text/html'),('md',' · Markdown','text/markdown'),('json',' · 判讀證據','application/json'),('sarif',' · SARIF 2.1.0',sarif.MEDIA_TYPE)]]
 
 
 def execute(*,context,timeout):

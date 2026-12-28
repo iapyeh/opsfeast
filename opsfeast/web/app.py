@@ -15,7 +15,7 @@ from opsfeast import site, admin
 from .security import Sessions, LIFETIME, EditingSessions, EDIT_LIFETIME, AgentCapability, cookie_names, login_destination
 
 WEB_ROOT = REPOSITORY_ROOT / 'web'
-PAGES = ('/', '/setup', '/login', '/workspace', '/settings', '/settings/hosts', '/settings/recipes', '/settings/bundle-recipes', '/settings/execution', '/settings/parameters', '/settings/retention', '/settings/site', '/settings/profiles', '/operations', '/hosts', '/recipes', '/recipe-plate', '/retention', '/apps', '/learn', '/docs', '/work', '/logs', '/skills', '/recipes/data')
+PAGES = ('/', '/setup', '/login', '/workspace', '/settings', '/settings/hosts', '/settings/recipes', '/settings/bundle-recipes', '/settings/execution', '/settings/parameters', '/settings/retention', '/settings/site', '/settings/profiles', '/operations', '/hosts', '/recipes', '/recipe-plate', '/retention', '/apps', '/learn', '/docs', '/work', '/logs', '/sarif', '/skills', '/recipes/data')
 
 
 def create_app(installation=None, *, data_root=None, agent_token=None, edit_token=None, interactive_options=None, console_options=None) -> FastAPI:
@@ -135,10 +135,27 @@ def create_app(installation=None, *, data_root=None, agent_token=None, edit_toke
                 raise HTTPException(413, 'request_too_large')
         return bytes(data)
 
+    @app.post('/api/v1/reports/sarif')
+    async def sarif_download(request: Request):
+        from fastapi.responses import Response
+        from starlette.concurrency import run_in_threadpool
+        from opsfeast.package_security import sarif
+        from opsfeast.report_view import MAX_BYTES
+        require_admin(request)
+        if request.headers.get('content-type', '').split(';')[0] != 'application/json':
+            raise HTTPException(415, 'json_required')
+        content = await bounded_body(request, MAX_BYTES)
+        try:
+            output, headers = await run_in_threadpool(sarif.download, content)
+        except (ValueError, TypeError, RecursionError):
+            raise HTTPException(422, 'invalid_package_security_report') from None
+        headers['Content-Disposition'] = 'attachment; filename="package-security.sarif"'
+        return Response(output, media_type=sarif.MEDIA_TYPE, headers=headers)
+
     async def landing(request: Request):
         if request.url.path == '/login' and human_authenticated(request):
             return RedirectResponse(login_destination(request.query_params.get('next')), status_code=303)
-        protected = admin.status(root)['configured'] and request.url.path in ('/workspace','/operations','/hosts','/recipes','/recipe-plate','/retention','/apps','/work','/logs','/skills','/recipes/data')
+        protected = admin.status(root)['configured'] and request.url.path in ('/workspace','/operations','/hosts','/recipes','/recipe-plate','/retention','/apps','/work','/logs','/sarif','/skills','/recipes/data')
         if protected and not authenticated(request):
             destination=request.url.path+('?' + request.url.query if request.url.query else '')
             return RedirectResponse('/login?next='+quote(destination,safe=''), status_code=303)

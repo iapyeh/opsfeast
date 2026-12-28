@@ -35,3 +35,12 @@ test('review shows exact sensor fields and completed reports offer a Web viewer'
  assert.match(run,/開啟報告成果/);assert.doesNotMatch(run,/既有 CLI 讀取/);
  assert.equal(loginDestination('?next='+encodeURIComponent('/recipe-plate?profile=main&report=reports%2Fid%2Fresult.json&artifact=report.html')),'/recipe-plate?profile=main&report=reports%2Fid%2Fresult.json&artifact=report.html');
 });
+test('package reports offer a scoped conversion or the generated SARIF attachment',()=>{
+ const render=artifacts=>renderReport({...report,artifacts},{e,profile:'main'});
+ const json={path:'package-security.json',media_type:'application/json'};
+ const sarif={path:'package-security.sarif',media_type:'application/sarif+json'};
+ assert.match(render([json]),/href="\/sarif\?profile=main&amp;report=reports%2Fid%2Fresult.json"/);
+ assert.match(render([json,sarif]),/name=package-security.sarif&amp;mode=download/);
+ assert.doesNotMatch(render(report.artifacts),/SARIF/);
+ assert.equal(loginDestination('?next=%2Fsarif'),'/sarif');
+});
