@@ -56,6 +56,8 @@ repair historical observations or authorize fresh collection. Partial terminal
 summaries list exact incomplete properties; inspect the printed result ID locally.
 
 
+For [proxy command changes](../../docs/web-hosts.md#ssh-proxy-commands), select the host that owns the proxy. Guide the human to **設定 → 連線設定 → 代理命令 → 顯示並編輯** for private values. The snapshot exposes `has_proxy_command`. Authorized CLI updates take `connection.proxy_command` as a nonblank string or null for removal. Check jump conflicts and the revision. Never echo command contents or connect on configuration authority.
+
 For real Web/CLI host creation, group autocomplete/updates and confirmed configuration deletion, use [host settings 0.3.0](../../docs/web-hosts.md). Reuse `opsfeast.host_settings.inspect/mutate` or its JSON CLI; require explicit profile/revision and deletion confirmation. For account declarations, `changes.users` normally adds/updates `{"sudo": BOOLEAN}` or removes an entry with null; preserve hidden credentials through the shared patch service. The snapshot lists only explicitly declared accounts, separately from `login_user`. The account patch never connects or accepts password values or recipe variables.
 Preserve private source backups and fail on unsupported aliases.
 

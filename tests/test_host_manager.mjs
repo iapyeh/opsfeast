@@ -22,12 +22,14 @@ class Element {
   innerHTML='';textContent='';value='';nodes={};children=[];focused=false;
   querySelector(selector){
     const element=this.nodes[selector]??=new Element();
-    if(selector==='#managed-host-form')element.elements??={mode:{value:'ssh'}};
+    if(selector==='#managed-host-form')element.elements??={mode:{value:'ssh'},enabled:{checked:true},label:new Element(),description:new Element(),hostname:new Element(),user:new Element(),port:{value:'22'},identity_file:new Element()};
     return element;
   }
   querySelectorAll(){return [];}
   insertAdjacentHTML(position,html){assert.equal(position,'beforeend');this.innerHTML+=html;}
   append(child){this.children.push(child);}
+  setCustomValidity(message){this.validation=message;}
+  setAttribute(key,value){this[key]=value;}
   focus(){this.focused=true;}
 }
 async function mountFixture(t,{hosts=[sample],search='',latest={result:null},failedPath=null,status=503}={}) {
@@ -37,7 +39,7 @@ async function mountFixture(t,{hosts=[sample],search='',latest={result:null},fai
   globalThis.fetch=async path=>{
     calls.push(path);
     const failed=failedPath&&path.startsWith(failedPath);
-    const body=failed?{detail:'unavailable'}:path==='/api/v1/profiles'?{default_profile:'qa',profiles:[{name:'qa'}]}:path.startsWith('/api/v1/results/')?latest:{hosts,groups:[{id:'prod',label:'Production'}]};
+    const body=failed?{detail:'unavailable'}:path==='/api/v1/profiles'?{default_profile:'qa',profiles:[{name:'qa'}]}:path.startsWith('/api/v1/results/')?latest:{revision:'r1',hosts,groups:[{id:'prod',label:'Production'}]};
     return {ok:!failed,status:failed?status:200,json:async()=>body};
   };
   t.after(()=>{globalThis.fetch=oldFetch;globalThis.document=oldDocument;globalThis.location=oldLocation;});
@@ -131,7 +133,7 @@ test('secret preview escapes names and only confirms one revision-bound source',
 });
 
 for(const creating of [true,false])test(`host ${creating?'creation':'editing'} groups fields and preserves submitted identity`,async t=>{
-  const host={...sample,host_id:'<opaque>',users:[],connection:{hostname:'example.invalid'}};
+  const host={...sample,has_proxy_command:false,host_id:'<opaque>',users:[],connection:{hostname:'example.invalid'}};
   const {root}=await mountFixture(t,{hosts:[host],search:creating?'?new=1':'?host=%3Copaque%3E&view=settings'});
   const editor=creating?root:root.querySelector('#managed-host-detail');
   assert.deepEqual([...editor.innerHTML.matchAll(/<legend>(.*?)<\/legend>/g)].map(m=>m[1]),[l.basicSettings,l.connection,l.groups]);
@@ -141,11 +143,13 @@ for(const creating of [true,false])test(`host ${creating?'creation':'editing'} g
   const form=editor.querySelector('#managed-host-form');
   const fields=editor.querySelector('#host-connection-fields');
   assert.match(fields.innerHTML,/host-port/);
+  assert.match(fields.innerHTML,/proxy_command/);
   if(creating){
     form.elements.mode.value='local';form.elements.mode.onchange();
     assert.equal(fields.innerHTML,'');
     form.elements.mode.value='alias';form.elements.mode.onchange();
     assert.match(fields.innerHTML,/host-alias/);
+    assert.doesNotMatch(fields.innerHTML,/proxy_command/);
   }
   Object.assign(form.elements,{host_id:{value:'new-id'},alias:{value:'sample'},enabled:{checked:true},label:{value:''},description:{value:''},
     hostname:{value:'example.invalid'},user:{value:'test'},port:{value:'22'},identity_file:{value:''}});
@@ -160,4 +164,58 @@ for(const creating of [true,false])test(`host ${creating?'creation':'editing'} g
   assert.equal(sent.host_id,creating?'new-id':host.host_id);
   assert.equal(sent.profile,'qa');
   assert.equal(location.href,hostManagementUrl('qa',sent.host_id,'settings'));
+});
+
+test('saved proxy is lazy, revision scoped, reversible and sent only when changed',async t=>{
+  const host={...sample,users:[],connection:{hostname:'web.invalid'},has_proxy_command:true,advanced_connection:true};
+  const {root,calls}=await mountFixture(t,{hosts:[host],search:'?host=web-01&view=settings'});
+  const editor=root.querySelector('#managed-host-detail'),fields=editor.querySelector('#host-connection-fields');
+  const form=editor.querySelector('#managed-host-form'),save=editor.querySelector('#host-submit');
+  const toggle=fields.querySelector('#host-proxy-toggle'),box=fields.querySelector('#host-proxy-editor');
+  const input=fields.querySelector('#host-proxy'),command='example --header "</textarea>"';
+  box.hidden=true;
+  form.elements.proxy_command=input;
+  assert.ok(!calls.some(path=>path.includes('proxy-command')));
+  assert.equal(save.hidden,true);
+  const requests=[];
+  globalThis.fetch=async(path,options)=>{
+    requests.push([path,JSON.parse(options.body)]);
+    return {ok:true,json:async()=>({proxy_command:command})};
+  };
+  await toggle.onclick();
+  assert.deepEqual(requests[0],['/api/v1/hosts/proxy-command',{profile:'qa',host_id:host.host_id,expected_revision:'r1'}]);
+  assert.equal(input.value,command);
+  assert.equal(save.hidden,true);
+  await form.onsubmit({preventDefault(){}});
+  assert.equal(requests.length,1);
+  for(const value of ['new',command,'']){
+    input.value=value;input.oninput();form.oninput();
+    assert.equal(save.hidden,value===command);
+  }
+  await toggle.onclick();
+  assert.equal(save.hidden,true);
+  await toggle.onclick();
+  input.value='';input.oninput();form.oninput();
+  await form.onsubmit({preventDefault(){}});
+  assert.deepEqual(requests.at(-1)[1].changes,{connection:{proxy_command:null}});
+});
+
+test('stale proxy read keeps the command hidden and a metadata patch leaves it untouched',async t=>{
+  const host={...sample,users:[],connection:{hostname:'web.invalid'},has_proxy_command:true};
+  const {root}=await mountFixture(t,{hosts:[host],search:'?host=web-01&view=settings'});
+  const editor=root.querySelector('#managed-host-detail'),fields=editor.querySelector('#host-connection-fields');
+  const form=editor.querySelector('#managed-host-form'),box=fields.querySelector('#host-proxy-editor');
+  box.hidden=true;
+  let sent;
+  globalThis.fetch=async(path,options)=>{
+    if(path.endsWith('proxy-command'))return {ok:false,status:409,json:async()=>({detail:'revision_conflict'})};
+    sent=JSON.parse(options.body);
+    return {ok:true,json:async()=>({})};
+  };
+  await fields.querySelector('#host-proxy-toggle').onclick();
+  assert.equal(box.hidden,true);
+  assert.equal(fields.querySelector('#host-proxy-status').textContent,l.errors.revision_conflict);
+  form.elements.label.value='Updated';
+  await form.onsubmit({preventDefault(){}});
+  assert.deepEqual(sent.changes,{label:'Updated'});
 });

@@ -2,7 +2,7 @@
 from fastapi import Request,HTTPException
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
-from opsfeast.host_settings import HostSettingsError,inspect,mutate
+from opsfeast.host_settings import HostSettingsError,inspect,mutate,read_proxy_command
 
 
 def install(app,*,product,require_admin,json_body,human_authenticated):
@@ -16,6 +16,20 @@ def install(app,*,product,require_admin,json_body,human_authenticated):
         require_admin(request)
         try:return inspect(product,profile=profile)
         except OSError:raise HTTPException(422,'host_storage_unavailable') from None
+
+    @app.post('/api/v1/hosts/proxy-command')
+    async def proxy_command(request:Request):
+        from opsfeast.site import SiteConflict
+        require_admin(request)
+        if 'authorization' in request.headers or not human_authenticated(request):
+            raise HTTPException(401,'administrator_login_required')
+        body=await json_body(request,8192)
+        if set(body)!={'profile','host_id','expected_revision'}:
+            raise HTTPException(422,'invalid_host_request')
+        try:command=await run_in_threadpool(read_proxy_command,product,**body)
+        except SiteConflict:raise HTTPException(409,'revision_conflict') from None
+        except OSError:raise HTTPException(422,'host_storage_unavailable') from None
+        return JSONResponse({'proxy_command':command},headers={'Cache-Control':'no-store'})
 
     async def write(request,action):
         require_admin(request)

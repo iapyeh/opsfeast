@@ -38,7 +38,12 @@ export default {
  basicSettings:'主機基本資料', readOnlyId:'唯讀，用於對應既有紀錄',
  hostId:'Host ID', immutable:'Host ID 用於對應既有紀錄，建立後在此保持唯讀。', label:'顯示名稱（可留白）', description:'備註', enabled:'啟用此主機',
  connection:'連線設定', mode:'連線方式', ssh:'SSH 連線', local:'本機', alias:'SSH Config Alias', hostname:'SSH 主機名稱／位址', user:'登入帳號', port:'Port', identityFile:'金鑰檔路徑（可留白）', sshAlias:'SSH Config Alias',
- connectionNote:'登入密碼、代理命令與進階連線設定會保留在原有檔案，此表單不會讀出或覆蓋它們。新增主機可使用現有金鑰、SSH agent 或 SSH config；密碼欄位尚未接入。',
+ connectionNote:'儲存只會更新本機設定，不會連線或執行代理命令。登入密碼與其他進階設定會保留。',
+ proxyLabel:'代理命令（proxy_command）',proxyShow:'顯示並編輯',proxySaved:'已設定代理命令，內容可能包含敏感資訊。',proxyHide:'隱藏並放棄命令變更',
+ proxyHint:'連線時會在本機執行，也會影響經由這台主機的連線。請只填入可信任的完整命令，不會展開 %h 或 %p。跳板主機與代理命令只能擇一。',
+ proxyRemove:'清空後儲存即可移除代理命令。',proxyEnvironment:'已設定 proxy_environment，請先在來源檔案移除此設定才能刪除代理命令。',
+ proxyInline:'這台主機已在來源檔案中定義內嵌跳板，無法同時設定代理命令。',proxyReload:'請更新 Web 服務並重新載入頁面以編輯代理命令。',
+ closeEditor:'關閉', noJump:'不使用跳板',
  via:'跳板主機（可留白）', direct:'直接連線', groups:'所屬群組', groupInput:'輸入或選擇群組', groupAdd:'加入群組', groupRemove:'移除群組', groupHint:'輸入時會列出目前群組；也可輸入新群組名稱。群組順序影響設定繼承。', parentGroup:'這台主機在群組 {group} 內宣告，該群組會保留為第一個群組。',
  save:'儲存主機設定', create:'建立主機', cancel:'取消', saving:'正在驗證並儲存…', source:'設定來源', inventory:'已保存的 IP 資料', sampledAt:'資料時間', unknown:'尚無資料',
  summaryNote:'IP 來自已保存的 system inventory，僅供參考，不會用來替換 SSH 連線目標。完整 inventory 呈現尚待接入。',
@@ -46,5 +51,5 @@ export default {
  recipesNote:'以下是主機設定中的 Recipe 參照，與上方依 Recipe 限定主機的清單分開顯示。',
  deleteTitle:'刪除主機設定', deleteIntro:'移除此 Profile 中的主機定義，並清理不再引用的加密密碼。既有 observation、retention、工作紀錄與人類筆記會保留，也不會連線或刪除遠端主機，或停止已啟動的工作。',
  deletePrompt:'請輸入 Host ID「{host}」以確認刪除：', deleteConfirm:'確定刪除主機設定', deleteBusy:'正在驗證並刪除…', backupNote:'每次成功寫入前會在該 Profile 留下私人原檔備份，含原有敏感設定，請勿分享。',
- errors:{account_password_not_found:'帳號已無儲存的密碼，請重新整理。',invalid_host_accounts:'請檢查帳號名稱、sudo 政策與密碼儲存選項。',host_account_not_found:'這筆帳號宣告已不存在，請重新載入確認。',revision_conflict:'設定已被其他人更新，請重新載入後再修改。',host_already_exists:'Host ID 已存在，請使用不同識別。',host_is_jump_dependency:'其他主機仍使用它作為跳板，請先調整那些連線設定。',host_confirmation_required:'確認文字必須與這台主機的 Host ID 完全相同。',candidate_configuration_invalid:'設定未通過完整驗證，請檢查連線、群組與既有 recipe 設定。原檔未套用這次變更。',yaml_alias_edit_unsupported:'這份來源含 YAML 錨點／別名，目前表單尚不支援編輯。請保留原檔，透過設定檔維護。',unsupported_connection_fields:'連線包含此表單尚未支援的欄位。',connection_mode_change_unsupported:'目前不支援直接改變既有主機的連線方式。',host_writer_dependency_missing:'Server 缺少主機設定寫入依賴，請安裝 requirements-host-settings.txt。',default:'無法確認操作結果。請重新載入核對目前設定，再決定是否重試。'}
+ errors:{invalid_proxy_command:'請填入有效的代理命令。',account_password_not_found:'帳號已無儲存的密碼，請重新整理。',invalid_host_accounts:'請檢查帳號名稱、sudo 政策與密碼儲存選項。',host_account_not_found:'這筆帳號宣告已不存在，請重新載入確認。',revision_conflict:'設定已被其他人更新，請重新載入後再修改。',host_already_exists:'Host ID 已存在，請使用不同識別。',host_is_jump_dependency:'其他主機仍使用它作為跳板，請先調整那些連線設定。',host_confirmation_required:'確認文字必須與這台主機的 Host ID 完全相同。',candidate_configuration_invalid:'設定未通過完整驗證，請檢查連線、群組與既有 recipe 設定。原檔未套用這次變更。',yaml_alias_edit_unsupported:'這份來源含 YAML 錨點／別名，目前表單尚不支援編輯。請保留原檔，透過設定檔維護。',unsupported_connection_fields:'連線包含此表單尚未支援的欄位。',connection_mode_change_unsupported:'目前不支援直接改變既有主機的連線方式。',host_writer_dependency_missing:'Server 缺少主機設定寫入依賴，請安裝 requirements-host-settings.txt。',default:'無法確認操作結果。請重新載入核對目前設定，再決定是否重試。'}
 };

@@ -93,6 +93,53 @@ groups:
         self.assertNotIn('target',[row['host_id'] for row in self.state()['hosts']])
         self.assertEqual((self.root/'retention/keep.txt').read_text(),'historical evidence')
         self.assertEqual((self.root/'.host-settings-backups'/result['backup_id']/'original.yaml').read_bytes(),original)
+    def test_proxy_roundtrip_preserves_private_values_and_checks_revision(self):
+        command="wstunnel client -H 'Host: synthetic.example' wss://example.invalid"
+        old=self.state()['revision']
+        receipt=self.change('update','target',changes={'connection':{'via':None,'proxy_command':command}})
+        state=self.state()
+        self.assertNotIn(command,json.dumps([receipt,state]))
+        row=next(h for h in state['hosts'] if h['host_id']=='target')
+        self.assertTrue(row['has_proxy_command'])
+        def read(revision):
+            return service.read_proxy_command(self.code,profile='main',host_id='target',expected_revision=revision)
+        with self.assertRaises(SiteConflict):read(old)
+        self.assertEqual(read(state['revision']),command)
+        self.change('update','target',changes={'label':'Other edit'})
+        self.assertEqual(read(self.state()['revision']),command)
+        self.change('update','target',changes={'connection':{'proxy_command':None,'via':{'host':'jump'}}})
+        self.assertIsNone(read(self.state()['revision']))
+        self.assertIn('Synthetic-private-password',self.extra.read_text())
+
+    def test_folded_proxy_edit_keeps_environment_and_rejects_orphan(self):
+        self.extra.write_text(self.extra.read_text().replace('via: {host: jump}', '''proxy_command: >-
+            example --header 'Host: example.invalid'
+            --option value
+          proxy_environment: {DEMO: private-example}'''))
+        state=self.state()
+        self.assertNotIn('private-example',json.dumps(state))
+        self.assertTrue(next(h for h in state['hosts'] if h['host_id']=='target')['has_proxy_environment'])
+        original=service.read_proxy_command(self.code,profile='main',host_id='target',expected_revision=state['revision'])
+        self.assertEqual(original,"example --header 'Host: example.invalid' --option value")
+        changed=original.replace('value','updated')
+        self.change('update','target',changes={'connection':{'proxy_command':changed}})
+        connection=read_yaml(self.extra)['groups']['linux']['hosts']['target']['connection']
+        self.assertEqual(connection['proxy_command'],changed)
+        self.assertEqual(connection['proxy_environment'],{'DEMO':'private-example'})
+        before=self.extra.read_bytes()
+        with self.assertRaisesRegex(service.HostSettingsError,'candidate_configuration_invalid'):
+            self.change('update','target',changes={'connection':{'proxy_command':None}})
+        self.assertEqual(self.extra.read_bytes(),before)
+
+    def test_proxy_create_and_invalid_changes(self):
+        self.change('create','proxy',changes={'connection':{'hostname':'example.invalid','proxy_command':'example --proxy'}})
+        before=self.entry.read_bytes()
+        for patch in [{'via':{'host':'jump'}},{'ssh_config_alias':'bad'},{'local':True},
+                      *[{'proxy_command':bad} for bad in [False,42,'  ','x\x00y']]]:
+            with self.assertRaises(service.HostSettingsError):
+                self.change('update','proxy',changes={'connection':patch})
+            self.assertEqual(self.entry.read_bytes(),before)
+
     def test_proxy_values_are_not_returned_and_alias_sources_are_not_modified(self):
         self.extra.write_text('hosts: {}\n')
         self.entry.write_text('''hosts:

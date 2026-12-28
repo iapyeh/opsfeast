@@ -2031,6 +2031,9 @@ td:has(> .recipe-evidence) > .field-hint { display:block; }
 }
 .managed-host-form input[type=checkbox] { margin:0; }
 .managed-host-form textarea { min-height:76px; }
+#managed-host-form .host-proxy { margin-top:16px; }
+#host-proxy-toggle { margin-top:8px; }
+#host-proxy { font-family:monospace; resize:vertical; overflow-wrap:anywhere; }
 #managed-host-form > :is(fieldset,.host-save) {
   min-width:0; border:0; border-top:2px solid var(--ui-accent);
   border-bottom:1px solid var(--ui-border); background:var(--ui-surface);

@@ -187,30 +187,88 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
         <p class="field-hint" id="host-backup-note">${e(l.backupNote)}</p>
         <div class="setup-actions">
           <button id="host-submit" type="submit" class="button primary" aria-describedby="host-backup-note">${e(creating?l.create:l.save)}</button>
-          <a class="button" href="${e(creating?listUrl():hostManagementUrl(profile,host.host_id))}">${e(l.cancel)}</a>
+          <a id="host-cancel" class="button" href="${e(creating?listUrl():hostManagementUrl(profile,host.host_id))}">${e(l.cancel)}</a>
         </div>
       </div>
     </form>${!creating?`<div id="managed-host-accounts"></div><section class="panel roadmap-section host-delete-zone"><h2>${e(l.deleteTitle)}</h2><p>${e(l.deleteIntro)}</p><button class="button danger" id="host-delete-open" type="button">${e(l.deleteTitle)}</button></section><dialog id="host-delete-dialog" class="host-confirm-dialog"><form id="host-delete-form"><h2>${e(l.deleteTitle)}</h2><p>${e(l.deleteIntro)}</p><dl class="log-metadata"><dt>${e(l.profile)}</dt><dd>${e(profile)}</dd><dt>${e(l.hostId)}</dt><dd>${e(host.host_id)}</dd><dt>${e(l.source)}</dt><dd>${e(host.source)}</dd></dl><label>${e(l.deletePrompt.replace('{host}',host.host_id))}<input id="host-delete-confirm" autocomplete="off"></label><p id="host-delete-status" role="status" class="admin-result"></p><div class="setup-actions"><button id="host-delete-submit" class="button danger" type="submit" disabled>${e(l.deleteConfirm)}</button><button id="host-delete-cancel" class="button" type="button">${e(l.cancel)}</button></div></form></dialog>`:''}`;
     if(!creating)mountHostAccounts(target.querySelector('#managed-host-accounts'),{profile,host,l,e,request,getRevision:()=>snapshot.revision,onSaved:revision=>{snapshot.revision=revision;}});
     const form=target.querySelector('#managed-host-form');
+    let originalProxy='';
     function connectionFields(){
       const currentMode=form.elements.mode.value;
       target.querySelector('#host-connection-fields').innerHTML=currentMode==='local'?'':currentMode==='alias'?field('alias',l.sshAlias,connection.ssh_config_alias||'','required'):`${field('hostname',l.hostname,connection.hostname||'','required')}${field('user',l.user,connection.user||'')}${field('port',l.port,connection.port||22,'type="number" min="1" max="65535" required')}${field('identity_file',l.identityFile,connection.identity_file||'')}`;
-      if(currentMode!=='local'&&(!host?.advanced_connection||connection.via))target.querySelector('#host-connection-fields').insertAdjacentHTML('beforeend',`<label>${e(l.via)}<select name="via"><option value="">${e(l.direct)}</option>${snapshot.hosts.filter(item=>item.host_id!==host?.host_id&&!item.connection.local&&item.enabled).map(item=>option(item.host_id,item.host_id,item.host_id===connection.via?.host)).join('')}</select></label>`);
+      const fields=target.querySelector('#host-connection-fields');
+      const proxySupported=creating||typeof host.has_proxy_command==='boolean';
+      if(currentMode!=='local'&&!host?.has_inline_via&&(proxySupported||!host?.advanced_connection||connection.via)){
+        const jumps=snapshot.hosts.filter(item=>item.host_id!==host?.host_id&&!item.connection.local&&(item.enabled||item.host_id===connection.via?.host));
+        fields.insertAdjacentHTML('beforeend',`<label>${e(l.via)}<select name="via"><option value="">${e(l.noJump)}</option>${jumps.map(item=>option(item.host_id,item.host_id,item.host_id===connection.via?.host)).join('')}</select></label>`);
+      }
+      if(currentMode!=='ssh')return;
+      if(!proxySupported||host?.has_inline_via){
+        fields.insertAdjacentHTML('beforeend',`<p class="field-hint">${e(proxySupported?l.proxyInline:l.proxyReload)}</p>`);
+        return;
+      }
+      const saved=host?.has_proxy_command;
+      fields.insertAdjacentHTML('beforeend',`
+        <div class="host-proxy">
+          ${saved?`<p>${e(l.proxyLabel)} · ${e(l.proxySaved)}</p>
+            <button type="button" class="button" id="host-proxy-toggle" aria-expanded="false" aria-controls="host-proxy-editor">${e(l.proxyShow)}</button>`:''}
+          <div id="host-proxy-editor" ${saved?'hidden':''}>
+            <label for="host-proxy">${e(l.proxyLabel)}
+              <textarea id="host-proxy" name="proxy_command" rows="4" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="host-proxy-hint host-proxy-status"></textarea>
+            </label>
+          </div>
+          <p class="field-hint" id="host-proxy-hint">${e(l.proxyHint)} ${saved?e(host.has_proxy_environment?l.proxyEnvironment:l.proxyRemove):''}</p>
+          <p id="host-proxy-status" role="status"></p>
+        </div>`);
+      const box=fields.querySelector('#host-proxy-editor'),input=fields.querySelector('#host-proxy');
+      const status=fields.querySelector('#host-proxy-status'),via=form.elements.via;
+      function syncProxy(){
+        const active=box.hidden||!!input.value.trim();
+        if(via)via.disabled=active;
+        input.disabled=box.hidden||!!via?.value;
+        const error=host?.has_proxy_environment&&!active?l.proxyEnvironment:'';
+        input.setCustomValidity(error);
+        status.textContent=error;
+      }
+      input.oninput=syncProxy;
+      if(via)via.onchange=syncProxy;
+      syncProxy();
+      if(!saved)return;
+      const toggle=fields.querySelector('#host-proxy-toggle');
+      toggle.onclick=async()=>{
+        if(busy)return;
+        if(box.hidden){
+          toggle.disabled=true;
+          status.textContent=l.loading;
+          try{
+            const result=await request('/api/v1/hosts/proxy-command',{method:'POST',headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({profile,host_id:host.host_id,expected_revision:snapshot.revision})});
+            if(typeof result.proxy_command!=='string')throw new Error();
+            input.value=result.proxy_command;
+            originalProxy=input.value;
+          }catch(error){status.textContent=errorText(error);return;}
+          finally{toggle.disabled=false;}
+        }else{
+          input.value=originalProxy='';
+          if(via)via.value='';
+        }
+        box.hidden=!box.hidden;
+        toggle.textContent=box.hidden?l.proxyShow:l.proxyHide;
+        toggle.setAttribute('aria-expanded',String(!box.hidden));
+        syncProxy();refreshActions();
+        if(!box.hidden)input.focus();
+      };
     }
     function chips(){
       target.querySelector('#host-group-chips').innerHTML=groups.map((group,index)=>`<span class="host-group-chip">${e(group)}<button type="button" data-group-remove="${index}" aria-label="${e(l.groupRemove+' '+group)}" ${group===host?.parent_group?'disabled':''}>×</button></span>`).join('');
-      target.querySelectorAll('[data-group-remove]').forEach(button=>button.onclick=()=>{groups.splice(Number(button.dataset.groupRemove),1);chips();});
+      target.querySelectorAll('[data-group-remove]').forEach(button=>button.onclick=()=>{groups.splice(Number(button.dataset.groupRemove),1);chips();refreshActions();});
     }
-    const addGroup=()=>{const input=target.querySelector('#host-group-input');groups=normalizeHostGroups([...groups,input.value]);input.value='';chips();};
+    const addGroup=()=>{const input=target.querySelector('#host-group-input');groups=normalizeHostGroups([...groups,input.value]);input.value='';chips();refreshActions();};
     target.querySelector('#host-group-add').onclick=addGroup;
     target.querySelector('#host-group-input').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();addGroup();}};
     form.elements.mode.onchange=connectionFields;connectionFields();chips();
-    form.onsubmit=async event=>{
-      event.preventDefault();if(busy)return;
-      const hostId=creating?form.elements.host_id.value:host.host_id;
-      const pendingGroup=target.querySelector('#host-group-input').value.trim();
-      if(pendingGroup)addGroup();
+    function draft(){
       const data={group:groups,enabled:form.elements.enabled.checked,label:form.elements.label.value,description:form.elements.description.value};
       const currentMode=form.elements.mode.value;
       if(currentMode==='local'){if(creating)data.connection={local:true};}
@@ -224,6 +282,39 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
       if(form.elements.via){
         if(form.elements.via.value)data.connection.via={host:form.elements.via.value};
         else if(!creating)data.connection.via=null;
+      }
+      const proxy=form.elements.proxy_command;
+      if(proxy&&proxy.value!==originalProxy){
+        if(proxy.value.trim())data.connection.proxy_command=proxy.value;
+        else if(host?.has_proxy_command)data.connection.proxy_command=null;
+      }
+      return data;
+    }
+    const initial=creating?null:JSON.stringify(draft());
+    function refreshActions(){
+      if(creating)return;
+      const changed=JSON.stringify(draft())!==initial||!!target.querySelector('#host-group-input').value.trim();
+      target.querySelector('#host-submit').hidden=!changed;
+      target.querySelector('#host-cancel').textContent=changed?l.cancel:l.closeEditor;
+    }
+    form.oninput=form.onchange=refreshActions;
+    refreshActions();
+    form.onsubmit=async event=>{
+      event.preventDefault();if(busy)return;
+      const hostId=creating?form.elements.host_id.value:host.host_id;
+      const pendingGroup=target.querySelector('#host-group-input').value.trim();
+      if(pendingGroup)addGroup();
+      const data=draft();
+      if(!creating){
+        if(JSON.stringify(data)===initial)return;
+        const before=JSON.parse(initial);
+        for(const key of Object.keys(data.connection||{})){
+          if(JSON.stringify(data.connection[key])===JSON.stringify(before.connection[key]))delete data.connection[key];
+        }
+        if(!Object.keys(data.connection||{}).length)delete data.connection;
+        for(const key of ['group','enabled','label','description']){
+          if(JSON.stringify(data[key])===JSON.stringify(before[key]))delete data[key];
+        }
       }
       busy=true;target.querySelector('#host-submit').disabled=true;
       const message=target.querySelector('#host-form-status');message.textContent=l.saving;

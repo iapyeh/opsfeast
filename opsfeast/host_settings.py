@@ -97,6 +97,8 @@ def inspect(installation,*,profile):
             'parent_group':parent,'groups':list(dict.fromkeys(group_names(value.get('group',[]),'host group'))),
             'enabled':value.get('enabled',True),'label':value.get('label',''),'description':value.get('description',''),
             'has_proxy_command':'proxy_command' in connection,
+            'has_proxy_environment':'proxy_environment' in connection,
+            'has_inline_via':'via' in connection and 'via' not in safe,
             'connection':safe,'advanced_connection':bool(set(connection)-CONNECTION_FIELDS) or ('via' in connection and 'via' not in safe),
             'login_user':login,'users':[{'name':name,'sudo':settings.get('sudo',True),'has_password':'password' in settings} for name,settings in value.get('users',{}).items()],
             'recipe_references':list(value.get('recipes',{})) if isinstance(value.get('recipes',{}),dict) else [],
@@ -105,10 +107,24 @@ def inspect(installation,*,profile):
             'groups':[{'id':name,'label':value.get('label',name)} for name,value in config.groups.items()],
             'hosts':rows,'connectivity_verified':False}
 
+def read_proxy_command(installation,*,profile,host_id,expected_revision):
+    _text(host_id)
+    selected,config,files=_load(installation,profile)
+    if expected_revision!=_revision(selected,files):
+        raise SiteConflict('host configuration changed; reload before editing')
+    if host_id not in config.hosts:raise HostSettingsError('host_not_found')
+    return config.hosts[host_id]['connection'].get('proxy_command')
+
 def _connection(value,*,create):
-    if not isinstance(value,dict) or set(value)-CONNECTION_FIELDS:raise HostSettingsError('unsupported_connection_fields')
+    if not isinstance(value,dict) or set(value)-CONNECTION_FIELDS-{'proxy_command'}:raise HostSettingsError('unsupported_connection_fields')
     if 'via' in value and not (value['via'] is None and not create) and (not isinstance(value['via'],dict) or set(value['via'])!={'host'}):raise HostSettingsError('unsupported_connection_fields')
-    if any(item is None and (create or key not in ('via','identity_file','user')) for key,item in value.items()):raise HostSettingsError('unsupported_connection_fields')
+    if any(item is None and (create or key not in ('via','identity_file','user','proxy_command')) for key,item in value.items()):raise HostSettingsError('unsupported_connection_fields')
+    command=value.get('proxy_command')
+    if command is not None:
+        if not isinstance(command,str) or not command.strip() or '\x00' in command:
+            raise HostSettingsError('invalid_proxy_command')
+        try:command.encode('utf-8')
+        except UnicodeError:raise HostSettingsError('invalid_proxy_command') from None
     # Switching connection modes is explicit only when creating a host.
     if not create and 'local' in value:raise HostSettingsError('connection_mode_change_unsupported')
     return deepcopy(value)

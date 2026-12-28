@@ -39,6 +39,8 @@ For multiple independent Console workers in one task, read [shared task river 0.
 For configuration-only host creation, selected-field updates and confirmed deletion,
 use the shared [host-settings CLI 0.3.0](web-hosts.md#python-and-cli):
 `python -B -m opsfeast.host_settings --profile NAME list|create|update|delete`.
+For [proxy commands](web-hosts.md#ssh-proxy-commands), submit `connection.proxy_command` in the JSON changes on stdin. List masks the command. Use null on update to remove it.
+
 Account declaration add/update/remove uses `update` with a `users` patch on stdin;
 for an authorized switch to SSH keys, include `"forget_password":true` beside
 the existing sudo Boolean. Review `secret_cleanup` before any further change.

@@ -364,7 +364,7 @@ updated/deleted in their actual defining source, including included documents an
 | `users` | Narrow account-name patches: explicit sudo Boolean to add/update, optional forget_password on edit, null to remove |
 
 Connection fields accepted by the service are `hostname`, `port`, `user`,
-`identity_file`, `allow_agent`, `look_for_keys`, `ssh_config_alias`, `local` and
+`identity_file`, `proxy_command`, `allow_agent`, `look_for_keys`, `ssh_config_alias`, `local` and
 `via: {host: ID}`. Existing connection modes cannot be converted to/from local
 through update. Optional `user`, `identity_file` and `via` can be explicitly removed
 with JSON null on update; absence preserves their old value. Canonical connection
@@ -372,7 +372,7 @@ validation remains authoritative, including alias conflicts, port range, jump
 references and cycles. Empty username uses the existing runtime's documented
 fallback; it is not evidence of a remote identity.
 
-The Web form exposes common connection fields. Raw proxy commands/environments,
+The Web form exposes common connection fields and [SSH proxy commands](#ssh-proxy-commands). Proxy environments,
 inline jumps, passwords and arbitrary variables are not returned or accepted by
 this service. Existing values remain in the original document. Declared accounts
 support creation, sudo-policy updates and removal as described below. The Web
@@ -382,6 +382,45 @@ or inventories. Saved reference IPs come from `profile.hosts.reference_ips`, ret
 observation time and unknown/empty states, and never select a connection endpoint.
 Full inventory rendering remains unimplemented. The Console tab reads saved
 history through the existing record service without reconnecting or replaying work.
+
+## SSH proxy commands
+
+On **Hosts → select the host → Settings (設定) → Connection (連線設定)**, edit
+**代理命令 (proxy_command)** on the host that runs the proxy. For example, if
+`app` uses `via.host: jump` and the tunnel belongs to `jump`, edit `jump`.
+This affects future connections through that host. The command runs locally
+with the Web or CLI process's privileges when connecting. Review its executable,
+arguments and destination. Saving does not run it or prove connectivity.
+
+- For a new explicit SSH connection, enter the complete command. Use concrete
+  values as described in [hosts.yaml](hosts-yaml.md). Do not paste YAML keys.
+- For an existing command, **顯示並編輯** loads the private value into the
+  editor. Avoid screen sharing. Hide to discard the command draft, or clear
+  the field and save to remove it. Save becomes available after a change.
+  Leaving a hidden or unchanged command alone preserves it.
+- Select no jump before entering a proxy, or clear the command before choosing
+  a jump. Local connections, SSH config aliases and inline jumps do not offer
+  this editor. If `proxy_environment` is present, maintain that field in the
+  defining file before removing its command. Review conflicts and reload stale
+  drafts before saving again.
+
+The host settings 0.3.0 snapshot exposes only flags `has_proxy_command`,
+`has_proxy_environment` and `has_inline_via` for these advanced fields.
+Only an authenticated human administrator can reveal the command through
+same-origin `POST /api/v1/hosts/proxy-command` with `profile`, `host_id` and
+`expected_revision` (8 KiB JSON). The no-store response contains only
+`proxy_command` (string or null). Stale reads return 409. Keep values out
+of chat, logs and screenshots. Commands and backups may contain plaintext.
+
+For create/update use the normal changes object, for example
+`{"connection":{"proxy_command":"ssh -W app.example:22 jump.example"}}`.
+Omission preserves the command. JSON null removes it on update. To switch
+from a named jump in one update, also set `via` to null. Invalid combinations
+fail whole-profile validation before writing. Verify the returned revision
+and presence flag. Request a connection test separately if needed.
+
+Example request: “Show me where to edit the tunnel for jump. Leave app's
+jump reference intact and do not connect.”
 
 ## Account declarations (0.3.0)
 

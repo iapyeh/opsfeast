@@ -391,6 +391,24 @@ class WebPreviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await call('DELETE',deletion,[cookie]))[0],200)
         self.assertEqual([host['host_id'] for host in json.loads((await call(headers=[cookie]))[2])['hosts']],['original'])
 
+        proxy={'profile':'main','host_id':'jump','expected_revision':json.loads((await call(headers=[cookie]))[2])['revision']}
+        command='proxy --header Synthetic-private'
+        status,_,receipt=await call('POST',dict(proxy,changes={'connection':{'hostname':'jump.invalid','proxy_command':command}}),[cookie])
+        self.assertEqual(status,200)
+        self.assertNotIn(command.encode(),receipt)
+        async def reveal(headers):
+            return await self.request('/api/v1/hosts/proxy-command','POST',body=json.dumps(proxy).encode(),headers=[content,*headers],app=app)
+        self.assertEqual((await reveal([]))[0],401)
+        self.assertEqual((await reveal([cookie,(b'origin',b'https://untrusted.example')]))[0],403)
+        self.assertEqual((await reveal([cookie]))[0],409)
+        listing=(await call(headers=[cookie]))[2]
+        self.assertNotIn(command.encode(),listing)
+        proxy['expected_revision']=json.loads(listing)['revision']
+        status,headers,body=await reveal([cookie])
+        self.assertEqual(status,200)
+        self.assertEqual(headers[b'cache-control'],b'no-store')
+        self.assertEqual(json.loads(body),{'proxy_command':command})
+
     async def test_settings_catalog_matches_shared_service_without_private_data(self):
         from opsfeast.settings import catalog
         status,_,body=await self.request('/api/v1/settings/catalog')
