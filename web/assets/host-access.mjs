@@ -46,6 +46,56 @@ function summary(row,index){
     login:row.login||row.user||'—',connection:connection?resultText(connection):'—',
     root:row.root?`可用 · ${row.root.user} (${row.root.via})`:row.tests?'未確認':'—'};
 }
+function scopeTitle(scope){
+  return scope?scope.test==='connection'?'測試連線':`測試 ${scope.test} · ${scope.user}`:'完整檢查';
+}
+function previousRun(run){
+  if(!run)return '';
+  const rows=Object.values(run.hosts);
+  const outcome=run.status==='error'?'中斷':rows.length===1?`${rows[0].host} ${states[rows[0].status]}`:
+    ['success','failed','skipped','unknown'].map(s=>states[s]+' '+rows.filter(r=>r.status===s).length).join('、');
+  return `上次${scopeTitle(run.scope)}（${new Date(run.started_at).toLocaleString('zh-TW')}）· ${outcome}。新檢查會取代該結果。\n`;
+}
+
+export function savedHostTester({host,profile,request,getRevision,dirty,editorError,e}){
+  let testing=false;
+  const latest=()=>request(path+'?'+new URLSearchParams({profile})).then(data=>data.run);
+  return async (test,user,node)=>{
+    if(testing)return;
+    if(!host.enabled||dirty()){node.textContent='請先儲存變更並確認主機已啟用，再測試已儲存的設定。';return;}
+    const revision=getRevision(),scope={test,user},title=scopeTitle(scope);
+    testing=true;
+    try{
+      const previous=await latest();
+      if(previous?.status==='running'){node.textContent='此 Profile 正在檢查，請至「連線與權限檢查」查看進度。';return;}
+      if(dirty()||revision!==getRevision()){node.textContent='設定已變更，請核對後再測試。';return;}
+      const login=host.login_user||'連線時確認';
+      const route=host.connection.local?'本機':`SSH${host.connection.via||host.has_inline_via?'（經跳板）':''}，${host.has_proxy_command?'會':'可能'}在本機執行代理命令`;
+      const action=test==='connection'?'只驗證連線與登入身分，不執行 su 或 sudo。':
+        test==='su'?`從登入帳號 su 到 ${user}，驗證身分後返回。`:
+        `以 ${user} 執行 sudo 到 root，若非登入帳號會先 su 到該帳號。`;
+      if(!confirm(`${previousRun(previous)}${profile} / ${host.host_id} · ${title}\n${route} · 登入帳號 ${login}\n${action}\n將依已儲存設定實際連線${test==='connection'?'一次':'最多兩次'}，可能留下稽核紀錄或造成帳號鎖定。離開頁面仍會繼續。確定測試？`))return;
+      node.textContent=title+' · 檢查中…';
+      node.scrollIntoView({block:'nearest'});
+      const {run}=await request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        profile,hosts:[host.host_id],scope,expected_revision:revision,previous_id:previous?.id??null,confirm:true})});
+      let current=run;
+      while(current.status==='running'){
+        await new Promise(resolve=>setTimeout(resolve,800));
+        if(node.isConnected===false)return;
+        current=await latest();
+        if(current?.id!==run.id)throw new Error('superseded');
+      }
+      const row=current.hosts[host.host_id];
+      const changed=revision!==getRevision()||dirty()?'（僅代表測試時已儲存的設定）':'';
+      node.innerHTML=`<strong data-state="${e(row.status)}">${e(title)} · ${e(states[row.status]||states.unknown)}</strong> · ${e(new Date(current.started_at).toLocaleString('zh-TW'))}${changed}${accessDetails(row,e)}`;
+      if(current.status==='error')node.textContent+=' 檢查中斷，請核對設定及登入帳號。';
+    }catch(error){
+      editorError(node,error,error.status===409?'設定或檢查紀錄已變更，請重新整理核對。':error.status===422?'請核對主機、登入帳號與權限設定。':'無法確認結果，請先至「連線與權限檢查」核對，避免重複執行。');
+    }finally{testing=false;}
+  };
+}
+
 let gridId=0;
 export async function mountAccess(root,{snapshot,profile,e,request,setBreadcrumb,back,title}){
   const heading='連線與權限檢查',enabled=snapshot.hosts.filter(h=>h.enabled);
@@ -112,7 +162,7 @@ export async function mountAccess(root,{snapshot,profile,e,request,setBreadcrumb
     const count=status=>rows.filter(r=>r.status===status).length;
     const done=rows.length-count('pending')-count('running');
     const stamp=new Date(run.started_at).toLocaleString('zh-TW',{hour12:false});
-    progress.textContent=`${stamp} · ${run.status==='running'?'檢查中':run.status==='error'?'檢查中斷':'檢查完成'} ${done} / ${rows.length} 台 · 通過 ${count('success')} · 失敗 ${count('failed')} · 略過 ${count('skipped')} · 未確認 ${count('unknown')} · root 可用 ${rows.filter(r=>r.root).length} 台${run.revision!==snapshot.revision?'（檢查後設定已變更）':''}`;
+    progress.textContent=`${scopeTitle(run.scope)} · ${stamp} · ${run.status==='running'?'檢查中':run.status==='error'?'檢查中斷':'檢查完成'} ${done} / ${rows.length} 台 · 通過 ${count('success')} · 失敗 ${count('failed')} · 略過 ${count('skipped')} · 未確認 ${count('unknown')}${run.scope?' · 未評估採集 root':' · root 可用 '+rows.filter(r=>r.root).length+' 台'}${run.revision!==snapshot.revision?'（檢查後設定已變更）':''}`;
     const records=rows.map(summary);
     const action=r=>rows[r.recid-1]?.tests?`<button class="access-open" type="button" data-access-index="${r.recid-1}" aria-label="查看 ${e(r.host)} 的檢查明細">查看明細</button>`:'';
     const cols=[['host','主機',17],['login','帳號',13],['connection','連線',9],['su','su',8],['sudo','sudo',9],['status','結果',9],['root','採集 root',23],['action','明細',12]];
@@ -148,8 +198,7 @@ export async function mountAccess(root,{snapshot,profile,e,request,setBreadcrumb
   start.onclick=()=>{
     if(fields.disabled||!selected.length)return;
     const hosts=selected.map(h=>h.host_id);
-    const previous=run?'上次檢查：'+new Date(run.started_at).toLocaleString('zh-TW')+'，'+
-      (run.status==='error'?'中斷':Object.values(run.hosts).filter(r=>r.status==='failed').length+' 台失敗')+'。將重新驗證並取代結果。\n':'';
+    const previous=previousRun(run);
     if(!confirm(`${previous}確定連線至 ${profile} 的 ${hosts.length} 台主機並測試 su、sudo？\n${hosts.join('、')}`))return;
     fields.disabled=true;
     progress.textContent='正在送出檢查…';

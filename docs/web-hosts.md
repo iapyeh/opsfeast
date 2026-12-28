@@ -46,6 +46,32 @@ retrying. Only the latest check per Profile and management root lives in the
 server process. Starting another check replaces it. Restarting Web clears it.
 Refresh the page after host edits. Results from an earlier revision are historical.
 
+### Test a saved host or account
+
+Open **Hosts → host → 設定** at `/hosts?host=web-01&view=settings` for the
+default Profile. Save changes first and enable the host. Saving alone never
+starts a diagnostic. For example, after changing a proxy, choose **測試連線**
+under **連線設定** to verify only the saved route and login identity.
+A confirmed test opens a local session or uses SSH, including configured
+jumps and local proxy commands. Attempts can generate audit records or lockouts.
+
+Under **已宣告帳號**, choose an action on one saved account.
+
+- **測試 su** switches from the login to that account and verifies its identity.
+  The action is omitted for the known login. An SSH alias can defer identity
+  discovery until login. A self-switch is rejected.
+- **測試 sudo** checks that account's sudo to root. **測試 su → sudo** shows
+  the prerequisite switch for a known non-login actor. When the login is
+  resolved at runtime, the same rule applies. Disabled sudo has no button.
+
+Privilege tests use the [diagnostic credential rules](host-diagnostics.md),
+a login preflight and a fresh session for the selected test. Review the inline
+steps, return to the original identity and cleanup. A missing su credential
+skips the switch. Failed su prevents sudo. No other account is tested.
+A single check does not assess collection root readiness. It shares the latest
+result and exclusion lock with the full check. If interrupted, inspect
+`/hosts?view=access` before considering another attempt.
+
 ### Web access API 0.1.0
 
 Both routes require a signed-in human administrator and same-origin checks.
@@ -59,6 +85,11 @@ authorization should use `python -B tools/opsfeast.py check-access --group stagi
   The service checks the explicit host list and uses the reviewed configuration snapshot.
   A stale revision, overlapping run or superseded ID returns 409. Invalid or disabled
   targets return 422. Never retry a lost response automatically.
+- To narrow a POST to one enabled host, include exactly one `scope` object,
+  for example `{"test":"connection","user":null}`, `{"test":"su","user":"deploy"}`
+  or `{"test":"sudo","user":"deploy"}`. Privilege targets must be declared.
+  Invalid scopes return 422. Omitting `scope` selects the full check. Narrow
+  runs echo `scope` and leave `root` null.
 - HTTP 202 returns a run with id, profile, revision, started_at, status and hosts
   keyed by ID. Poll GET while running. Terminal states are complete and error,
   with finished_at. Host states are pending, running, success, failed, skipped
@@ -398,6 +429,11 @@ arguments and destination. Saving does not run it or prove connectivity.
   editor. Avoid screen sharing. Hide to discard the command draft, or clear
   the field and save to remove it. Save becomes available after a change.
   Leaving a hidden or unchanged command alone preserves it.
+  If the session expires while revealing a proxy or saving host settings,
+  choose **重新登入（新分頁）**. Sign in, then return to the original tab to
+  keep unsaved edits and retry explicitly. Login does not reveal a command or
+  replay a save. If the revision or default Profile changed, reload and review
+  the current settings before editing again.
 - Select no jump before entering a proxy, or clear the command before choosing
   a jump. Local connections, SSH config aliases and inline jumps do not offer
   this editor. If `proxy_environment` is present, maintain that field in the
@@ -648,4 +684,4 @@ later removed. Viewing history does not verify the host's present health.
 
 The host detail now includes a **主機筆記** tab with real shared profile-local notes, search, add/edit and confirmed delete. See [host notes 0.1.0](host-notes.md) for UUID/source/timestamp, CLI/API, concurrency and merge semantics. These notes are independent of configuration backups and preserved Vault README files.
 
-*Last modified: 2026-12-28 12:15:50*
+*Last modified: 2026-12-28 16:14:38*

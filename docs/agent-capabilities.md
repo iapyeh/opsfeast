@@ -1,3 +1,9 @@
+For a [single saved setting](web-hosts.md#test-a-saved-host-or-account),
+direct a signed-in administrator to `/hosts?host=web-01&view=settings`.
+Use **測試連線** for login only or the declared account's su or sudo button.
+Non-login sudo requires su first. Confirm the saved scope and review restoration
+and cleanup. This replaces the latest Web check and cannot establish collection readiness.
+
 For a human-run [connection and privilege check](web-hosts.md#connection-and-privilege-checks),
 open `/hosts?view=access`. Review enabled hosts, a group or an explicit list before
 confirming login, su and sudo. The page shows the latest in-memory result and

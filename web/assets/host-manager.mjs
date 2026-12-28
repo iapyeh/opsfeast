@@ -1,3 +1,4 @@
+import {savedHostTester} from './host-access.mjs';
 import {mountHostTransfer,transferMenu} from './host-transfer.mjs';
 import {mountHostRecipes} from './host-recipes.mjs';
 import {mountHostNotes} from './host-notes.mjs';
@@ -169,6 +170,9 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
         <legend>${e(l.connection)}</legend>
         <label>${e(l.mode)}<select name="mode" ${creating?'':'disabled'}>${[['ssh',l.ssh],['local',l.local],['alias',l.alias]].map(([id,name])=>option(id,name,mode===id)).join('')}</select></label>
         <div id="host-connection-fields"></div>
+        ${creating?'':`<div><button type="button" class="button" id="host-test-connection" ${host.enabled?'':'disabled'}>測試連線</button>
+          <p class="field-hint">${host.enabled?'只測試已儲存的連線與登入身分，不執行 su 或 sudo。':'請先啟用主機並儲存，再測試連線與帳號。'}</p>
+          <div class="host-test-result" id="host-test-result" role="status"></div></div>`}
         <p class="field-hint" id="host-connection-note">${e(l.connectionNote)}</p>
       </fieldset>
       <fieldset>
@@ -191,8 +195,22 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
         </div>
       </div>
     </form>${!creating?`<div id="managed-host-accounts"></div><section class="panel roadmap-section host-delete-zone"><h2>${e(l.deleteTitle)}</h2><p>${e(l.deleteIntro)}</p><button class="button danger" id="host-delete-open" type="button">${e(l.deleteTitle)}</button></section><dialog id="host-delete-dialog" class="host-confirm-dialog"><form id="host-delete-form"><h2>${e(l.deleteTitle)}</h2><p>${e(l.deleteIntro)}</p><dl class="log-metadata"><dt>${e(l.profile)}</dt><dd>${e(profile)}</dd><dt>${e(l.hostId)}</dt><dd>${e(host.host_id)}</dd><dt>${e(l.source)}</dt><dd>${e(host.source)}</dd></dl><label>${e(l.deletePrompt.replace('{host}',host.host_id))}<input id="host-delete-confirm" autocomplete="off"></label><p id="host-delete-status" role="status" class="admin-result"></p><div class="setup-actions"><button id="host-delete-submit" class="button danger" type="submit" disabled>${e(l.deleteConfirm)}</button><button id="host-delete-cancel" class="button" type="button">${e(l.cancel)}</button></div></form></dialog>`:''}`;
-    if(!creating)mountHostAccounts(target.querySelector('#managed-host-accounts'),{profile,host,l,e,request,getRevision:()=>snapshot.revision,onSaved:revision=>{snapshot.revision=revision;}});
     const form=target.querySelector('#managed-host-form');
+    function editorError(node,error,fallback=l.errors.default){
+      if(error.status!==401){
+        node.textContent=l.errors[error.code]||fallback;
+        return;
+      }
+      const next=creating?listUrl():hostManagementUrl(profile,host.host_id,'settings');
+      const login=document.createElement('a');
+      login.href='/login?'+new URLSearchParams({next});
+      login.target='_blank';
+      login.rel='noopener noreferrer';
+      login.className='button';
+      login.textContent=l.editorLogin;
+      node.textContent=l.editorExpired+' ';
+      node.append(login);
+    }
     let originalProxy='';
     function connectionFields(){
       const currentMode=form.elements.mode.value;
@@ -247,7 +265,7 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
             if(typeof result.proxy_command!=='string')throw new Error();
             input.value=result.proxy_command;
             originalProxy=input.value;
-          }catch(error){status.textContent=errorText(error);return;}
+          }catch(error){editorError(status,error,l.proxyReadFailed);return;}
           finally{toggle.disabled=false;}
         }else{
           input.value=originalProxy='';
@@ -291,9 +309,20 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
       return data;
     }
     const initial=creating?null:JSON.stringify(draft());
+    const dirty=()=>JSON.stringify(draft())!==initial||!!target.querySelector('#host-group-input').value.trim();
+    if(!creating){
+      const getRevision=()=>snapshot.revision;
+      const onTest=savedHostTester({host,profile,request,getRevision,dirty,editorError,e});
+      target.querySelector('#host-test-connection').onclick=()=>onTest('connection',null,target.querySelector('#host-test-result'));
+      mountHostAccounts(target.querySelector('#managed-host-accounts'),{profile,host,l,e,request,getRevision,onTest,
+        onSaved:revision=>{
+          snapshot.revision=revision;
+          target.querySelectorAll('.host-test-result').forEach(node=>node.textContent='');
+        }});
+    }
     function refreshActions(){
       if(creating)return;
-      const changed=JSON.stringify(draft())!==initial||!!target.querySelector('#host-group-input').value.trim();
+      const changed=dirty();
       target.querySelector('#host-submit').hidden=!changed;
       target.querySelector('#host-cancel').textContent=changed?l.cancel:l.closeEditor;
     }
@@ -321,7 +350,7 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
       try{
         await request('/api/v1/hosts',{method:creating?'POST':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({profile,host_id:hostId,expected_revision:snapshot.revision,changes:data})});
         location.href=hostManagementUrl(profile,hostId,'settings');
-      }catch(error){message.textContent=errorText(error);message.focus();busy=false;target.querySelector('#host-submit').disabled=false;}
+      }catch(error){editorError(message,error);message.focus();busy=false;target.querySelector('#host-submit').disabled=false;}
     };
     if(!creating){
       const dialog=target.querySelector('#host-delete-dialog'),confirm=target.querySelector('#host-delete-confirm');

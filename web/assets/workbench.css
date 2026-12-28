@@ -1429,7 +1429,16 @@ footer { color:var(--ui-muted); border-color:var(--ui-border); gap:16px; flex-wr
 .account-credential { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; padding:5px 0; }
 #account-passwords .field-hint { margin:4px 0 10px; }
 .host-account-list { margin-top:20px; }
-.host-account-list .roadmap-table td:last-child { width:210px; }
+.host-account-list .roadmap-table td:last-child { width:50%; }
+.host-manager #host-test-connection { margin-block:16px 4px; }
+.host-manager .host-test-result:not(:empty) { margin-top:12px; border-left:4px solid var(--ui-accent); padding:12px; overflow-wrap:anywhere; }
+.host-manager .host-test-result h3 { margin:10px 0 4px; font-size:1rem; }
+.host-manager .host-test-result [data-state=failed] { color:var(--ui-danger,#a32222); font-weight:700; }
+.host-manager .host-test-result [data-state=success] { color:var(--ui-success,#136245); }
+@media (max-width:600px) {
+  .host-manager .host-account-list .roadmap-table tr > :is(th,td) { min-width:0; padding:10px 4px; }
+  .host-manager .host-account-actions .button { padding-inline:8px; white-space:normal; }
+}
 .host-account-actions { display:flex; gap:8px; flex-wrap:wrap; }
 .host-account-actions .button { font-size:.875rem; }
 .host-account-login { background:var(--ui-subtle); padding:12px 16px; border-radius:6px; }

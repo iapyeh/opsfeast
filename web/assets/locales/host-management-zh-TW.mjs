@@ -39,6 +39,8 @@ export default {
  hostId:'Host ID', immutable:'Host ID 用於對應既有紀錄，建立後在此保持唯讀。', label:'顯示名稱（可留白）', description:'備註', enabled:'啟用此主機',
  connection:'連線設定', mode:'連線方式', ssh:'SSH 連線', local:'本機', alias:'SSH Config Alias', hostname:'SSH 主機名稱／位址', user:'登入帳號', port:'Port', identityFile:'金鑰檔路徑（可留白）', sshAlias:'SSH Config Alias',
  connectionNote:'儲存只會更新本機設定，不會連線或執行代理命令。登入密碼與其他進階設定會保留。',
+ editorExpired:'登入已失效，這次操作未完成。請在新分頁登入，再回到此頁重試。',editorLogin:'重新登入（新分頁）',
+ proxyReadFailed:'無法讀取代理命令，設定未變更。請確認本機 Web 服務後再試。',
  proxyLabel:'代理命令（proxy_command）',proxyShow:'顯示並編輯',proxySaved:'已設定代理命令，內容可能包含敏感資訊。',proxyHide:'隱藏並放棄命令變更',
  proxyHint:'連線時會在本機執行，也會影響經由這台主機的連線。請只填入可信任的完整命令，不會展開 %h 或 %p。跳板主機與代理命令只能擇一。',
  proxyRemove:'清空後儲存即可移除代理命令。',proxyEnvironment:'已設定 proxy_environment，請先在來源檔案移除此設定才能刪除代理命令。',

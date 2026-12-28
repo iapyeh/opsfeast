@@ -219,3 +219,40 @@ test('stale proxy read keeps the command hidden and a metadata patch leaves it u
   await form.onsubmit({preventDefault(){}});
   assert.deepEqual(sent.changes,{label:'Updated'});
 });
+
+test('expired proxy reveal and save offer scoped sign-in without replay or draft loss',async t=>{
+  const host={...sample,users:[],connection:{hostname:'web.invalid'},has_proxy_command:true};
+  const {root}=await mountFixture(t,{hosts:[host],search:'?host=web-01&view=settings'});
+  const editor=root.querySelector('#managed-host-detail'),fields=editor.querySelector('#host-connection-fields');
+  const form=editor.querySelector('#managed-host-form'),box=fields.querySelector('#host-proxy-editor');
+  const input=fields.querySelector('#host-proxy'),toggle=fields.querySelector('#host-proxy-toggle');
+  box.hidden=true;
+  form.elements.proxy_command=input;
+  let calls=0;
+  globalThis.fetch=async()=>{
+    calls++;
+    return {ok:false,status:401,json:async()=>({detail:'administrator_login_required'})};
+  };
+  const checkPrompt=node=>{
+    assert.equal(node.textContent.trim(),l.editorExpired);
+    const link=node.children[0];
+    assert.equal(link.target,'_blank');
+    assert.equal(new URL(link.href,'http://localhost').searchParams.get('next'),hostManagementUrl('qa','web-01','settings'));
+  };
+  await toggle.onclick();
+  checkPrompt(fields.querySelector('#host-proxy-status'));
+  assert.equal(box.hidden,true);
+  assert.equal(toggle.disabled,false);
+  assert.equal(input.value,'');
+  assert.equal(calls,1);
+  form.elements.label.value='Draft';
+  await form.onsubmit({preventDefault(){}});
+  checkPrompt(editor.querySelector('#host-form-status'));
+  assert.equal(form.elements.label.value,'Draft');
+  assert.equal(editor.querySelector('#host-submit').disabled,false);
+  assert.equal(calls,2);
+  globalThis.fetch=async()=>({ok:true,json:async()=>({proxy_command:'synthetic'})});
+  await toggle.onclick();
+  assert.equal(input.value,'synthetic');
+  assert.equal(box.hidden,false);
+});

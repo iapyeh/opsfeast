@@ -209,3 +209,16 @@ test('storage choices show only the selected login controls and leave privilege 
     assert.match($('account-privileges').innerHTML,/權限提升密碼/);
   }
 });
+
+test('saved account tests follow login identity, sudo policy and host enablement',()=>{
+  const users=[{name:'login',sudo:true},{name:'operator',sudo:true},{name:'limited',sudo:false}];
+  const host={enabled:true,login_user:'login'};
+  const html=accountRows(users,{host,l,e});
+  assert.doesNotMatch(html,/data-account-test="su" data-user="login"/);
+  assert.match(html,/data-account-test="sudo" data-user="login"/);
+  assert.match(html,/data-account-test="su" data-user="limited"/);
+  assert.doesNotMatch(html,/data-account-test="sudo" data-user="limited"/);
+  assert.match(html,/測試 su → sudo · operator/);
+  host.enabled=false;
+  assert.doesNotMatch(accountRows(users,{host,l,e}),/data-account-test/);
+});

@@ -3,12 +3,18 @@ import {createSecretDialog,secretRequests,kind} from './secrets.mjs';
 export function accountPatch(name,sudo,{remove=false,forget=false}={}) {
   return {users:{[name]:remove?null:forget?{sudo,forget_password:true}:{sudo}}};
 }
-export function accountRows(users,{l,e}) {
-  return users.map(user=>`<tr><th scope="row">${e(user.name)}</th><td>${e(user.sudo?l.on:l.off)}</td><td><div class="host-account-actions"><button type="button" class="button" data-account-edit="${e(user.name)}">${e(l.accountEdit)}</button><button type="button" class="button" data-account-remove="${e(user.name)}">${e(l.accountRemove)}</button></div></td></tr>`).join('');
+export function accountRows(users,{l,e,host}) {
+  function tests(user){
+    if(!host?.enabled)return '';
+    const button=(mode,label)=>`<button type="button" class="button" data-account-test="${mode}" data-user="${e(user.name)}" aria-label="${label} · ${e(user.name)}">${label}</button>`;
+    const login=host.login_user===user.name;
+    return (login?'':button('su','測試 su'))+(user.sudo?button('sudo',!login&&host.login_user?'測試 su → sudo':'測試 sudo'):'');
+  }
+  return users.map(user=>`<tr><th scope="row">${e(user.name)}</th><td>${e(user.sudo?l.on:l.off)}</td><td><div class="host-account-actions">${tests(user)}<button type="button" class="button" data-account-edit="${e(user.name)}">${e(l.accountEdit)}</button><button type="button" class="button" data-account-remove="${e(user.name)}">${e(l.accountRemove)}</button></div></td></tr>`).join('');
 }
-export function mountHostAccounts(root,{profile,host,l,e,request,getRevision,onSaved}) {
+export function mountHostAccounts(root,{profile,host,l,e,request,getRevision,onSaved,onTest}) {
   let users=host.users.map(user=>({...user})),busy=false,editing=null,removing=false;
-  root.innerHTML=`<section class="panel roadmap-section host-accounts-panel"><div class="panel-heading"><h2>${e(l.users)}</h2><button class="button primary" type="button" id="account-add">${e(l.accountAdd)}</button></div><p>${e(l.usersNote)}</p><p class="host-account-login">${e(l.connectionAccount)}：<strong>${e(host.login_user||l.unknown)}</strong> · ${e(l.connectionAccountHint)}</p><div class="host-account-list" id="account-list"></div><p id="account-status" class="host-account-status" role="status"></p></section><dialog class="host-confirm-dialog" id="account-dialog"><form id="account-form"><h2 id="account-title"></h2><p id="account-scope"></p><label>${e(l.accountName)}<input id="account-name" required maxlength="200" autocomplete="off"></label><p class="field-hint" id="account-name-hint">${e(l.accountNameHint)}</p><label class="draft-toggle" id="account-sudo-field"><input type="checkbox" id="account-sudo">${e(l.accountSudo)}</label><p class="field-hint" id="account-secret-hint">${e(l.accountSecretHint)}</p><section id="account-passwords" aria-labelledby="account-password-title" hidden>
+  root.innerHTML=`<section class="panel roadmap-section host-accounts-panel"><div class="panel-heading"><h2>${e(l.users)}</h2><button class="button primary" type="button" id="account-add">${e(l.accountAdd)}</button></div><p>${e(l.usersNote)}</p><p class="host-account-login">${e(l.connectionAccount)}：<strong>${e(host.login_user||l.unknown)}</strong> · ${e(l.connectionAccountHint)}</p><div class="host-account-list" id="account-list"></div><div class="host-test-result" id="account-test-result" role="status"></div><p id="account-status" class="host-account-status" role="status"></p></section><dialog class="host-confirm-dialog" id="account-dialog"><form id="account-form"><h2 id="account-title"></h2><p id="account-scope"></p><label>${e(l.accountName)}<input id="account-name" required maxlength="200" autocomplete="off"></label><p class="field-hint" id="account-name-hint">${e(l.accountNameHint)}</p><label class="draft-toggle" id="account-sudo-field"><input type="checkbox" id="account-sudo">${e(l.accountSudo)}</label><p class="field-hint" id="account-secret-hint">${e(l.accountSecretHint)}</p><section id="account-passwords" aria-labelledby="account-password-title" hidden>
     <fieldset class="account-storage">
       <legend id="account-password-title">${e(l.passwordTitle)}</legend>
       <div class="account-option" id="account-keep-field">
@@ -123,7 +129,8 @@ export function mountHostAccounts(root,{profile,host,l,e,request,getRevision,onS
     };
   }
   function render(){
-    $('account-list').innerHTML=users.length?`<div class="table-scroll"><table class="roadmap-table"><thead><tr><th scope="col">${e(l.accountName)}</th><th scope="col">${e(l.sudo)}</th><th scope="col">${e(l.accountActions)}</th></tr></thead><tbody>${accountRows(users,{l,e})}</tbody></table></div>`:`<p>${e(l.noAccounts)}</p>`;
+    $('account-list').innerHTML=users.length?`<div class="table-scroll"><table class="roadmap-table"><thead><tr><th scope="col">${e(l.accountName)}</th><th scope="col">${e(l.sudo)}</th><th scope="col">${e(l.accountActions)}</th></tr></thead><tbody>${accountRows(users,{l,e,host})}</tbody></table></div>`:`<p>${e(l.noAccounts)}</p>`;
+    root.querySelectorAll('[data-account-test]').forEach(button=>button.onclick=()=>onTest(button.dataset.accountTest,button.dataset.user,$('account-test-result')));
     root.querySelectorAll('[data-account-edit]').forEach(button=>button.onclick=()=>open(button.dataset.accountEdit));
     root.querySelectorAll('[data-account-remove]').forEach(button=>button.onclick=()=>open(button.dataset.accountRemove,true));
   }

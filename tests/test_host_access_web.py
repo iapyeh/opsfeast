@@ -136,3 +136,68 @@ class AccessWebTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(host['root'])
         self.assertEqual(host['status'],'failed')
         self.assertTrue(any(t['test']=='cleanup' for t in host['tests']))
+
+    async def test_single_target_validation_never_falls_back_to_bulk(self):
+        for scope in (None, {}, {'test': 'su'}, {'test': 'sudo', 'user': 'user3'},
+                      {'test': 'su', 'user': 'absent'}, {'test': 'connection', 'user': 'user2'},
+                      {'test': 'su', 'user': 'user2', 'command': 'id'}, {'test': 'other', 'user': 'user2'}):
+            self.assertEqual((await self.call(dict(self.plan, hosts=['alpha'], scope=scope)))[0], 422)
+        plan = dict(self.plan, scope=dict(test='su', user='user2'))
+        self.assertEqual((await self.call(plan))[0], 422)
+        with patch('opsfeast.web.host_test.user_accounts', return_value=('user2', [])):
+            self.assertEqual((await self.call(dict(plan, hosts=['alpha'])))[0], 422)
+        self.factory.assert_not_called()
+
+    async def test_one_saved_operation_per_confirmation(self):
+        previous = None
+        for mode, expected in [('connection', []), ('su', [('su', 'login', 'user2')]),
+                               ('sudo', [('su', 'login', 'user2'), ('sudo', 'user2', 'root')])]:
+            self.events.clear()
+            scope = dict(test=mode, user=None if mode == 'connection' else 'user2')
+            plan = dict(self.plan, hosts=['alpha'], scope=scope, previous_id=previous)
+            self.assertEqual((await self.call(plan))[0], 202)
+            run = await self.finish()
+            self.assertEqual(run['scope'], scope)
+            previous = run['id']
+            row = run['hosts']['alpha']
+            self.assertEqual(row['status'], 'success', row)
+            self.assertIsNone(row['root'])
+            self.assertEqual([ev[:3] for ev in self.events if ev[0] in ('su', 'sudo')], expected)
+            self.assertEqual((await self.call(plan))[0], 409)
+
+    async def test_single_sudo_su_failure_and_cleanup(self):
+        self.factory.return_value = lambda: FakeConsole('login', self.events, {'user2'})
+        plan = dict(self.plan, hosts=['alpha'], scope=dict(test='sudo', user='user2'))
+        self.assertEqual((await self.call(plan))[0], 202)
+        run = await self.finish()
+        row = run['hosts']['alpha']
+        self.assertEqual(row['status'], 'failed')
+        self.assertEqual([(t['test'], t['status']) for t in row['tests'] if t['test'] in ('su','sudo')],
+                         [('su','failed'), ('sudo','skipped')])
+        self.assertFalse(any(ev[0]=='sudo' for ev in self.events))
+
+        class BadCleanup(FakeConsole):
+            def close(self, strict=False):
+                raise RuntimeError('synthetic-secret')
+        self.factory.return_value = lambda: BadCleanup('login', self.events)
+        plan.update(previous_id=run['id'], scope=dict(test='connection', user=None))
+        self.assertEqual((await self.call(plan))[0], 202)
+        row = (await self.finish())['hosts']['alpha']
+        self.assertEqual((row['status'], row['reason']), ('failed', 'cleanup_failed'))
+
+    async def test_sudo_as_login_does_not_switch_and_missing_su_is_skipped(self):
+        self.factory.return_value = lambda: FakeConsole('user2', self.events)
+        plan = dict(self.plan, hosts=['alpha'], scope=dict(test='sudo', user='user2'))
+        self.assertEqual((await self.call(plan))[0], 202)
+        run = await self.finish()
+        self.assertEqual(run['hosts']['alpha']['status'], 'success')
+        self.assertEqual([ev[:3] for ev in self.events if ev[0] in ('su', 'sudo')],
+                         [('sudo', 'user2', 'root')])
+        self.events.clear()
+        plan.update(previous_id=run['id'], scope=dict(test='su', user='login'))
+        with patch('opsfeast.web.host_test.user_accounts', return_value=('user2', [])):
+            self.assertEqual((await self.call(plan))[0], 202)
+            row = (await self.finish())['hosts']['alpha']
+        self.assertEqual(row['status'], 'skipped')
+        self.assertTrue(any(t['reason_code']=='missing_su_password' for t in row['tests']))
+        self.assertFalse(any(ev[0] in ('su', 'sudo') for ev in self.events))

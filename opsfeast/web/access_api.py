@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from opsfeast import ConfigError
 from opsfeast.host_settings import _load, _revision
 from opsfeast.site import SiteConflict
+from .host_test import check_one, validate_scope
 from access_check import account_label, check_many, summary_tests
 from host_runtime import now
 from root_access import candidates
@@ -69,7 +70,7 @@ class AccessRuns:
         with self.lock:
             return deepcopy(self.latest.get((profile, selected.root)))
 
-    def start(self, profile, hosts, expected_revision, previous_id):
+    def start(self, profile, hosts, expected_revision, previous_id, scope=None):
         if (not isinstance(hosts, list) or not hosts or not all(isinstance(h, str) and h for h in hosts)
                 or len(set(hosts)) != len(hosts)):
             raise HTTPException(422, 'invalid_access_targets')
@@ -78,6 +79,10 @@ class AccessRuns:
             raise SiteConflict('stale review')
         if any(h not in config.hosts or not config.hosts[h].get('enabled', True) for h in hosts):
             raise HTTPException(422, 'invalid_access_targets')
+        if scope is not None:
+            if len(hosts) != 1:
+                raise HTTPException(422, 'invalid_access_targets')
+            validate_scope(config.hosts[hosts[0]], scope)
         key = (profile, selected.root)
         with self.lock:
             last = self.latest.get(key, {})
@@ -86,6 +91,8 @@ class AccessRuns:
             run = {'id': str(uuid4()), 'profile': profile, 'revision': expected_revision,
                    'started_at': now(), 'status': 'running',
                    'hosts': {h: {'host': h, 'status': 'pending'} for h in hosts}}
+            if scope is not None:
+                run['scope'] = scope
             worker = Thread(target=self.execute, args=(run, config, hosts), name='host-access-check')
             worker.start()
             self.latest[key] = run
@@ -105,7 +112,12 @@ class AccessRuns:
 
         state = 'error'
         try:
-            check_many(config.root, hosts, threads=4, include_users=True, progress=progress, config=config)
+            if 'scope' in run:
+                row = check_one(config, hosts[0], run['scope'])
+                with self.lock:
+                    run['hosts'][hosts[0]] = row
+            else:
+                check_many(config.root, hosts, threads=4, include_users=True, progress=progress, config=config)
             state = 'complete'
         except Exception:
             # Transport exceptions may contain private connection data.
@@ -138,7 +150,12 @@ def install(app, *, product, require_admin, human_authenticated, json_body):
     async def start(request: Request):
         authorize(request)
         body = await json_body(request, 262144)
-        if set(body) != {'profile', 'hosts', 'expected_revision', 'previous_id', 'confirm'} or body.pop('confirm', None) is not True:
+        keys = {'profile', 'hosts', 'expected_revision', 'previous_id', 'confirm'}
+        if 'scope' in body:
+            if not isinstance(body['scope'], dict):
+                raise HTTPException(422, 'invalid_access_scope')
+            keys.add('scope')
+        if set(body) != keys or body.pop('confirm', None) is not True:
             raise HTTPException(422, 'access_confirmation_required')
         try:
             return {'run': await run_in_threadpool(runs.start, **body)}

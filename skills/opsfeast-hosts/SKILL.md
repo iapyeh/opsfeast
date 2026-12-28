@@ -3,6 +3,12 @@ name: opsfeast-hosts
 description: Maintain OpsFeast hosts.yaml and profiles, initialize host platform facts, and diagnose connections or configured su/sudo access when requested. Use for host-specific questions and evidence lookup, host configuration, Python configuration loading and diagnostics; recipe authoring belongs to opsfeast-recipes.
 ---
 
+For a [single saved setting](../../docs/web-hosts.md#test-a-saved-host-or-account),
+direct a signed-in administrator to `/hosts?host=web-01&view=settings`.
+Use **測試連線** for login only or the declared account's su or sudo button.
+Non-login sudo requires su first. Confirm the saved scope and review restoration
+and cleanup. This replaces the latest Web check and cannot establish collection readiness.
+
 For a human-run [connection and privilege check](../../docs/web-hosts.md#connection-and-privilege-checks),
 open `/hosts?view=access`. Review enabled hosts, a group or an explicit list before
 confirming login, su and sudo. The page shows the latest in-memory result and
@@ -57,6 +63,8 @@ summaries list exact incomplete properties; inspect the printed result ID locall
 
 
 For [proxy command changes](../../docs/web-hosts.md#ssh-proxy-commands), select the host that owns the proxy. Guide the human to **設定 → 連線設定 → 代理命令 → 顯示並編輯** for private values. The snapshot exposes `has_proxy_command`. Authorized CLI updates take `connection.proxy_command` as a nonblank string or null for removal. Check jump conflicts and the revision. Never echo command contents or connect on configuration authority.
+
+If a host editor reports an expired session, direct the human to **重新登入（新分頁）**, then back to the original tab for an explicit retry. A page left open after a Web restart can still show the previous administrator label. Keep private values out of chat. Do not replay a save or run the proxy.
 
 For real Web/CLI host creation, group autocomplete/updates and confirmed configuration deletion, use [host settings 0.3.0](../../docs/web-hosts.md). Reuse `opsfeast.host_settings.inspect/mutate` or its JSON CLI; require explicit profile/revision and deletion confirmation. For account declarations, `changes.users` normally adds/updates `{"sudo": BOOLEAN}` or removes an entry with null; preserve hidden credentials through the shared patch service. The snapshot lists only explicitly declared accounts, separately from `login_user`. The account patch never connects or accepts password values or recipe variables.
 Preserve private source backups and fail on unsupported aliases.
@@ -461,4 +469,4 @@ missing/failed/unparsed/ambiguous/stale evidence stays unknown. Inspect stage,
 retention and linked report receipts. No host execution or remediation follows
 from source inspection, download or offline reporting.
 
-*Last modified: 2026-12-28 12:15:50*
+*Last modified: 2026-12-28 16:14:38*
