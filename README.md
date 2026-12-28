@@ -1,11 +1,43 @@
+# OpsFeast
+
+**Bring your own AI agent. Run OpsFeast locally.**
+
+Manage hosts, run repeatable IT operations and review the evidence in your browser.
+Use a local coding agent such as Codex, Antigravity or Claude Code to get started.
+
+> [!TIP]
+> **Fewer services to install, expose and patch.** OpsFeast stores observations
+> in local SQLite files and listens on `127.0.0.1` by default. You can manage
+> hosts over SSH without installing a permanent OpsFeast agent on each one.
+
+## What do I need to install?
+
+Already have **Git, Python 3.11+ with pip and venv, a browser and a local AI agent**?
+You can usually start without another desktop app. With your approval, your agent
+can install the Python packages in a dedicated project environment and start Web.
+
+| You can skip | What OpsFeast uses |
+| --- | --- |
+| Docker, Kubernetes and a separate database server | A local Python process and SQLite files |
+| Node.js, npm and a separate Web server installation | Bundled browser assets and a Python Web server |
+| A dedicated AI plugin, MCP server or local model | Your agent's file and command access plus bundled guides |
+
+**Reduce your attack surface.** Skipping a separate database server removes
+one network service, its accounts and its configuration from your setup.
+Keep OpsFeast, Python and the libraries you do use patched. Review recipes
+before running them, since a virtual environment does not sandbox code.
+
+**[Get started with one prompt](#2-paste-the-single-first-use-prompt)** ·
+[Review dependencies, local changes and security controls](docs/installation-requirements.md)
+
+## Working with your agent
+
 Ask your agent “Check the service on web-01 as the login user and let me watch.”
 An agent working in this checkout can use [Project Console](docs/console-agent.md#project-console-010)
 with the running Web workspace directly. External agents submit plans for review. The administrator can enable
 [廣泛授權](docs/console-agent.md#broad-approval-for-one-task) for later commands on the same task and target.
 
 For agent website operations, use the [memory-only owner controller](docs/agent-owner.md): independent highest Web capability, administrator/password setup, API requests and Console workers without token files. Human authorization remains required.
-
-# OpsFeast
 
 Ask your agent “Show me an interactive form without saving its answers in
 OpsFeast.” [Agent WebView 0.1.0](web/assets/webview.md) lets an external project
@@ -400,4 +432,4 @@ PID markers refuse startup; ask your agent to inspect exceptions. See [manual
 startup and agent PID recovery](docs/web-server.md#manual-shell-launcher-and-pid-marker)
 for interpreter selection, background/controller mode and precise limits.
 
-*Last modified: 2026-12-24 12:14:18*
+*Last modified: 2026-12-28 16:01:26*

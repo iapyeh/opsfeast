@@ -1,5 +1,9 @@
 # Your first experience with OpsFeast
 
+**[What will be installed on my computer?](installation-requirements.md)**
+Review required apps, Python packages, optional tools and local security controls
+before setup. The standard Web workspace listens on loopback and uses local storage.
+
 Console summaries use tables when stdout is a terminal; add `--json` to supported inspection/diagnostic/check/profile commands for structured output. Non-TTY formats, execution scope and stored data remain unchanged. See [the command-specific console policy](cli.md#terminal-tables-and-json).
 
 Open a project directory in your AI coding tool and give its agent the single prompt below to clone OpsFeast, read its guidance and propose a setup. After you authorize the plan, the agent can initialize your environment. You do not need to learn every Python tool's arguments first. This walkthrough uses an AI coding tool, such as Codex, Antigravity or Claude Code, whose agent can read local files and run commands. Project/workspace means the directory opened in that tool; UI labels vary. If the agent runs on another machine, choose the project directory on that machine and ensure it can access GitHub.
@@ -200,4 +204,4 @@ git clone "/absolute/path/to/opsfeast" "/absolute/path/to/opsfeast-trial"
 
 A local clone includes committed content only. To compare another agent's experience, start a fresh conversation and trial directory so it uses the repository documentation for setup. Check whether it finds the getting-started guide, reads the included skill correctly, and clearly reports the next steps.
 
-*Last modified: 2026-11-12 10:55:28*
+*Last modified: 2026-12-28 16:01:09*

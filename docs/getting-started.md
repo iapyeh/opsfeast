@@ -1,5 +1,9 @@
 # 初次使用 OpsFeast
 
+**[What will be installed on my computer?](installation-requirements.md)**
+Review required apps, Python packages, optional tools and local security controls
+before setup. The standard Web workspace listens on loopback and uses local storage.
+
 Automatic retention updates now use [registered consumers](retention-consumers.md), with the bundled Vault enabled by default. Setup initializes its landing content and does not execute user consumer programs. Additional local consumers require separate review and explicit feast.yaml activation. Inspect dependencies through recipes show or consumers list; inspect/retry queued work through consumers inspect/dispatch.
 
 Console summaries use tables when stdout is a terminal; add `--json` to supported inspection/diagnostic/check/profile commands for structured output. Non-TTY formats, execution scope and stored data remain unchanged. See [the command-specific console policy](cli.md#terminal-tables-and-json).
@@ -291,4 +295,4 @@ for background/controller choices, duplicate warnings and agent-handled stale fi
 The launcher does not install prerequisites or initialize/reset user data. Normal
 agent-led first setup still uses the approved owner-controller/account-form flow.
 
-*Last modified: 2026-11-16 14:50:01*
+*Last modified: 2026-12-28 16:01:09*
