@@ -10,7 +10,8 @@ owns a connection, escalates privilege itself or dispatches consumers in its bod
 - Existing collection job: `hardware-baseline`; 9 declared properties.
 - Target queries are bounded, read-only and selected by platform. Missing tools,
   unsupported sources and denied access remain explicit gaps, never successful zeros.
-- Root routines: identity-linux. Actual identity is verified by the runner.
+- Baseline queries prefer verified UID 0 and allow safe login fallback.
+- Root-only routines: identity-linux. Actual identity is verified by the runner.
   A root-only routine never runs under a login actor when root acquisition fails.
 - Synthetic control/data tests exist; native SSH/sudo/platform execution for this
   split recipe has not been established. Platform declarations describe code coverage,
@@ -62,7 +63,7 @@ See [routine contract and execution](../../../../docs/recipe-routines.md),
 
 ## ESXi hardware sources
 
-The login routine reads CPU brands from `esxcli hardware cpu list`, physical
+The baseline routine reads CPU brands from `esxcli hardware cpu list`, physical
 memory bytes from `esxcli hardware memory get`, and host-visible SMBIOS
 manufacturer, product, system serial and UUID from `esxcli hardware platform get`.
 The UUID is formatted in the reported byte order. Firmware placeholders remain
@@ -90,4 +91,4 @@ are unchanged. Earlier saved results are preserved; no migration or replay occur
 `ioreg -a -r -d 1 -c IOPlatformExpertDevice` supplies vendor, serial and UUID.
 `sysctl -n kern.hv_vmm_present` reports whether the running kernel detects a VMM. A zero indicates no VMM detected; a positive result does not identify a vendor.
 
-*Last modified: 2026-11-26 09:37:07*
+*Last modified: 2026-12-28 09:26:20*

@@ -1,3 +1,5 @@
+For [bundled collection accounts](recipe-results-and-accounts.md#bundled-collection-accounts), review possible su/sudo before execution. Host-wide queries prefer verified UID 0. Check actual actor evidence and gaps even when the command succeeds.
+
 For proactive use from another project, start with the
 [external agent skill 0.1.0](../skills/opsfeast-external-agent/SKILL.md).
 The setup prompt at `/docs?guide=agent&tab=use` covers project-local discovery,
@@ -429,7 +431,7 @@ These modules live in `tools/` and use sibling imports. Put the selected trusted
 | `recipe_reports.results(root, recipe=None, host=None, status=None, *, kind=None)`; `show_result(root, identifier, *, kind=None)`; `show_artifact(root, identifier, name)` | Result index (including nullable collection_user with preserved identity quality), raw document or verified artifact metadata/path | Inspect partial/errors and source times; obtain identifiers from the index. Artifact names are declared relative paths. These reads do not execute or publish. |
 | `observation_store.export(root, *, recipe=None, hosts=None, since=None, until=None)`; `validate_exchange(bundle)`; `combine(bundles)` | Exchange dict; validated record count; validated deduplicated union | Export reads the existing database, missing storage fails. Time filters use observation completion time. Preserve identity quality and conflicts. JSON values are input objects, not filenames. CSV is a CLI presentation surface. |
 | `management_view.masked(value)`; `hosts_snapshot()`; `profiles_snapshot()` | Masked local UI read models | Snapshots use this checkout's registry/default profile, not a supplied root. Inspect message/status fields; masking recognizes key names and is not a guarantee against arbitrary secret content. Do not substitute masked settings for execution configuration. |
-| `root_access.candidates(config, host, login)`; `root_actor(session, config, host, timeout, report, *, authenticated_user=None, preflight=None)` | Shared strict two-candidate root acquisition and verified restoration | Internal checkout helper; prefer public Recipe.root() for agent composition. Inventory's collection_actor adapter alone provides safe login fallback. See [selection/evidence](inventory-access.md#inventory-account-selection) and [public console API](core-api.md#automatic-root-console). |
+| `root_access.candidates(config, host, login)`; `root_actor(session, config, host, timeout, report, *, authenticated_user=None, preflight=None, get_pty=True)` | Shared strict two-candidate root acquisition and verified restoration | Internal checkout helper; prefer public Recipe.root() for agent composition. Bundled collectors allow login fallback only after safely exhausted acquisition. See [selection/evidence](inventory-access.md#inventory-account-selection) and [public console API](core-api.md#automatic-root-console). |
 | `inventory_values.validate_inventory(data)` | Validation of the partitioned inventory-values contract | Use the [inventory access/results contract](inventory-access.md); this does not validate a complete raw or exchange envelope. |
 | `recipe_jobs.listing(root)`; `load(root, name, verify=True)` | Saved names/definition with default content verification | `verify=False` is inspection only, not permission to execute changed content. Use CLI jobs save/run for invocation preparation and execution. |
 
@@ -1121,4 +1123,4 @@ exclude these operations. Web, CLI and staged Agent runs use the same exact-ID r
 [CLI failure contract](cli.md#recipe-host-restrictions). No Recipe-side import
 is required. The checkout validator is internal.
 
-*Last modified: 2026-12-24 12:28:48*
+*Last modified: 2026-12-28 09:28:47*

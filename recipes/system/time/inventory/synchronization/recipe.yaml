@@ -15,7 +15,7 @@
   },
   "access_mode": "read",
   "title": "Linux time synchronization configuration and state",
-  "description": "Bounded linux time synchronization configuration and state; configuration, runtime and context-qualified evidence stay distinct. No automatic privilege acquisition or setting changes.",
+  "description": "Bounded linux time synchronization configuration and state; configuration, runtime and context-qualified evidence stay distinct. No setting changes.",
   "runner": {
     "contract": "python-recipe",
     "version": "0.1.0",
@@ -41,12 +41,13 @@
     ]
   },
   "permissions": {
-    "sudo": false,
-    "su": false
+    "collection": "prefer-root",
+    "sudo": true,
+    "su": true
   },
   "side_effects": [
+    "Bundled collection may use configured su/sudo and produce authentication audit records.",
     "Read-only fixed queries and bounded configuration reads via the supplied execution account; OS/tool audit records may be produced.",
-    "Sudo listing may consult its configured policy/authentication cache; no password, validation request or privileged command is submitted.",
     "No target installation, setting writes, restart, firewall modification or log-content collection.",
     "Controller saves raw/portable retention and independently configured consumer results."
   ],
@@ -1178,4 +1179,4 @@
     "ssh": "not-tested"
   }
 }
-# Last modified: 2026-11-09 12:57:04
+# Last modified: 2026-12-28 09:23:48

@@ -51,6 +51,8 @@ class InventoryExecutionRiverTests(unittest.TestCase):
         mocked_instance = Mock()
         mocked_instance.open.return_value = instance
         self.enterContext(patch('opsfeast.staged_execution.Instance', mocked_instance))
+        from routine_transport_fixture import root
+        self.enterContext(patch('root_access.root_actor', root))
         self.store = Executions(self.root)
 
     def fake_connection(self, *, fail_second=False):

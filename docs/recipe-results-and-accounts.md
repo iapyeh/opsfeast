@@ -2,6 +2,41 @@
 
 OpsFeast supplies recipe-assessment 0.1.0 and recipe-execution 0.1.0. They separate a recipe's interpretation of its findings from platform execution evidence. Start with [execution](recipe-execution.md), [Core](core-api.md), [configuration](recipe-sources.md) and [CLI](cli.md). These features require an updated OpsFeast installation; SSHScript execution uses the matching supported 7.0.1 distribution and skill snapshot.
 
+## Bundled collection accounts
+
+For host-wide observations, prefer verified UID 0 whenever authorized and available.
+This applies to CLI, Web and scheduled inventory. Review existing schedules before
+the next run because even read-only queries may now attempt su/sudo and generate
+audit records. Previous results keep their original actors.
+
+| Bundle scope | Default collection account |
+| --- | --- |
+| All eleven Inventory children and Overview | One shared root acquisition per host. Baseline routines allow verified login fallback. Linux hardware serial and UUID require root. |
+| Linux local users, processes, SSH policy, firewall, time and logging | Prefer root. For SSH policy, the supplied connection context remains the subject. |
+| OS packages and package security pipeline | Prefer root for host queries. Vendor lookups and reports stay on the controller. |
+| Disks and RAID | Existing stricter default requires root. ESXi needs a selected root account. Explicit require_root=false uses the selected actor. |
+| Identity and sudo policy | Observe the selected account itself. Changing to root changes the question. |
+| TCP port check | Test connectivity as the originating login account, including UID-specific traffic rules. |
+| MySQL replication | Preserve the selected OS actor for client path and socket authentication. Verify the database principal separately with CURRENT_USER(). |
+| Three offline reports | Controller only, no target session. |
+
+The runner recognizes `permissions.collection: prefer-root` on bundled descriptors
+only. Profile and registered copies retain their own execution policy. An explicit
+`execution: {via: login, user: null}` on a child or Core Recipe pins ordinary queries
+to login. Set it on Overview for all its baselines or on individual children for narrower scope. Root-only routines still require UID 0. A null reset restores the bundle
+default. Explicit Core su/sudo targets must succeed exactly as configured.
+
+Use the [two-candidate policy](inventory-access.md#inventory-account-selection)
+with a pipe console for automatic acquisition. A login shell already at UID 0 needs
+no switch. Only safe exhaustion with verified restoration permits login fallback.
+An unexpected identity, uncertain cleanup or failed body never triggers a replay.
+Protected fields stay unavailable without root. Check raw `root_access` on acquisition,
+`execution_identity.actual.effective_uid` for Core and each routine's
+`actor.effective_uid` for Inventory. The requested login scope and minimum routine
+permission alone cannot establish the collector. Compare Linux payload `effective_uid`
+and dataset completeness before interpreting empty rules. Synthetic tests cover
+selection and failure handling. Native privilege and tool availability vary by host.
+
 ## Execution state and recipe assessment
 
 The fixed `status` values remain `success`, `partial`, `failed`, `skipped` and `unsupported`. They control existing execution/exit-code behavior. The default terminal success label remains `PASS`: it means the operation completed successfully, and does not establish that its findings need no attention.
@@ -53,13 +88,13 @@ Merge this fragment into existing settings, preserving connection, users, vars a
 | `via: sudo` | Use the current login actor's configured sudo policy/credential to acquire the explicit target `user`. |
 | `via: su` | Acquire the explicit target `user`, declared in host users, using its configured su credential. |
 
-`via` and `user` inherit independently through default → groups → host, with the existing first-group precedence. Missing effective policy means `{via: login, user: null}`. Effective su/sudo requires a target. `execution: null` resets the whole inherited policy; `{via: login, user: null}` is an explicit reset. An empty mapping inherits existing leaves. Source vars and CLI `--var` are recipe inputs and cannot override this operator policy. No new CLI account flags are provided.
+`via` and `user` inherit independently through default → groups → host, with the existing first-group precedence. Outside the bundled defaults above, missing effective policy means `{via: login, user: null}`. Effective su/sudo requires a target. `execution: null` resets the whole inherited policy; `{via: login, user: null}` is an explicit reset. An empty mapping inherits existing leaves. Source vars and CLI `--var` are recipe inputs and cannot override this operator policy. No new CLI account flags are provided.
 
 `check` validates effective configuration and supported recipe contracts without connecting. Invalid policy fails before connection/code loading. A nondefault policy is rejected for native inventory, legacy `python-session` and offline report runners. Inventory keeps its own documented actor-selection rules. An offline report can return an assessment but does not acquire a host account through this setting.
 
 ## Acquisition, identity and cleanup
 
-The platform verifies the connection identity, acquires exactly the selected method/target, and verifies effective UID before the recipe body starts. There is no fallback to another account/method after failure. Existing disabled-sudo and credential selection policies apply; this setting grants no authorization and bypasses no host policy. It is not a sandbox against arbitrary Python using other tools.
+For explicit settings the platform verifies the connection identity, acquires exactly the selected method/target, and verifies effective UID before the recipe body starts. There is no fallback to another account/method after failure. Existing disabled-sudo and credential selection policies apply; this setting grants no authorization and bypasses no host policy. It is not a sandbox against arbitrary Python using other tools.
 
 Failed acquisition is reported as `execution_identity_failed`; the body does not run. Operation, restoration and connection-cleanup failures remain separately visible. Returning a custom success label cannot hide them. Account restoration is verified before the scope is released; an unsafe session is disabled. The saved `execution_identity` object includes requested policy, observed login and actual identity, verification and restoration flags, and a safe exception type where applicable. See [evidence schema](../schemas/recipe-execution-evidence.schema.json). Terminal OS identity and retained collection identity prefer the verified execution actor, while SSH login identity remains separately identified.
 
@@ -103,4 +138,4 @@ An operator can say: “Inspect this recipe and its current policy. Configure th
 
 [Public tests](../tests/test_recipe_execution_assessment.py) cover configuration inheritance/rejection, default login, synthetic su/sudo success/failure, UID mismatch, disabled policy, body suppression, restoration failure, result precedence, history and standalone Core use. Native local Bash pipe tests cover scanner JSON, multiline argv, exact stdin/EOF, independent stderr, capture flags and managed jobs. They do not establish new real-host SSH, su or sudo policy compatibility; verify those only within explicit operational scope.
 
-*Last modified: 2026-10-30 12:17:33*
+*Last modified: 2026-12-28 09:28:47*

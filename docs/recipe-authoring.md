@@ -2,6 +2,8 @@
 
 ## Declare purpose and success criteria
 
+For [bundled collection accounts](recipe-results-and-accounts.md#bundled-collection-accounts), review possible su/sudo before execution. Host-wide queries prefer verified UID 0. Check actual actor evidence and gaps even when the command succeeds. New bundled host collectors must declare `permissions.collection: prefer-root` or document a reason for a different actor and extend the bundle coverage test.
+
 Document the recipe's function and operational purpose before implementation
 details: what outcome the human needs, which objects/properties are in scope,
 what counts as success/partial/failure, and which prerequisites, privileges and
@@ -214,4 +216,4 @@ Prefer [portable retention declarations](portable-contracts.md) for user-defined
 
 Return optional `assessment: {label, severity, summary}` to interpret findings while retaining fixed execution status. Operator-selected account policy is applied before `execute(recipe)`; continue using the supplied scoped Recipe/session. Do not add per-recipe root/account vars or switching loops. See [contracts, examples and transport limits](recipe-results-and-accounts.md).
 
-*Last modified: 2026-12-16 12:49:38*
+*Last modified: 2026-12-28 09:26:20*

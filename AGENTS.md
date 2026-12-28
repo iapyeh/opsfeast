@@ -113,6 +113,8 @@ Use version-matched SSHScript documentation rather than guessing APIs. The publi
 - Follow the [skill update guide](docs/skill-updates.md). Check updates only when requested or on an authorized schedule. Checks do not replace skills or upgrade packages. Stage complete candidates and review compatibility before authorized application.
 - Record documentation sources and contract versions. For repository evidence, record URL and branch/tag/commit. Distinguish documentation support, inference, synthetic/mock testing, local execution and real SSH/su/sudo evidence.
 
+For bundled host-wide collection, prefer verified UID 0 whenever authorized and available. Declare `permissions.collection: prefer-root`, use the runner's bounded account selection and retain the actual collector. Honor explicit account settings. Allow login fallback only after safe acquisition failure and verified restoration, never for root-only work. Document account-sensitive exceptions in [bundled collection accounts](docs/recipe-results-and-accounts.md#bundled-collection-accounts) and update the [catalog coverage test](tests/test_recipe_execution_assessment.py) with each new exception.
+
 For authorized root-only Python-recipe work, prefer `with recipe.root() as root:` and `root("id -u", check=True)` over recreating account selection or su/sudo loops. Read [the Core root-console API](docs/core-api.md#automatic-root-console) for the shared two-candidate policy, typed safe acquisition failure, console interface and scope/cleanup limits. Generic recipes default to login; explicit operator-selected [recipe execution policy](docs/recipe-results-and-accounts.md) can select su/sudo before their body.
 
 ## Host questions and accumulated evidence
@@ -206,4 +208,4 @@ For sharing/import/archival, read [portability](docs/portability.md), [portable 
 
 For authorized updates, follow [preserve installation state](docs/update-preservation.md). Reuse external `web-server.json` (endpoint 0.2.0), the same administrator/identity/data root and every resolved Profile root; do not run init or replace menu/default/user-recipe files. Use `opsfeast.web_settings.read_port/configure_port/bind_server` with the resolved data root; `migrate_port` / `python -B -m opsfeast.web_settings migrate-port` is the explicit, backed-up old-registry port transfer only. Compare private before/after state, restore the same Web origin and keep service running. Saved categories, assignments, nested meals and field scopes remain unchanged; unsaved browser plates retain their tab/origin/root lifetime limits.
 
-*Last modified: 2026-12-19 21:37:55*
+*Last modified: 2026-12-28 09:30:31*

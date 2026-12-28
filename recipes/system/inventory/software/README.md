@@ -10,7 +10,8 @@ owns a connection, escalates privilege itself or dispatches consumers in its bod
 - Existing collection job: `software-inventory`; 1 declared properties.
 - Target queries are bounded, read-only and selected by platform. Missing tools,
   unsupported sources and denied access remain explicit gaps, never successful zeros.
-- Root routines: none. Actual identity is verified by the runner.
+- Baseline queries prefer verified UID 0 and allow safe login fallback.
+- Root-only routines: none. Actual identity is verified by the runner.
   A root-only routine never runs under a login actor when root acquisition fails.
 - Synthetic control/data tests exist; native SSH/sudo/platform execution for this
   split recipe has not been established. Platform declarations describe code coverage,
@@ -70,4 +71,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-26 11:14:04*
+*Last modified: 2026-12-28 09:26:20*

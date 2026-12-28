@@ -1,8 +1,8 @@
 # System inventory meal
 
 Overview **0.1.0** is a `recipe-meal` composition, not an anonymous data producer.
-Its independent child recipes share one owned logical connection per host. Login
-routines execute before verified root routines. Each child keeps its own variables,
+Its independent child recipes share one owned logical connection per host. Baseline and protected
+routines share one verified root acquisition when available. Each child keeps its own variables,
 raw results and retention; failures and unavailable fields stay explicit.
 
 ## Members
@@ -44,7 +44,7 @@ or reconnects automatically.
 ## Routine identity and storage
 
 Linux serial/UUID acquisition is a separate root routine. Other selected baseline
-queries run under the verified login actor. Root login is recorded as UID 0. Unknown
+queries prefer root and allow safe login fallback. Root login is recorded as UID 0. Unknown
 identity/restoration stops later work. One connection lifecycle is not a claim of
 one TCP socket through all jumps or proof of remote process termination.
 
@@ -100,4 +100,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-24 17:51:44*
+*Last modified: 2026-12-28 09:26:20*

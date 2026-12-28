@@ -1,5 +1,7 @@
 # Recipe catalog
 
+For [bundled collection accounts](../docs/recipe-results-and-accounts.md#bundled-collection-accounts), review possible su/sudo before execution. Host-wide queries prefer verified UID 0. Check actual actor evidence and gaps even when the command succeeds.
+
 [System inventory Overview](system/inventory/overview/README.md) is a meal of eleven independently executable inventory recipes, ten enabled by default. Children declare inventory-routine-observations 0.1.0; the meal stores child receipts rather than duplicate data. See [routines and meals](../docs/recipe-routines.md).
 
 
@@ -134,4 +136,4 @@ from source inspection, download or offline reporting.
 
 All 28 bundled Recipes now declare [staged execution](../docs/staged-recipe-execution.md): host operations and meals use a Python stage, and offline reports use a controller-scoped Python stage. CLI, scheduled inventory and Web plate entrypoints retain their existing authorization and result contracts.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-12-28 09:26:20*

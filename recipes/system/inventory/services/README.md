@@ -10,7 +10,8 @@ owns a connection, escalates privilege itself or dispatches consumers in its bod
 - Existing collection job: `service-state`; 2 declared properties.
 - Target queries are bounded, read-only and selected by platform. Missing tools,
   unsupported sources and denied access remain explicit gaps, never successful zeros.
-- Root routines: none. Actual identity is verified by the runner.
+- Baseline queries prefer verified UID 0 and allow safe login fallback.
+- Root-only routines: none. Actual identity is verified by the runner.
   A root-only routine never runs under a login actor when root acquisition fails.
 - Synthetic control/data tests exist; native SSH/sudo/platform execution for this
   split recipe has not been established. Platform declarations describe code coverage,
@@ -73,6 +74,6 @@ are unchanged. Earlier saved results are preserved; no migration or replay occur
 
 ## macOS collection
 
-The login account’s TCP and UDP tables come from numeric `netstat -an -p tcp` and `netstat -an -p udp`. TCP rows must be in LISTEN. UDP rows represent bound endpoints with wildcard peers and nonzero local ports. The output reflects sockets visible to the query.
+The collection account’s TCP and UDP tables come from numeric `netstat -an -p tcp` and `netstat -an -p udp`. TCP rows must be in LISTEN. UDP rows represent bound endpoints with wildcard peers and nonzero local ports. The output reflects sockets visible to the query.
 
-*Last modified: 2026-11-26 09:37:07*
+*Last modified: 2026-12-28 09:26:20*

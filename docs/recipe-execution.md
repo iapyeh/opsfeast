@@ -206,7 +206,7 @@ General Python operations and offline reports now execute from complete temporar
 
 ## Recipe assessments and selected accounts
 
-Python-recipe runners support inherited `execution: {via: login|su|sudo, user: ...}` before calling the body; default is verified login. Optional recipe-owned `assessment` provides label/severity/summary independently of fixed status and exit codes. Read [results and accounts](recipe-results-and-accounts.md) for configuration, exact stdin/job semantics, failure precedence and evidence limits.
+Python-recipe runners support inherited `execution: {via: login|su|sudo, user: ...}` before calling the body. See [bundled collection accounts](recipe-results-and-accounts.md#bundled-collection-accounts) for the root preference and exceptions. Optional recipe-owned `assessment` provides label/severity/summary independently of fixed status and exit codes. Read [results and accounts](recipe-results-and-accounts.md) for configuration, exact stdin/job semantics, failure precedence and evidence limits.
 
 
 ## Routine and meal execution
@@ -227,4 +227,4 @@ failure/result contracts. This is reviewed Python, not an interpreter for virtua
 plans. An active browser-capable agent is required for browser steps; Web does not
 automatically supply or wake one. Execution remains separately authorized.
 
-*Last modified: 2026-12-01 10:37:47*
+*Last modified: 2026-12-28 09:28:47*

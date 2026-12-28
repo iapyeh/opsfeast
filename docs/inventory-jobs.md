@@ -239,6 +239,6 @@ per-device instance filtering is added.
 
 ## Independent recipes and Overview meal
 
-Overview now composes eleven independent inventory recipes (ten default members; sensors opt-in) through [routines 0.1.0](recipe-routines.md). CLI query/run, due dispatch and Web share the same host executor. Existing job IDs, intervals and explicit scheduled-host opt-in remain. New data belongs to exact child references and inventory-routine-observations 0.1.0; update exact-reference filters/settings as needed. Root-only routines never fall back to a login actor; earlier data remains saved. No history migration or schedule enabling occurs.
+Overview now composes eleven independent inventory recipes (ten default members; sensors opt-in) through [routines 0.1.0](recipe-routines.md). CLI query/run, due dispatch and Web share the same host executor. Existing job IDs, intervals and explicit scheduled-host opt-in remain. New data belongs to exact child references and inventory-routine-observations 0.1.0; update exact-reference filters/settings as needed. For [bundled collection accounts](recipe-results-and-accounts.md#bundled-collection-accounts), review possible su/sudo before execution. Host-wide queries prefer verified UID 0. Check actual actor evidence and gaps even when the command succeeds. Root-only routines never fall back to a login actor; earlier data remains saved. No history migration or schedule enabling occurs.
 
-*Last modified: 2026-11-25 15:59:33*
+*Last modified: 2026-12-28 09:26:20*

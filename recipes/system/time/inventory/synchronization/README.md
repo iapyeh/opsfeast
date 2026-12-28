@@ -45,8 +45,8 @@ python -B tools/opsfeast.py recipes run system/time/inventory/synchronization --
 ```
 
 Inspection is local and data-only. Running requires the human's host/query scope.
-Use the selected actor; any runner-configured elevation requires its existing
-explicit grant. No target software, settings or schedules are installed/changed.
+The runner prefers verified root and allows safe login fallback. Include
+possible su/sudo in the authorized scope and verify effective_uid. No target software, settings or schedules are installed/changed.
 Native read queries may create normal OS/tool audit/cache records.
 
 Variables: max_items 1–5000 (default 1000), command_timeout_seconds 1–120
@@ -91,4 +91,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-12-28 09:26:20*

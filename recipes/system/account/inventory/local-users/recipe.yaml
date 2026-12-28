@@ -41,12 +41,14 @@
     ]
   },
   "permissions": {
-    "sudo": false,
-    "su": false
+    "collection": "prefer-root",
+    "sudo": true,
+    "su": true
   },
   "side_effects": [
+    "Bundled collection may use configured su/sudo and produce authentication audit records.",
     "Runner connects only to selected hosts and executes a fixed read-only Python probe via argv/stdin.",
-    "No packages, target files, account changes, signals or automatic privilege transitions.",
+    "No packages, target files, account changes or signals.",
     "Controller saves raw/portable retained data and dispatches explicitly configured consumers."
   ],
   "inputs": {
@@ -348,4 +350,4 @@
     "ssh": "not-tested"
   }
 }
-# Last modified: 2026-11-09 12:12:07
+# Last modified: 2026-12-28 09:23:48

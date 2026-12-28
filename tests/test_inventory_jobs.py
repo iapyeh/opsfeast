@@ -463,7 +463,8 @@ class InventoryJobTests(unittest.TestCase):
         actor=Actor()
         result=self.acquire(actor,properties=['storage.filesystems.used_percent'])
         self.assertEqual(result['status'],'success',result)
-        self.assertEqual(len(actor.commands),2)
+        self.assertEqual(sum('uname -s' in cmd for cmd in actor.commands), 2)  # login routing and root observation
+        self.assertEqual(len(actor.commands), 3)
         self.assertTrue(any('df -Pk' in c for c in actor.commands))
         self.assertFalse(any('/proc/' in c for c in actor.commands))
         self.assertIsNone(result['result_path'])
@@ -522,7 +523,8 @@ class InventoryJobTests(unittest.TestCase):
         result=self.acquire(actor,properties=['network.ipv4.address','network.ipv6.address'])
         samples=result['groups'][0]['samples']
         self.assertEqual([s['value'] for s in samples],['192.0.2.1','2001:db8::1'])
-        self.assertEqual(len(actor.commands),2)
+        self.assertEqual(sum('uname -s' in cmd for cmd in actor.commands), 2)  # login routing and root observation
+        self.assertEqual(len(actor.commands), 3)
         state=self.acquire(Actor(),properties=['network.interfaces.state'])
         self.assertEqual(state['groups'][0]['samples'][0]['value'],'up')
         self.assertEqual(len(state['groups'][0]['samples']),1)

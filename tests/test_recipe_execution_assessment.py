@@ -64,6 +64,62 @@ class AccountAssessmentTests(unittest.TestCase):
             return recipe_runner.run(self.profile.root,'h',recipe=':example',session_class=lambda:self.actor,
                                      runtime={'verification':'synthetic-transport'})
 
+    def test_bundle_firewall_prefers_verified_root_and_respects_login_override(self):
+        ref = 'system/network/inventory/firewall-policy'
+        for mode in ('sudo', 'disabled', 'denied', 'explicit', 'wrong', 'already', 'failure'):
+            with self.subTest(mode=mode):
+                self.actor = Actor('root', 0) if mode == 'already' else Actor()
+                self.actor.wrong_identity = mode == 'wrong'
+                self.actor.entry_failure = mode == 'denied'
+                value = self.configure(users={'operator': {'sudo': mode != 'disabled'}})
+                if mode == 'explicit':
+                    value['hosts']['h']['recipes'] = {ref: {'execution': {'via': 'login'}}}
+                    (self.profile.root/'hosts.yaml').write_text(json.dumps(value))
+                observed = []
+                def probe(recipe, kind):
+                    observed.append((kind, recipe.session.exec_command(['id','-un']).stdout.strip()))
+                    if mode == 'failure':
+                        from opsfeast import RootUnavailableError
+                        raise RootUnavailableError({})
+                    return {'status':'unsupported','reason_code':'synthetic','message':'Fixture','data':{}}
+                with patch('opsfeast.linux_profile.collect', probe):
+                    report, _ = recipe_runner.run(self.profile.root, 'h', recipe=ref,
+                        session_class=lambda:self.actor, runtime={'verification':'synthetic'})
+                if mode == 'wrong':
+                    self.assertEqual(observed, [])
+                    self.assertEqual(report['status'], 'failed')
+                    continue
+                user = 'operator' if mode in ('disabled', 'explicit', 'denied') else 'root'
+                self.assertEqual(observed, [('firewall-policy', user)], report)
+                self.assertEqual(report['execution_identity']['actual']['username'], user)
+                self.assertTrue(report['execution_identity']['restoration_verified'])
+                if mode == 'failure':
+                    self.assertEqual(report['status'], 'failed')
+
+    def test_profile_cannot_request_automatic_root_by_copying_bundle_metadata(self):
+        self.meta['permissions'] = {'collection': 'prefer-root'}
+        self.write(CODE)
+        self.configure()
+        report, _ = self.execute()
+        self.assertEqual(report['data']['account'], 'operator')
+        self.assertEqual(self.actor.transitions, [])
+
+    def test_bundle_collection_coverage_and_exceptions(self):
+        from opsfeast import read_yaml
+        exceptions = {
+            'check-identity': 'observe the login account',
+            'linux-sudo-policy': 'list rights of the selected account',
+            'check-port': 'preserve originating user traffic policy',
+            'mysql-replication': 'preserve client and socket identity',
+            'disks-raid': 'already requires root by default',
+        }
+        for path in (ROOT/'recipes').rglob('recipe.yaml'):
+            meta = read_yaml(path)
+            if meta['runner']['contract'] == 'python-report':
+                continue
+            self.assertEqual(meta['permissions'].get('collection') == 'prefer-root',
+                             meta['id'] not in exceptions, path)
+
     def test_login_default_records_identity_without_escalation(self):
         self.configure();report,path=self.execute()
         self.assertEqual(report['status'],'success',report)

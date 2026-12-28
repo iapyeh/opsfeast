@@ -24,7 +24,7 @@ class RoutineMealTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.product=Path(self.temp.name)
         with redirect_stdout(io.StringIO()):self.profile=Instance.open(self.product).init_profile()
-        self.root=self.profile.root;(self.root/'hosts.yaml').write_text('hosts: {node: {connection: {local: true}}}\n')
+        self.root=self.profile.root;(self.root/'hosts.yaml').write_text('hosts: {node: {connection: {local: true}, users: {synthetic: {sudo: false}}}}\n')
         Transport.opened=Transport.closed=0;Transport.actors=[]
     def choice(self,reference='system/inventory/overview',properties=None):
         return [{'reference':reference,'vars':{},'inventory_selection':{'properties':properties} if properties else None}]
@@ -224,7 +224,7 @@ class RoutineMealTests(unittest.TestCase):
         self.assertEqual({r['recipe_reference'] for r in records},{'system/inventory/system','system/inventory/storage-capacity'})
         self.assertTrue(all(r['data']['routine_evidence'][0]['actor']['effective_uid']==1000 for r in records))
         self.assertTrue(result['restoration_verified']);self.assertTrue(result['cleanup_verified'])
-    def test_login_before_one_root_phase_and_no_cross_scope_leak(self):
+    def test_baseline_and_protected_share_one_root_phase_and_no_cross_scope_leak(self):
         @contextmanager
         def root(session,config,host,timeout,evidence,**kwargs):
             evidence['calls']=1;session.uid=0;session.user='root'
@@ -237,7 +237,18 @@ class RoutineMealTests(unittest.TestCase):
         self.assertEqual(result['execution_order'][0][1],'baseline')
         records=self.profile.retention.query()['records']
         hardware=next(r for r in records if r['recipe_reference'].endswith('/hardware'))
-        self.assertEqual([r['actor']['effective_uid'] for r in hardware['data']['routine_evidence']],[1000,0])
+        self.assertEqual([r['actor']['effective_uid'] for r in hardware['data']['routine_evidence']],[0,0])
+    def test_login_override_applies_to_selected_baseline_in_meal_or_child(self):
+        for ref in ('system/inventory/overview', 'system/inventory/system'):
+            with self.subTest(ref=ref):
+                (self.root/'hosts.yaml').write_text(json.dumps({'hosts': {'node': {
+                    'connection': {'local': True}, 'recipes': {ref: {'execution': {'via': 'login'}}}}}}))
+                choices = self.choice(properties=['system.hostname'])
+                self.assertFalse(describe(self.root, 'node', choices)['members'][0]['prefer_root'])
+                with patch('root_access.root_actor', side_effect=AssertionError('unexpected root')):
+                    result = run_host(self.root, 'node', choices, session_class=Transport, save=False)
+                self.assertEqual(result['children'][0]['routine_evidence'][0]['actor']['effective_uid'], 1000)
+
     def test_root_unavailable_preserves_login_observations(self):
         @contextmanager
         def root(*args,**kwargs):
@@ -266,11 +277,14 @@ class RoutineMealTests(unittest.TestCase):
         self.assertEqual(values['storage.swap.used_bytes'],75*1024)
 
     def test_checkpoint_survives_abort_and_cannot_be_ingested_as_complete(self):
-        @contextmanager
-        def abort(*args,**kwargs):
-            raise SystemExit(7)
-            yield
-        with patch('root_access.root_actor',abort),self.assertRaises(SystemExit):
+        from opsfeast.inventory import service
+        from routine_transport_fixture import root
+        original = service.collect
+        def abort(recipe, fields):
+            if recipe.routine.required_permission == 'root':
+                raise SystemExit(7)
+            return original(recipe, fields)
+        with patch('root_access.root_actor',root), patch.object(service,'collect',abort), self.assertRaises(SystemExit):
             run_host(self.root,'node',self.choice(properties=['hardware.vendor','hardware.serial']),session_class=Transport,save=True)
         paths=list((self.root/'observations').glob('recipe-run-*.json'))
         self.assertEqual(len(paths),1)
@@ -281,19 +295,20 @@ class RoutineMealTests(unittest.TestCase):
         self.assertEqual(ingest(self.root,paths)['files'][0]['reason_code'],'routine_execution_incomplete')
         self.assertEqual(self.profile.retention.query()['records'],[])
 
-    def test_stop_after_login_withholds_root_and_preserves_retention(self):
+    def test_stop_after_baseline_withholds_protected_probe_and_preserves_retention(self):
         import threading
         from opsfeast.inventory import service
         stop=threading.Event();original=service.collect
         def collect(*args):
             value=original(*args);stop.set();return value
-        with patch.object(service,'collect',collect),patch('root_access.root_actor',side_effect=AssertionError('no root after stop')):
+        from routine_transport_fixture import root
+        with patch.object(service,'collect',collect),patch('root_access.root_actor',root):
             result=run_host(self.root,'node',self.choice(properties=['hardware.vendor','hardware.serial']),session_class=Transport,save=True,stop=stop)
         rows=self.profile.retention.query()['records'][0]['data']['routine_evidence']
         self.assertEqual(rows[-1]['reason_code'],'stop_requested')
         self.assertEqual(result['execution_order'],[['system/inventory/hardware','baseline']])
 
-    def test_wrong_root_identity_never_runs_root_body_and_retains_login_evidence(self):
+    def test_wrong_root_identity_prevents_both_phases(self):
         @contextmanager
         def wrong(session,*args,**kwargs):yield session
         with patch('root_access.root_actor',wrong):
@@ -302,7 +317,8 @@ class RoutineMealTests(unittest.TestCase):
         self.assertFalse(any(name=='identity-linux' for _,name in result['execution_order']))
         records=self.profile.retention.query()['records']
         platform=next(r for r in records if r['recipe_reference'].endswith('/system'))
-        self.assertEqual(platform['data']['groups'][0]['samples'][0]['value'],'synthetic-node')
+        self.assertIsNone(platform['data']['groups'][0]['samples'][0]['value'])
+        self.assertEqual(result['execution_order'], [])
         self.assertFalse(platform['data']['connection_evidence']['restoration_verified'])
 
     def test_all_inputs_validated_before_opening_any_connection(self):

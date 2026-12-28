@@ -59,6 +59,7 @@ class RecipeRunTests(unittest.TestCase):
         self.assertFalse(self.service.directory.exists())
         self.assertEqual(preview['pairs'][0]['variable_names'], ['command_timeout_seconds', 'max_items'])
         self.assertFalse(preview['pairs'][0]['identity']['verified'])
+        self.assertTrue(preview['pairs'][0]['identity']['inventory_root_selection'])
         self.assertTrue(preview['explicit_host_override'])
         self.assertNotIn('effective_vars', json.dumps(preview))
         for bad in [self.selection(variables={'max_items': '12'}), self.selection(hosts=['absent']), self.selection(hosts=[]), self.selection(variables={'password': 'secret'})]:
@@ -199,6 +200,9 @@ class RecipeRunTests(unittest.TestCase):
         from uuid import uuid4
         target = self.root / 'synthetic-target'; target.mkdir(); files(target)
         class SyntheticActor(Actor):
+            def __init__(self):
+                super().__init__('root', 0)
+
             def exec_command(actor, argv, **options):
                 if argv[:3] == ['python3', '-B', '-']:
                     return Result(json.dumps(probe.snapshot(argv[3], int(argv[4]), 5, root=target)), '', 0)

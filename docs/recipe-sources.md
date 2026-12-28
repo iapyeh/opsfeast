@@ -142,6 +142,6 @@ Different paths may contain the same recipe ID, including coexistence of version
 
 ## Execution-account inheritance
 
-Exact-reference mappings accept `execution` alongside enabled/vars. Leaves merge through the same default/group/host rules; `execution: null` resets inherited account policy. Effective default is login, and su/sudo requires an explicit user. Nondefault policies require python-recipe. Read [results and accounts](recipe-results-and-accounts.md); invocation vars do not override account policy.
+Exact-reference mappings accept `execution` alongside enabled/vars. Leaves merge through the same default/group/host rules; `execution: null` resets inherited account policy. See [bundled collection accounts](recipe-results-and-accounts.md#bundled-collection-accounts) for automatic root selection. Other recipes default to login. Explicit su/sudo requires a target user. Nondefault policies require python-recipe. Read [results and accounts](recipe-results-and-accounts.md); invocation vars do not override account policy.
 
-*Last modified: 2026-11-06 09:12:22*
+*Last modified: 2026-12-28 09:28:47*

@@ -186,6 +186,10 @@ class ProfilingWebTests(unittest.IsolatedAsyncioTestCase):
         import recipe_runner
         target = self.root / 'synthetic-linux'; target.mkdir(); files(target)
         class ProfileActor(Actor):
+            def __init__(self):
+                super().__init__()
+                self.entry_failure = True  # Exercise the restored login session.
+
             def start(actor, argv, **kwargs):
                 if argv[:4] == ['python3', '-B', '-', 'processes']:
                     data = probe.snapshot('processes', 1000, 5, root=target)
@@ -216,6 +220,10 @@ class ProfilingWebTests(unittest.IsolatedAsyncioTestCase):
         import recipe_runner
         target = self.root / 'synthetic-policy'; target.mkdir(); files(target)
         class PolicyActor(Actor):
+            def __init__(self):
+                super().__init__()
+                self.entry_failure = True  # Exercise the restored login session.
+
             def exec_command(actor, argv, **options):
                 if argv[:3] == ['python3', '-B', '-']:
                     return Result(json.dumps(snapshot(target, argv[3], options=json.loads(argv[6]))), '', 0)

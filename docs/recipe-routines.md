@@ -116,8 +116,10 @@ Standalone, composed, scheduled and Web operations use the same host executor.
 
 Pin recipe/shared collector bytes and validate fingerprints before execution.
 Different hosts have separate scopes; one connection is used sequentially on its
-owning thread. Login routines run first, then compatible root routines use one
-bounded acquisition. A root body requires observed UID 0. Root failure preserves
+owning thread. See [bundled collection accounts](recipe-results-and-accounts.md#bundled-collection-accounts).
+A login requirement is a minimum in prefer-root members. Login-only members
+run first. Preferred baselines and protected routines share one acquisition,
+in that order. Safe root unavailability permits only baseline fallback. A root body requires observed UID 0. Root failure preserves
 earlier observations and leaves protected fields unavailable. Configured execution
 policy currently must be login; su/sudo policy conflicts are rejected, not overridden
 for batching. Root login is recorded as UID 0 even during the login phase.
@@ -206,4 +208,4 @@ historical records are never rewritten automatically. These read/presentation
 interfaces require no host access; explicit report, dispatch or rebuild writes
 need the human's corresponding scope.
 
-*Last modified: 2026-12-03 11:44:27*
+*Last modified: 2026-12-28 09:26:20*

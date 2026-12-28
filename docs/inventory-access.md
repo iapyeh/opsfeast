@@ -3,8 +3,9 @@
 ## Current routine collection
 
 Current [inventory recipes and Overview meal](recipe-routines.md) use independent
-execution scopes: login routines run first, then selected root routines share one
-bounded two-candidate root acquisition. A root body requires verified UID 0. Root
+execution scopes. Under [bundled collection accounts](recipe-results-and-accounts.md#bundled-collection-accounts),
+baseline and protected routines share one bounded root acquisition. Baselines
+may use a restored login if root is unavailable. A root body requires verified UID 0. Root
 unavailability does not rerun protected probes as an ordinary user; it leaves those
 fields unavailable and preserves completed login observations. Uncertain identity
 or restoration stops subsequent work. Each child retains its own actor evidence
@@ -64,8 +65,8 @@ Providing a login password does not prove sudo capability. The default policy me
 
 Inventory and public [Recipe.root()](core-api.md#automatic-root-console) use the shared
 strict checkout helper `root_access.root_actor` with selection policy
-`two-candidate-v1`. The inventory_actor adapter alone chooses safe login fallback;
-the public root() API raises RootUnavailableError instead. No per-recipe
+`two-candidate-v1`. The collection executor handles safe login fallback.
+The public root() API raises RootUnavailableError instead. No per-recipe
 admin account or extra configuration field is required. YAML `users` insertion order
 is preserved by the configuration loader, including hosts defined in included files
 or groups. Reordering accounts can therefore change inventory's second candidate.
@@ -342,4 +343,4 @@ was performed. Existing data schemas and dependency settings need no update beca
 the API addition reuses existing contracts and SSHScript 5.0.0. Human/agent docs,
 capability routing and public reproducible tests are included in this delivery.
 
-*Last modified: 2026-12-19 16:36:58*
+*Last modified: 2026-12-28 09:26:20*

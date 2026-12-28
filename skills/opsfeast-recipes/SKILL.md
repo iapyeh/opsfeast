@@ -3,6 +3,15 @@ name: opsfeast-recipes
 description: Help OpsFeast users discover, run, author and share operation/report recipes, and review third-party candidates before authorized installation. Use for turning interactive discovery into repeatable recipe/config/retention/consumer workflows, recipe discovery, existing tool/module reuse, tool selection, platform implementation authoring and authorized inventory/Python-session execution; prefer SSHScript when suitable while supporting other tools.
 ---
 
+For [bundled collection accounts](../../docs/recipe-results-and-accounts.md#bundled-collection-accounts), review possible su/sudo before execution. Host-wide queries prefer verified UID 0. Check actual actor evidence and gaps even when the command succeeds.
+Inspect `permissions.collection` and resolved execution settings before running.
+For example, inspect `system/network/inventory/firewall-policy` with
+`python -B tools/opsfeast.py inspect-recipe system/network/inventory/firewall-policy --json`.
+After an authorized run, compare execution_identity.actual.effective_uid with
+data.effective_uid and dataset completeness. Report fallback, missing tools and
+permission failures. Never infer that no firewall exists from an unreadable view.
+For new bundled collectors, declare prefer-root or document an account-specific exception.
+
 For one-off interactive input before a Recipe, see the
 [Agent WebView 0.1.0 example](../../web/assets/webview.md). Check
 `GET /api/v1/agent/webviews` and run the standalone client outside the runner.
@@ -1163,4 +1172,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-12-24 12:14:18*
+*Last modified: 2026-12-28 09:26:20*

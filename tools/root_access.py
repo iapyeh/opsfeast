@@ -26,12 +26,12 @@ def _restore(parent, expected, timeout, console, record):
 
 
 def _enter(stack, parent, parent_identity, parent_console, mode, target, password,
-           source, timeout, attempt):
+           source, timeout, attempt, get_pty):
     step = {'operation': mode, 'target': target, 'status': 'failed',
             'password_source': source, 'password_supplied': password is not None}
     attempt['steps'].append(step)
-    context = (parent.su(target, password=password, enter_timeout=timeout) if mode == 'su'
-               else parent.sudo(username=target, password=password, enter_timeout=timeout))
+    context = (parent.su(target, password=password, enter_timeout=timeout, get_pty=get_pty) if mode == 'su'
+               else parent.sudo(username=target, password=password, enter_timeout=timeout, get_pty=get_pty))
     try:
         actor = context.__enter__()
     except Exception as exc:
@@ -59,7 +59,7 @@ def _enter(stack, parent, parent_identity, parent_console, mode, target, passwor
 
 @contextmanager
 def root_actor(session, config, host, timeout, report, *, authenticated_user=None,
-                     preflight=None):
+                     preflight=None, get_pty=True):
     from opsfeast import RootUnavailableError
     login = verify_connection_identity(session, timeout, report,
         authenticated_user=authenticated_user,
@@ -96,14 +96,14 @@ def root_actor(session, config, host, timeout, report, *, authenticated_user=Non
                         attempt['reason_code'] = 'missing_su_password'
                         continue
                     actor, actual = _enter(stack, session, login, False, 'su', user,
-                        password, source, timeout, attempt)
+                        password, source, timeout, attempt, get_pty)
                     if actor is None:
                         attempt.update(status='failed', reason_code='su_entry_failed')
                         continue
                 if actual['effective_uid'] != 0:
                     password, source = privilege_password(config, host, user, 'sudo', login_user)
                     elevated, actual = _enter(stack, actor, actual, user != login_user,
-                        'sudo', 'root', password, source, timeout, attempt)
+                        'sudo', 'root', password, source, timeout, attempt, get_pty)
                     report['sudo'] = deepcopy(attempt['steps'][-1])
                     if elevated is None:
                         attempt.update(status='failed', reason_code='sudo_entry_failed')

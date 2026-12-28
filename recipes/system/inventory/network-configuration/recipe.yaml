@@ -89,9 +89,11 @@
     ]
   },
   "permissions": {
-    "routines": "login first; explicit root routines last"
+    "collection": "prefer-root",
+    "routines": "Prefer verified root for all queries. Root-only routines never fall back."
   },
   "side_effects": [
+    "Bundled collection may use configured su/sudo and produce authentication audit records.",
     "Read-only selected probes; controller saves raw/retention evidence and configured consumer receipts."
   ],
   "inventory": {

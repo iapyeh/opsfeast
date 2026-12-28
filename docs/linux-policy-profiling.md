@@ -3,8 +3,7 @@
 ## Delivered capabilities
 
 Five independent bundled recipes use the shared scoped Linux profile service and
-portable retention. They never create a parallel connection/store or automatically
-run as root. Web, CLI and agents read from the same retained observations. Recipe paths:
+portable retention. They share runner-managed connections and storage. Web, CLI and agents read from the same retained observations. Recipe paths:
 
 | Recipe | Contract / version | Profiling capability |
 | --- | --- | --- |
@@ -27,7 +26,8 @@ Inspect recipe metadata and existing saved evidence first. An agent can use
 and raw recipe results without connecting. The recipes skill routes exact run
 invocations. Setup, catalog inspection and opening Web do not authorize acquisition.
 
-These recipes default to the supplied login actor. When already authorized,
+Firewall, SSH, logging and time queries follow [bundled collection accounts](recipe-results-and-accounts.md#bundled-collection-accounts).
+Sudo policy observes the selected account. When already authorized,
 operator-selected Core execution can use another account; the bodies do not add
 root acquisition, credential retries or package installation. Permissions missing
 from a read query remain recorded. sudo listing never runs a listed command or
@@ -236,4 +236,4 @@ These explain source interfaces; they are not execution or native-platform evide
   policy applicability remain unverified. No managed hosts, real policies,
   credentials, installed dependencies or schedules were changed by this delivery.
 
-*Last modified: 2026-11-23 14:59:11*
+*Last modified: 2026-12-28 09:26:20*

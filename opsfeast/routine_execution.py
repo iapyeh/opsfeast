@@ -28,6 +28,7 @@ class PlannedRecipe:
     fingerprint: str
     source_directory: Path
     source_fingerprint: str
+    prefer_root: bool
 
 
 @contextmanager
@@ -134,7 +135,10 @@ def _plan(root,host,choices,*,explicit_host=True):
             if ref in seen:raise ConfigError('duplicate resolved meal recipe')
             seen.add(ref)
             if not fields and meta.get('inventory'):continue
-            members.append(PlannedRecipe(ref,child,json.dumps(meta,sort_keys=True),json.dumps(values,sort_keys=True),order(specs),tuple(fields),fingerprint(child),directory,fingerprint(directory)))
+            prefer_root = child_info['prefer_root'] and not config.execution_recipe['login_pinned']
+            members.append(PlannedRecipe(
+                ref, child, json.dumps(meta, sort_keys=True), json.dumps(values, sort_keys=True),
+                order(specs), tuple(fields), fingerprint(child), directory, fingerprint(directory), prefer_root))
             configs.append(child_config)
     if not members:raise ConfigError('no selected meal members')
     first=configs[0]
@@ -146,7 +150,7 @@ def describe(root,host,choices,*,explicit_host=True):
     members,_=plan(root,host,choices,explicit_host=explicit_host)
     return {'contract_version':'0.1.0','engine_sha256':engine_digest(),'connection_scope':'one owned target connection per host; no retry',
             'members':[{'reference':m.reference,'fingerprint':m.fingerprint,'composition_fingerprint':m.source_fingerprint,'variable_names':sorted(json.loads(m.variables)),
-                        'properties':list(m.properties),'routines':[{'id':s.id,'required_permission':s.required_permission,'platforms':list(s.platforms),'properties':[p for p in s.properties if p in m.properties],'depends_on':list(s.depends_on)} for s in m.routines if set(s.properties).intersection(m.properties) or not json.loads(m.descriptor).get('inventory')]} for m in members]}
+                        'prefer_root':m.prefer_root,'properties':list(m.properties),'routines':[{'id':s.id,'required_permission':s.required_permission,'platforms':list(s.platforms),'properties':[p for p in s.properties if p in m.properties],'depends_on':list(s.depends_on)} for s in m.routines if set(s.properties).intersection(m.properties) or not json.loads(m.descriptor).get('inventory')]} for m in members]}
 
 
 def run_host(root,host,choices,*,timeout=30,default_budget=90,session_class=None,runtime=None,save=True,trigger='manual',note='',stop=None,observation_run_id=None,explicit_host=True,stage=None):
@@ -222,12 +226,14 @@ def run_host(root,host,choices,*,timeout=30,default_budget=90,session_class=None
                 if len(kernel)>4096:raise ConfigError('platform output too large')
                 platform_source={'id':'platform','command':'uname -s','started_at':platform_started,'observed_at':now(),'status':'success','reason_code':None,'exitcode':0,'error_type':None,'stdout':uname.stdout,'stderr':uname.stderr,'stdout_truncated':False,'stderr_truncated':False}
                 platform={'Linux':'linux','Darwin':'macos','FreeBSD':'freebsd','VMkernel':'esxi'}.get(kernel)
-                def phase(actor,actual,permission):
+                def phase(actor,actual,permission, *, preferred=False):
                     nonlocal uncertain
                     phase_cache={}
                     owner=Recipe._create(profile,config,host,actor,timeout,aggregate,run_id=identifier,owner='routine-executor')
                     try:
                         for member in members:
+                            if permission == 'login' and member.prefer_root != preferred:
+                                continue
                             for spec in member.routines:
                                 if spec.required_permission!=permission or spec.platforms and platform not in spec.platforms:continue
                                 fields=[p for p in spec.properties if p in member.properties]
@@ -246,7 +252,7 @@ def run_host(root,host,choices,*,timeout=30,default_budget=90,session_class=None
                                     from recipe_runner import progress
                                     progress('routine '+member.reference+'/'+spec.id+'; permission='+permission+'; actor='+actual['username']+'; uid='+str(actual['effective_uid']))
                                     with owner.child(vars=json.loads(member.variables),report={'routine_identity':deepcopy(actual)},timeout=remaining) as child:
-                                        child.routine=spec;child.selected_properties=tuple(fields);child.deadline=member_deadline;child.inventory_collector=inventory_program;child.platform_observation=(kernel,deepcopy(platform_source)) if permission=='login' else None
+                                        child.routine=spec;child.selected_properties=tuple(fields);child.deadline=member_deadline;child.inventory_collector=inventory_program;child.platform_observation=(kernel,deepcopy(platform_source)) if actor is session and actual == login else None
                                         child.session.inventory_probe_cache=phase_cache;child.session.inventory_cache_scope=member.variables
                                         child.prerequisites={r['id']:deepcopy(r['result']) for r in receipts[member.reference] if r['id'] in spec.depends_on and r['result'] is not None}
                                         with recipe_reference(member.reference):
@@ -265,19 +271,44 @@ def run_host(root,host,choices,*,timeout=30,default_budget=90,session_class=None
                                 reports[member.reference]['routine_evidence']=_public_receipts(receipts[member.reference]);reports[member.reference]['routine_checkpoints']=[{'id':r['id'],'result':deepcopy(r['result'])} for r in receipts[member.reference] if r.get('result') is not None];persist(member)
                     finally:owner._active=False;owner._state.active=False
                 phase(session,login,'login')
-                needed=any(all(next((r['status'] for r in receipts[m.reference] if r['id']==dep),None) in ('success','partial') or any(parent.id==dep and parent.required_permission=='root' for parent in m.routines) for dep in s.depends_on) and time.monotonic()<member_deadlines[m.reference] and s.required_permission=='root' and (not s.platforms or platform in s.platforms) and (set(s.properties).intersection(m.properties) or not json.loads(m.descriptor).get('inventory')) for m in members for s in m.routines)
+                def needs_root(member, spec):
+                    if spec.platforms and platform not in spec.platforms:
+                        return False
+                    if time.monotonic() >= member_deadlines[member.reference]:
+                        return False
+                    if not set(spec.properties).intersection(member.properties) and json.loads(member.descriptor).get('inventory'):
+                        return False
+                    if member.prefer_root:
+                        return True
+                    if spec.required_permission != 'root':
+                        return False
+                    ready = {r['id'] for r in receipts[member.reference] if r['status'] in ('success', 'partial')}
+                    ready.update(r.id for r in member.routines if r.required_permission == 'root')
+                    return set(spec.depends_on) <= ready
+
+                needed = any(needs_root(m, spec) for m in members for spec in m.routines)
                 if needed and not uncertain and not cancelled() and time.monotonic()<deadline:
                     from root_access import root_actor
                     from access_check import ConsoleSession
                     evidence=aggregate.setdefault('root_access',{})
                     try:
-                        with root_actor(session,config,host,min(timeout,deadline-time.monotonic()),evidence,authenticated_user=aggregate.get('login_identity',{}).get('username')) as privileged:
-                            adapter=session if privileged is session else ConsoleSession(privileged)
-                            root_identity=identity(adapter,timeout)
-                            if root_identity['effective_uid']!=0:raise RuntimeError('root identity mismatch')
-                            phase(adapter,root_identity,'root')
-                    except RootUnavailableError:
-                        aggregate['root_unavailable']=True
+                        with ExitStack() as stack:
+                            try:
+                                privileged = stack.enter_context(root_actor(
+                                    session, config, host, min(timeout, deadline-time.monotonic()), evidence, get_pty=False,
+                                    authenticated_user=aggregate.get('login_identity', {}).get('username')))
+                            except RootUnavailableError:
+                                if identity(session, timeout) != login:
+                                    raise RuntimeError('login not restored')
+                                aggregate['root_unavailable'] = True
+                                phase(session, login, 'login', preferred=True)
+                            else:
+                                adapter = session if privileged is session else ConsoleSession(privileged)
+                                root_identity = identity(adapter, timeout)
+                                if root_identity['effective_uid'] != 0:
+                                    raise RuntimeError('root identity mismatch')
+                                phase(adapter, root_identity, 'login', preferred=True)
+                                phase(adapter, root_identity, 'root')
                     except Exception as exc:
                         uncertain=True;aggregate['execution_errors'].append({'stage':'root','error_type':type(exc).__name__})
                 aggregate['restoration_verified']=identity(session,timeout)==login and not uncertain

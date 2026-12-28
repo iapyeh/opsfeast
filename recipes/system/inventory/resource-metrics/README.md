@@ -10,7 +10,8 @@ owns a connection, escalates privilege itself or dispatches consumers in its bod
 - Existing collection job: `resource-metrics`; 17 declared properties.
 - Target queries are bounded, read-only and selected by platform. Missing tools,
   unsupported sources and denied access remain explicit gaps, never successful zeros.
-- Root routines: none. Actual identity is verified by the runner.
+- Baseline queries prefer verified UID 0 and allow safe login fallback.
+- Root-only routines: none. Actual identity is verified by the runner.
   A root-only routine never runs under a login actor when root acquisition fails.
 - Synthetic tests cover selection, collection and retention. The ESXi commands
   below were checked separately over native SSH with the login account.
@@ -45,7 +46,7 @@ Reading retained data or rebuilding consumers never reconnects to hosts.
 
 ## ESXi counter coverage
 
-The login routine uses `esxcli network nic list` and one
+The baseline routine uses `esxcli network nic list` and one
 `esxcli network nic stats get -n VMNIC` per physical NIC. Octet counters are
 bytes; error and discard counters count packets. Keyed values retain the exact
 per-NIC probe and sample time. The aggregate includes which NIC commands
@@ -114,4 +115,4 @@ are unchanged. Earlier saved results are preserved; no migration or replay occur
 
 Load comes from the 1/5/15-minute unnormalized `vm.loadavg` values. CPU busy percentage uses the second `top` sample. `iostat -Id -c 1` supplies cumulative disk transfers and rounded MiB across reads and writes. `netstat -ibdn` supplies one link row per interface for cumulative bytes, errors and transmit queue drops. Receive discards, available memory and PSI remain unavailable from these probes.
 
-*Last modified: 2026-11-26 09:37:07*
+*Last modified: 2026-12-28 09:26:20*

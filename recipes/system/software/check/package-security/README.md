@@ -1,5 +1,7 @@
 # OS package security workflow
 
+For [bundled collection accounts](../../../../../docs/recipe-results-and-accounts.md#bundled-collection-accounts), review possible su/sudo before execution. Host-wide queries prefer verified UID 0. Check actual actor evidence and gaps even when the command succeeds.
+
 This operation recipe powers the **OS package security meal** in the Recipes menu. It borrows the selected host session, collects a complete package snapshot, acquires matching vendor advisories on the controller and generates saved HTML/Markdown/JSON vulnerability reports. It does not patch packages.
 
 Read [the end-to-end workflow](../../../../../docs/package-security-meal.md) for inputs, cache, authorization, failure states, native platform limits and report links.
@@ -19,4 +21,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-12-28 09:26:20*

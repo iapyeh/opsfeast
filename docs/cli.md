@@ -485,6 +485,8 @@ Run `python -B tools/opsfeast.py` without arguments for a version/download Home,
 
 ## Operational recipe execution
 
+For [bundled collection accounts](recipe-results-and-accounts.md#bundled-collection-accounts), review possible su/sudo before execution. Host-wide queries prefer verified UID 0. Check actual actor evidence and gaps even when the command succeeds.
+
 Use the single public entrypoint for host operations and offline reports:
 
 ```sh
@@ -1204,4 +1206,4 @@ Explicit hosts cannot override this restriction. `recipes execution begin`
 checks before creating a river. Check the Profile and narrow the selection
 within authorization before retrying. Keep Agent launch and review steps.
 
-*Last modified: 2026-12-20 13:55:48*
+*Last modified: 2026-12-28 09:26:20*

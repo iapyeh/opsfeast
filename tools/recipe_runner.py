@@ -189,7 +189,16 @@ def preflight(root, host, recipe, cli_vars=None, assignments=(), *, explicit_hos
     variables = prepare_vars(metadata, info['vars'], config.matching_recipe_vars(host, directory, info),
                              cli_variables(metadata, cli_vars, assignments))
     from opsfeast.recipe_execution import normalize as execution_policy
-    policy = execution_policy(config.recipe_options(host, info['reference']).get('execution'))
+    configured = config.recipe_options(host, info['reference']).get('execution')
+    policy = execution_policy(configured)
+    # A copied descriptor in a Profile or registered source cannot opt itself in.
+    from opsfeast import REPOSITORY_RECIPES
+    permissions = metadata.get('permissions')
+    info['login_pinned'] = bool(configured) and policy['via'] == 'login'
+    info['prefer_root'] = (
+        not configured and info['name'] == 'repository' and info['root'] == REPOSITORY_RECIPES.resolve()
+        and isinstance(permissions, dict) and permissions.get('collection') == 'prefer-root'
+    )
     if (policy['via'] != 'login' or policy['user'] is not None) and (metadata.get('collection') or metadata.get('runner', {}).get('contract') != recipe_contract.CORE_CONTRACT):
         raise ConfigError('configured su/sudo execution requires a python-recipe entrypoint using Recipe')
     config.execution_recipe = dict(info, effective_vars=variables, metadata=metadata, execution=policy)
@@ -330,7 +339,7 @@ def run_general(config, host, directory, digest, output_dir, timeout, session_cl
                     report['run_id'] = execution.run_id
                     try:
                         stage = 'execution_identity'
-                        with execution.execution(info['execution']) as actor_recipe:
+                        with execution.execution(info['execution'], prefer_root=info['prefer_root']) as actor_recipe:
                             stage = 'execution'
                             result = selected['execute'](actor_recipe)
                     finally:

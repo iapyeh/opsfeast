@@ -333,7 +333,7 @@ Imported units have independent origin-preserving storage in transfer/space.sqli
 
 ## Recipe assessments and account scopes
 
-Update OpsFeast before using recipe-assessment/recipe-execution 0.1.0 or installing packages declaring those features. Existing references default to login; no account is automatically escalated. Explicit Core su/sudo scopes now default to pipes, preserving stdout/stderr and finite stdin; terminal-dependent interactive code must explicitly request `get_pty=True`. Nondefault account policies on other runner contracts fail preflight. Existing stored evidence is preserved; no migration or history rewrite is needed. See [results and accounts](recipe-results-and-accounts.md).
+Update OpsFeast before using recipe-assessment/recipe-execution 0.1.0 or installing packages declaring those features. Review [bundled collection accounts](recipe-results-and-accounts.md#bundled-collection-accounts) before the next run. Bundled host collectors can now attempt su/sudo, including existing schedules. Pin login for ordinary probes where required. Explicit Core su/sudo scopes now default to pipes, preserving stdout/stderr and finite stdin; terminal-dependent interactive code must explicitly request `get_pty=True`. Nondefault account policies on other runner contracts fail preflight. Existing stored evidence is preserved; no migration or history rewrite is needed. See [results and accounts](recipe-results-and-accounts.md).
 
 ## Inventory 0.4.1 reference IPs
 
@@ -344,4 +344,4 @@ backfilled. Connection settings are unchanged, and failed queries retain the
 last successful reference. The separate local reference metadata is not included
 in observation/retention transfer packages. See [data contract and limits](host-reference-ips.md).
 
-*Last modified: 2026-10-30 16:38:14*
+*Last modified: 2026-12-28 09:28:47*

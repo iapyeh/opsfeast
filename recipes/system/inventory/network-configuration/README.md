@@ -10,7 +10,8 @@ owns a connection, escalates privilege itself or dispatches consumers in its bod
 - Existing collection job: `network-configuration`; 11 declared properties.
 - Target queries are bounded, read-only and selected by platform. Missing tools,
   unsupported sources and denied access remain explicit gaps, never successful zeros.
-- Root routines: none. Actual identity is verified by the runner.
+- Baseline queries prefer verified UID 0 and allow safe login fallback.
+- Root-only routines: none. Actual identity is verified by the runner.
   A root-only routine never runs under a login actor when root acquisition fails.
 - Synthetic control/data tests exist; native SSH/sudo/platform execution for this
   split recipe has not been established. Platform declarations describe code coverage,
@@ -92,4 +93,4 @@ are unchanged. Earlier saved results are preserved; no migration or replay occur
 
 `ifconfig -a` supplies per-interface MAC and MTU and separate IPv4 and IPv6 address rows. IPv4 hexadecimal netmasks and IPv6 prefix lengths are decoded. The link-level MAC is saved once per interface.
 
-*Last modified: 2026-11-26 09:37:07*
+*Last modified: 2026-12-28 09:26:20*

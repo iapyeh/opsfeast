@@ -231,11 +231,28 @@ class PolicyDeliveryTests(unittest.TestCase):
         import recipe_runner, retention_store
         directory=tempfile.TemporaryDirectory();self.addCleanup(directory.cleanup)
         target=Path(directory.name);files(target)
+        from contextlib import contextmanager
+        import shlex
         class PolicyActor(Actor):
+            @contextmanager
+            def sudo(actor, **kwargs):
+                self.assertFalse(kwargs['get_pty'])
+                yield PolicyActor('root', 0)
+
+            def __call__(actor, command, **options):
+                if command.startswith("printf '%b' "):
+                    self.assertEqual(actor.uid, 0)
+                    encoded, query = command.split(' | ', 1)
+                    octal = shlex.split(encoded)[2]
+                    options['input'] = bytes(int(v, 8) for v in octal.split(chr(92))[1:]).decode()
+                    return actor.exec_command(shlex.split(query), **options)
+                return super().__call__(command, **options)
+
             def exec_command(actor,argv,**options):
                 if argv[:3]==['python3','-B','-']:
                     assert options['input']==Path(probe.__file__).read_text()
                     data=snapshot(target,argv[3],options=json.loads(argv[6]),limit=int(argv[4]))
+                    data['effective_uid'] = actor.uid
                     return Result(json.dumps(data),'',0)
                 return super().exec_command(argv,**options)
         self.enable()
@@ -243,6 +260,9 @@ class PolicyDeliveryTests(unittest.TestCase):
             report,path=recipe_runner.run(self.root,'node',recipe=reference,session_class=PolicyActor,runtime={'verification':'synthetic-only'})
             self.assertIn(report['status'],('success','partial'),report)
             self.assertEqual(report['retention']['status'],'stored',report)
+            expected = 1000 if kind == 'sudo-policy' else 0
+            self.assertEqual(report['execution_identity']['actual']['effective_uid'], expected)
+            self.assertEqual(report['data']['effective_uid'], expected)
             self.assertNotIn(SECRET,path.read_text())
         self.assertEqual(retention_store.refresh_content(self.root)['status'],'success')
         profile=Instance.open().profile(root=self.root)

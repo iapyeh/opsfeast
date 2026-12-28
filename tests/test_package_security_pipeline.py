@@ -148,7 +148,9 @@ class PipelineTests(unittest.TestCase):
         (self.root/'hosts.yaml').write_text('hosts: {synthetic: {connection: {local: true}}}\n')
         fake=Recipe(self.root);fake._state=SimpleNamespace(identity={'id':'00000000-0000-0000-0000-000000000001'});fake._active=True
         @contextmanager
-        def execution(policy):yield fake
+        def execution(policy, *, prefer_root):
+            self.assertTrue(prefer_root)
+            yield fake
         fake.execution=execution
         @contextmanager
         def connect(*args,**kwargs):yield fake.session

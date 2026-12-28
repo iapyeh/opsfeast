@@ -220,6 +220,9 @@ class LinuxProfileDeliveryTests(unittest.TestCase):
             process(target, pid)
 
         class ProfileActor(Actor):
+            def __init__(self):
+                super().__init__('root', 0)
+
             def start(actor, argv, **options):
                 if argv[:4] == ['python3', '-B', '-', 'processes']:
                     assert options['input'] == Path(probe.__file__).read_text()

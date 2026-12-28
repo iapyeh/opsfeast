@@ -298,6 +298,10 @@ groups:
         import recipe_runner
         target=self.product/'synthetic-target';target.mkdir();files(target)
         class SavedActor(Actor):
+            def __init__(self):
+                super().__init__()
+                self.entry_failure = True  # Exercise the restored login session.
+
             def exec_command(actor,argv,**kwargs):
                 if argv[:3]==['python3','-B','-']:return Result(json.dumps(probe.snapshot(argv[3],1000,5,root=target)),'',0)
                 return super().exec_command(argv,**kwargs)

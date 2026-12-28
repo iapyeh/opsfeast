@@ -144,7 +144,8 @@ def prepare_pair(root, reference, host, variables, inputs, selection=None):
         from management_view import user_accounts
         login, _ = user_accounts(config.hosts[host])
         identity = {'login_user': login, 'requested': policy,
-                    'inventory_root_selection': item['id'] == 'inventory-system',
+                    'inventory_root_selection': config.execution_recipe['prefer_root'] or (
+                        item['id'] == 'disks-raid' and values.get('require_root', True)),
                     'verified': False, 'local': connection.get('local', False)}
     else:
         if host is not None:
@@ -174,6 +175,9 @@ def prepare_pair(root, reference, host, variables, inputs, selection=None):
     if item['descriptor'].get('runner',{}).get('contract') in ('python-routines','recipe-meal'):
         from .routine_execution import describe
         composition=describe(root,host,[{'reference':reference,'vars':variables,'inventory_selection':selection}])
+        identity['inventory_root_selection'] = any(
+            member['prefer_root'] or any(r['required_permission'] == 'root' for r in member['routines'])
+            for member in composition['members'])
     skip_reason = None
     platform = None
     if host is not None and item['descriptor'].get('platforms', {}).get('implemented') == ['linux']:

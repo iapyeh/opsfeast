@@ -10,7 +10,8 @@ owns a connection, escalates privilege itself or dispatches consumers in its bod
 - Existing collection job: `storage-layout`; 8 declared properties.
 - Target queries are bounded, read-only and selected by platform. Missing tools,
   unsupported sources and denied access remain explicit gaps, never successful zeros.
-- Root routines: none. Actual identity is verified by the runner.
+- Baseline queries prefer verified UID 0 and allow safe login fallback.
+- Root-only routines: none. Actual identity is verified by the runner.
   A root-only routine never runs under a login actor when root acquisition fails.
 - Synthetic control/data tests exist; native SSH/sudo/platform execution for this
   split recipe has not been established. Platform declarations describe code coverage,
@@ -91,4 +92,4 @@ are unchanged. Earlier saved results are preserved; no migration or replay occur
 
 `df -Pk` preserves spaces in device labels and mount paths. `diskutil list -plist` provides partition, APFS container, volume and mounted snapshot records. The Recipe records reported sizes and mount points, and queries `diskutil info -plist DEVICE` for up to 32 whole disks when the model field is selected. APFS sizes can refer to shared storage. Snapshot size and metadata absent from the source remain unavailable.
 
-*Last modified: 2026-11-26 09:37:07*
+*Last modified: 2026-12-28 09:26:20*

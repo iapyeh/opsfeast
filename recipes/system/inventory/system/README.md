@@ -10,7 +10,8 @@ owns a connection, escalates privilege itself or dispatches consumers in its bod
 - Existing collection job: `system-configuration`; 8 declared properties.
 - Target queries are bounded, read-only and selected by platform. Missing tools,
   unsupported sources and denied access remain explicit gaps, never successful zeros.
-- Root routines: none. Actual identity is verified by the runner.
+- Baseline queries prefer verified UID 0 and allow safe login fallback.
+- Root-only routines: none. Actual identity is verified by the runner.
   A root-only routine never runs under a login actor when root acquisition fails.
 - Synthetic control/data tests exist; native SSH/sudo/platform execution for this
   split recipe has not been established. Platform declarations describe code coverage,
@@ -68,4 +69,4 @@ for the selected hosts of this Recipe. The existing system fields, permissions
 and retention contract remain in use. Credential-free tests verify threaded
 collection, partial failure and recording without Web.
 
-*Last modified: 2026-11-18 10:35:29*
+*Last modified: 2026-12-28 09:26:20*

@@ -525,7 +525,7 @@ class Recipe:
             raise CoreError('session_scope_unavailable')
 
     @contextmanager
-    def execution(self, policy=None):
+    def execution(self, policy=None, *, prefer_root=False):
         """Yield the verified configured actor. Acquisition failure never runs the body."""
         if self.connection_owner=='borrowed':raise CoreError('privilege_owned_by_executor')
         from .recipe_execution import normalize
@@ -545,9 +545,13 @@ class Recipe:
             if selected['via'] == 'login':
                 if selected['user'] is not None:
                     identity(self._actor, self.timeout, target=selected['user'])
-                evidence.update(actual=dict(login), verified=True)
                 try:
-                    yield self
+                    if prefer_root and selected['user'] is None and login['effective_uid'] != 0:
+                        with self._collection_actor(login, evidence) as collector:
+                            yield collector
+                    else:
+                        evidence.update(actual=dict(login), verified=True)
+                        yield self
                 finally:
                     restored = identity(self._actor, self.timeout)
                     evidence['restoration_verified'] = restored == login and not self._state.failed
@@ -572,6 +576,42 @@ class Recipe:
             if not evidence['verified']:
                 self._report['execution_identity_error'] = 'execution_identity_failed'
             raise
+
+    @contextmanager
+    def _collection_actor(self, login, evidence):
+        """Only a safely exhausted acquisition permits login collection."""
+        from contextlib import ExitStack
+        from root_access import root_actor
+        from host_runtime import identity
+        access = self._report['root_access'] = {}
+        try:
+            with ExitStack() as stack:
+                try:
+                    actor = stack.enter_context(root_actor(
+                        self._actor, self._config, self.host_id, self.timeout, access, get_pty=False,
+                        authenticated_user=self._report.get('login_identity', {}).get('username')))
+                except RootUnavailableError:
+                    if not access.get('restoration_verified') or identity(self._actor, self.timeout) != login:
+                        raise CoreError('identity_restoration_failed') from None
+                    evidence.update(actual=dict(login), verified=True)
+                    yield self
+                    return
+                console = actor is not self._actor
+                actual = identity(actor, self.timeout, console=console)
+                if actual['effective_uid'] != 0:
+                    raise CoreError('identity_verification_failed')
+                evidence.update(actual=dict(actual), verified=True)
+                child = self._create(self.profile, self._config, self.host_id, actor, self.timeout,
+                                     self._report, state=self._state, console=console, vars=self.vars,
+                                     run_id=self.run_id, owner=self.connection_owner)
+                try:
+                    yield child
+                finally:
+                    child._active = False
+                    self._state.top = self
+        finally:
+            if not access.get('restoration_verified'):
+                self._state.failed = True
 
     def sudo(self, user='root', *, get_pty=False):
         if self.connection_owner=='borrowed':raise CoreError('privilege_owned_by_executor')

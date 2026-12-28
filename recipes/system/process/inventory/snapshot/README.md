@@ -38,7 +38,7 @@ python -B tools/opsfeast.py recipes run system/process/inventory/snapshot --prof
 ```
 
 Inspection is static. Execution connects and needs the user's host/read scope.
-The recipe defaults to the supplied login actor and performs no elevation. An
+The runner prefers verified root and allows safe login fallback. An
 explicitly configured runner execution account is separate authority; inspect raw
 execution_identity and the payload's target effective_uid. No target dependency
 is installed. Unsupported platforms return unsupported; unavailable python3 or
@@ -111,4 +111,4 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-25 12:43:57*
+*Last modified: 2026-12-28 09:26:20*

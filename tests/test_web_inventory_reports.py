@@ -81,6 +81,7 @@ class InventorySelectionTests(unittest.TestCase):
         output=io.StringIO()
         with patch('sys.stdin',SimpleNamespace(buffer=io.BytesIO(json.dumps(spec).encode()))), \
              patch('opsfeast.routine_execution.connected',lambda *args:__import__('routine_transport_fixture').connection(actor,*args)), \
+             patch('root_access.root_actor',__import__('routine_transport_fixture').root), \
              patch('opsfeast.routine_execution.runtime_class',return_value=SensorActor), \
              contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(main(),0)
