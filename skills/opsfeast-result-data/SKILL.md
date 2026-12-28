@@ -413,6 +413,8 @@ For a host report with images/scripts/data, use [document bundles 0.1.0](../../d
 
 ## OS package security evidence
 
+For [Rule, Evaluation and Finding 0.1.0](../../docs/findings.md), use `from opsfeast import findings, sarif`, `findings.validate(document)` and `sarif.render(document)`. For saved Findings use `python -B -m opsfeast.sarif --input package-security.findings.json --output review.sarif` with a new output path. Exit 0 reports run, finding and incomplete counts. Invalid input or I/O exits 1 with sanitized JSON stderr. Preserve unknown and error coverage, report evidence gaps and keep data local. Only Package Security currently supplies this bundled artifact.
+
 For [SARIF 2.1.0](../../docs/os-package-security.md#sarif-210), use the saved attachment or convert an existing 0.3.0 report offline with `python -B -m opsfeast.package_security sarif --input package-security.json --output package-security.sarif`. Web offers `/sarif` for files up to 16 MiB. Use a new output path, report incomplete coverage and preserve the source JSON. Do not rerun collection or publish data for a conversion request.
 
 Read [OS package security 0.3.0](../../docs/os-package-security.md) for the new portable inventory shape, immutable vendor snapshots and report artifacts. Prefer explicit raw `os-package-inventory` results plus `vendor-advisories` inputs to `feast/report/package-security`. Do not reinterpret old basic software properties, arbitrary retention envelopes or inferred latest observations. Check collection/retention receipts independently, preserve hashes/source times and final unknown reasons, and distinguish affected findings from report-generation success. Offline reanalysis never authorizes recollection, feed download or patching.
@@ -469,4 +471,4 @@ finalization must preserve provenance and replay identity. Existing top-level
 workflow evidence still contributes to its original digest; do not remove it,
 rewrite history or rerun a host operation to obtain a receipt.
 
-*Last modified: 2026-12-28 15:33:45*
+*Last modified: 2026-12-28 15:49:44*

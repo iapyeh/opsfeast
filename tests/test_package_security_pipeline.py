@@ -53,8 +53,10 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual([s['stage'] for s in result['data']['stages']],['collection','advisories','report'])
         self.assertEqual(result['summary']['report']['counts']['affected'],1)
         saved=self.root/result['reports'][0]['result_id'];self.assertTrue(saved.is_file())
-        raw=json.loads(saved.read_text());self.assertEqual(raw['status'],'success');self.assertEqual(len(raw['artifacts']),4)
+        raw=json.loads(saved.read_text());self.assertEqual(raw['status'],'success');self.assertEqual(len(raw['artifacts']),5)
         self.assertTrue((saved.parent/'artifacts/package-security.sarif').is_file())
+        document = json.loads((saved.parent/'artifacts/package-security.findings.json').read_text())
+        self.assertEqual(document['runs'][0]['evaluations'][0]['status'], 'fail')
         self.assertTrue((saved.parent/'artifacts/package-security.html').is_file())
         self.assertEqual(len(raw['sources']),2)
         fetch.assert_called_once();self.assertEqual(fetch.call_args.args[:2],('debian',{'os_id':'debian','version_id':'12','codename':'bookworm'}))
@@ -81,6 +83,13 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('vendor_acquisition_failed',result['data']['gaps'])
         raw=json.loads((self.root/result['reports'][0]['result_id']).read_text())
         self.assertEqual(raw['data']['counts']['unknown'],1)
+        artifacts = (self.root/result['reports'][0]['result_id']).parent/'artifacts'
+        run, = json.loads((artifacts/'package-security.findings.json').read_text())['runs']
+        self.assertFalse(run['complete'])
+        row, = run['evaluations']
+        self.assertEqual(row['status'], 'unknown')
+        self.assertNotIn('finding', row)
+        self.assertEqual(json.loads((artifacts/'package-security.sarif').read_text())['runs'][0]['results'], [])
         artifact=json.loads((self.root/result['reports'][0]['result_id']).parent.joinpath('artifacts/package-security.json').read_text())
         self.assertFalse(artifact['reports'][0]['assessment_complete']);self.assertIn('vendor_acquisition_failed',artifact['reports'][0]['gaps'])
 

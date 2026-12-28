@@ -22,8 +22,8 @@ import test_host_vault as vault_fixtures
 
 BUNDLED = {
     'system/software/inventory/os-packages': ('os-package-inventory', '0.2.1'),
-    'system/software/check/package-security': ('os-package-security-pipeline', '0.3.2'),
-    'feast/report/package-security': ('os-package-security-report', '0.3.2'),
+    'system/software/check/package-security': ('os-package-security-pipeline', '0.3.3'),
+    'feast/report/package-security': ('os-package-security-report', '0.3.3'),
     'system/access/inventory/ssh-policy': ('linux-ssh-policy', '0.1.1'),
     'system/account/inventory/sudo-policy': ('linux-sudo-policy', '0.1.1'),
     'system/network/inventory/firewall-policy': ('linux-firewall-policy', '0.1.1'),

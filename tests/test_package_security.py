@@ -265,7 +265,7 @@ class FeedAndReportTests(unittest.TestCase):
             artifacts=report.render(data,directory)
             html=(Path(directory)/'package-security.html').read_text()
             self.assertNotIn('<script>',html);self.assertIn('&lt;script&gt;',html)
-            self.assertEqual(len(artifacts),4)
+            self.assertEqual(len(artifacts),5)
             parsed=json.loads((Path(directory)/'package-security.json').read_text())
             self.assertEqual(parsed['reports'][0]['findings'][0]['status'],'affected')
 

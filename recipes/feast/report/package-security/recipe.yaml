@@ -7,7 +7,7 @@
     ]
   },
   "license": "MIT",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "execution": {
     "version": "0.1.0",
     "stages": [{"id": "report", "executor": "python"}]
@@ -39,7 +39,7 @@
     "sudo": false
   },
   "side_effects": [
-    "Writes escaped HTML, Markdown, JSON and SARIF 2.1.0 artifacts only; no feed fetch, host query or remediation."
+    "Writes escaped HTML, Markdown, JSON, SARIF 2.1.0 and Findings 0.1.0 artifacts only; no feed fetch, host query or remediation."
   ],
   "inputs": {
     "variables": {

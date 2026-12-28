@@ -1046,6 +1046,8 @@ When a reviewed host analysis/report needs local images, scripts or data, reuse 
 
 ## OS package security 0.3.0
 
+For [Rule, Evaluation and Finding 0.1.0](../../docs/findings.md), use `from opsfeast import findings, sarif`, `findings.validate(document)` and `sarif.render(document)`. For saved Findings use `python -B -m opsfeast.sarif --input package-security.findings.json --output review.sarif` with a new output path. Exit 0 reports run, finding and incomplete counts. Invalid input or I/O exits 1 with sanitized JSON stderr. Preserve unknown and error coverage, report evidence gaps and keep data local. Only Package Security currently supplies this bundled artifact.
+
 For [SARIF 2.1.0](../../docs/os-package-security.md#sarif-210), use the saved attachment or convert an existing 0.3.0 report offline with `python -B -m opsfeast.package_security sarif --input package-security.json --output package-security.sarif`. Web offers `/sarif` for files up to 16 MiB. Use a new output path, report incomplete coverage and preserve the source JSON. Do not rerun collection or publish data for a conversion request.
 
 Before authoring a package scanner or weak-version report, read [the canonical service guide](../../docs/os-package-security.md). Reuse `system/software/inventory/os-packages` (python-recipe 0.1.0, portable `os-package-inventory` 0.2.0) and `feast/report/package-security` (python-report 0.1.0), not the truncated/basic overview package property. The checkout module `opsfeast.package_security` and JSON CLI supply `collect`, explicit official `fetch`/user-attested `import_local`/validated `load`, offline `assess` and `generate/render`. Require Python 3.11+, normal product dependencies and SSHScript 7.0.1 for collection; target Python 3.8+ and native package tools on Linux/FreeBSD; ESXi uses native XML esxcli without target Python. Inspect descriptors/platforms/dependencies before human-authorized host collection. Collection, controller feed download, offline report and remediation are separate scopes.
@@ -1183,4 +1185,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-12-28 15:33:45*
+*Last modified: 2026-12-28 16:14:38*

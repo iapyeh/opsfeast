@@ -25,6 +25,8 @@ and [experience discovery and preservation](../skills/opsfeast-recipes/reference
 
 Before choosing a directory, read [recipe classification and location](recipe-taxonomy.md). Default user recipes go in `<selected-profile-root>/recipes/<domain>/<optional-subdomains>/<action>/<name>/`; shared recipes use an explicitly registered external root. The corresponding selectors are :classified/path and company:classified/path. Intermediate folders are categories, not recipes; only leaves carry recipe.yaml. Keep descriptor identity stable across a classification-only move and review dependent selectors/jobs/consumers.
 
+For structured policy decisions and offline SARIF export, follow the [Findings producer example](findings.md#produce-and-validate). Keep the original source contract and whole-recipe assessment independent.
+
 For retained-data handlers and converters, use [retention consumers](retention-consumers.md). Declare consumer subscriptions separately from the producing recipe, reuse the read-only retention reader and existing output/artifact interfaces, and enable reviewed local programs explicitly. Multi-recipe content belongs in a consumer or offline report, with preserved source/status/quality context. No runner edits or recipe-side subscriber list is needed.
 
 Develop retention against saved raw with [retention ingest and explicit read-only deletion](retention-replay.md). New general runs capture a data-definition snapshot before execution; --recipe-dir explicitly tests revised definitions without importing recipe code. Declare access_mode accurately before collection: changing a descriptor later cannot make old write/unknown results deletable. Source UUID and raw digest have separate roles.
@@ -216,4 +218,4 @@ Prefer [portable retention declarations](portable-contracts.md) for user-defined
 
 Return optional `assessment: {label, severity, summary}` to interpret findings while retaining fixed execution status. Operator-selected account policy is applied before `execute(recipe)`; continue using the supplied scoped Recipe/session. Do not add per-recipe root/account vars or switching loops. See [contracts, examples and transport limits](recipe-results-and-accounts.md).
 
-*Last modified: 2026-12-28 09:26:20*
+*Last modified: 2026-12-28 15:49:44*

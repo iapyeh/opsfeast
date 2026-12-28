@@ -1,10 +1,9 @@
 """Offline projection of Package Security JSON 0.3.0 to SARIF 2.1.0."""
 from collections import Counter
-import hashlib
-import json
 
-SCHEMA = 'https://json.schemastore.org/sarif-2.1.0.json'
-MEDIA_TYPE = 'application/sarif+json'
+from opsfeast import findings, sarif
+
+MEDIA_TYPE = sarif.MEDIA_TYPE
 STATES = ('affected', 'unknown', 'fixed', 'not_affected')
 
 
@@ -18,16 +17,16 @@ def _text(value):
     return value
 
 
-def _level(severity):
-    # A CVSS vector or a missing rating is not a numeric score.
-    ratings = {'critical': 'error', 'high': 'error', 'medium': 'warning',
-               'moderate': 'warning', 'low': 'note', 'negligible': 'note'}
-    levels = [ratings.get(str(item.get('score')).lower(), 'warning')
-              for item in severity if isinstance(item, dict)]
-    return max(levels, key=('note', 'warning', 'error').index, default='warning')
+def _severity(values):
+    # Do not interpret CVSS vectors as numeric scores.
+    ratings = {'moderate': 'medium', 'negligible': 'low'}
+    order = ('critical', 'high', 'medium', 'low', 'info')
+    labels = [str(item.get('score')).lower() for item in values if isinstance(item, dict)]
+    levels = [label if label in order else ratings.get(label, 'medium') for label in labels]
+    return min(levels, key=order.index, default='medium')
 
 
-def _run(report):
+def _run(report, index):
     _require(isinstance(report, dict) and report.get('schema_version') == '0.3.0'
              and report.get('kind') == 'os-package-vulnerability-report')
     host = _text(report.get('host_id'))
@@ -41,75 +40,77 @@ def _run(report):
              and type(report.get('assessment_complete')) is bool)
     counts = Counter()
     rules = {}
-    results = []
-    for row in rows:
+    evaluations = []
+    for position, row in enumerate(rows):
         _require(isinstance(row, dict) and row.get('host_id') == host and row.get('status') in STATES)
         counts[row['status']] += 1
         package, version, arch, kind = (_text(row.get(key)) for key in
                                         ('package', 'installed_version', 'architecture', 'package_kind'))
-        if row['status'] != 'affected':
-            continue
-        rule = _text(row.get('advisory_id'))
+        advisory = row.get('advisory_id')
+        _require(advisory is not None or row['status'] == 'unknown')
+        rule_id = _text(advisory) if advisory is not None else 'opsfeast.package.advisory-coverage'
         severity = row.get('severity', [])
         evidence = row.get('evidence')
         _require(isinstance(severity, list) and isinstance(evidence, dict)
                  and isinstance(evidence.get('comparisons'), list)
                  and all(isinstance(c, dict) for c in evidence['comparisons']))
-        if rule not in rules:
-            rules[rule] = {'id': rule, 'shortDescription': {'text': str(row.get('summary') or rule)}}
+        level = _severity(severity)
+        if rule_id not in rules:
+            rules[rule_id] = {'id': rule_id, 'title': str(row.get('summary') or '').strip() or rule_id,
+                              'version': '0.3.0', 'category': 'vulnerability', 'severity': level}
         fixes = sorted({str(c.get('fixed') or c.get('upper')) for c in evidence['comparisons']
                         if c.get('fixed') or (c.get('upper_kind') == 'fixed' and c.get('upper'))})
-        message = f'{host} · {package} {version} ({arch}) is affected by {rule}.'
-        if fixes:
-            message += ' Vendor fix boundaries: ' + ', '.join(fixes) + '.'
-        identity = json.dumps([host, kind, package, arch, rule], ensure_ascii=False)
+        target = {'host_id': host, 'resource_type': kind, 'resource_id': package, 'scope': arch}
         properties = {key: row.get(key) for key in (
             'host_id', 'package', 'package_kind', 'architecture', 'installed_version', 'source_package',
-            'source_version', 'purl', 'cves', 'severity', 'references', 'reason', 'evidence')}
+            'source_version', 'purl', 'cves', 'severity', 'references', 'reason', 'evidence',
+            'vendor_modified_at', 'status', 'candidate_status', 'uncertainty')}
         properties['fixed_versions'] = fixes
-        if isinstance(row.get('cves'), list):
-            properties['tags'] = sorted({v for v in row['cves'] if isinstance(v, str) and v})
-        results.append({
-            'ruleId': rule, 'level': _level(severity),
-            'message': {'text': message.replace('{', '{{').replace('}', '}}')},
-            'locations': [{'logicalLocations': [{'name': package, 'fullyQualifiedName': f'{host}/{kind}/{package}/{arch}',
-                                                'kind': 'package'}]}],
-            'partialFingerprints': {'opsfeastPackage/v1': hashlib.sha256(identity.encode()).hexdigest()},
-            'properties': properties,
-        })
+        status = {'affected': 'fail', 'fixed': 'pass', 'not_affected': 'pass',
+                  'unknown': 'unknown'}[row['status']]
+        source = {'contract': 'os-package-security-reports', 'contract_version': '0.3.0',
+                  'record_id': f'package-security.json#/reports/{index}/findings/{position}',
+                  'observed_at': report.get('inventory_completed_at'), 'basis': 'vendor-version',
+                  'property': 'installed_version', 'actual': version}
+        evaluation = {'rule_id': rule_id, 'target': target, 'status': status,
+                      'reason': row.get('reason') or row['status'], 'evidence': [source],
+                      'properties': properties}
+        if status == 'fail':
+            message = f'{host} · {package} {version} ({arch}) is affected by {rule_id}.'
+            if fixes:
+                message += ' Vendor fix boundaries: ' + ', '.join(fixes) + '.'
+            tags = [v for v in row['cves'] if isinstance(v, str) and v.strip()] if isinstance(row.get('cves'), list) else []
+            evaluation['finding'] = findings.finding(rules[rule_id], target, message, severity=level, tags=tags)
+        evaluations.append(evaluation)
     _require(report.get('counts') == {state: counts[state] for state in STATES})
     complete = report['assessment_complete']
     _require(not complete or not (omitted or counts['unknown'] or report['gaps']))
     scope = {key: report.get(key) for key in (
         'host_id', 'assessed_at', 'inventory_completed_at', 'assessment_complete', 'counts',
         'omitted_findings', 'inventory_gaps', 'gaps', 'limitations')}
-    run = {'tool': {'driver': {'name': 'OpsFeast Package Security', 'rules': list(rules.values())}},
-           'properties': scope, 'results': results}
-    if not complete:
-        warning = f"Incomplete assessment. Unknown: {counts['unknown']}. Omitted: {omitted}."
-        run['invocations'] = [{'executionSuccessful': True, 'toolExecutionNotifications': [
-            {'level': 'warning', 'message': {'text': warning}}]}]
-    return run
+    return {'producer': 'OpsFeast Package Security', 'assessed_at': report.get('assessed_at'),
+            'complete': complete, 'omitted': omitted, 'gaps': report['gaps'], 'properties': scope,
+            'fingerprint_key': 'opsfeastPackage/v1', 'rules': list(rules.values()), 'evaluations': evaluations}
 
 
-def convert(data):
-    """One run per source assessment, without consulting hosts, feeds or the clock."""
+def to_findings(data):
+    """Adapt saved final decisions, never reassessing candidates or consulting feeds."""
     _require(isinstance(data, dict) and data.get('kind') == 'os-package-security-reports'
              and data.get('schema_version') == '0.3.0'
              and isinstance(data.get('reports'), list) and data['reports'])
-    return {'$schema': SCHEMA, 'version': '2.1.0', 'runs': [_run(r) for r in data['reports']]}
+    return {'kind': 'opsfeast-findings', 'schema_version': findings.VERSION,
+            'runs': [_run(report, i) for i, report in enumerate(data['reports'])]}
+
+
+def convert(data):
+    return sarif.render(to_findings(data))
 
 
 def encode(data):
-    return (json.dumps(convert(data), ensure_ascii=False, allow_nan=False, separators=(',', ':')) + '\n').encode()
+    return sarif.encode(to_findings(data))
 
 
-def decode(content):
-    def unique(pairs):
-        obj = dict(pairs)
-        _require(len(obj) == len(pairs))
-        return obj
-    return json.loads(content.decode('utf-8'), object_pairs_hook=unique, parse_constant=lambda _: _require(False))
+decode = findings.decode
 
 
 def download(content):

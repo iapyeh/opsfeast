@@ -388,6 +388,8 @@ For preserving host analysis reports and their images/scripts/data, use [host-no
 
 ## OS package security
 
+For [Rule, Evaluation and Finding 0.1.0](../docs/findings.md), use `from opsfeast import findings, sarif`, `findings.validate(document)` and `sarif.render(document)`. For saved Findings use `python -B -m opsfeast.sarif --input package-security.findings.json --output review.sarif` with a new output path. Exit 0 reports run, finding and incomplete counts. Invalid input or I/O exits 1 with sanitized JSON stderr. Preserve unknown and error coverage, report evidence gaps and keep data local. Only Package Security currently supplies this bundled artifact.
+
 For [SARIF 2.1.0](../docs/os-package-security.md#sarif-210), use the saved attachment or convert an existing 0.3.0 report offline with `python -B -m opsfeast.package_security sarif --input package-security.json --output package-security.sarif`. Web offers `/sarif` for files up to 16 MiB. Use a new output path, report incomplete coverage and preserve the source JSON. Do not rerun collection or publish data for a conversion request.
 
 Route OS-managed package weakness reports through [the recipes skill](opsfeast-recipes/SKILL.md#os-package-security-030) and [the canonical workflow](../docs/os-package-security.md). Reuse the new collector, vendor-data module CLI and offline report recipe. This differs from the basic software overview; do not guess vendor versions or equate missing advisories with safety.
@@ -466,4 +468,4 @@ for ordered Agent/Python stages, including a threaded System configuration
 Inventory stage. Agent stages explicitly record their progress and hand off
 through the original execution ID.
 
-*Last modified: 2026-12-28 15:33:45*
+*Last modified: 2026-12-28 15:49:44*

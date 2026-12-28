@@ -13,10 +13,12 @@ For a host-selected end-to-end run, use [the package-security meal](package-secu
 
 Ask your agent “Convert this saved package-security.json to SARIF, tell me how
 many assessments are incomplete, and keep the files local.” Use the existing
-artifact directly if the report already has one. Starting with Recipe 0.3.2,
-the meal, offline report Recipe and module `assess` produce a fourth artifact
-`package-security.sarif` (`application/sarif+json`). JSON remains 0.3.0.
-Consumers that assume exactly three files must select by path instead.
+artifact directly if the report already has one. Starting with Recipe 0.3.3,
+the meal, offline report Recipe and module `assess` produce both
+`package-security.sarif` (`application/sarif+json`) and
+[`package-security.findings.json` 0.1.0](findings.md#package-security-mapping).
+The original `package-security.json` remains 0.3.0. Consumers that assume three
+or four files must select by path. Existing saved reports remain unchanged.
 
 In Web, open **SARIF 弱點報告** at `/sarif` and select the JSON file. A saved
 report also offers direct download or a conversion link for an older report.
@@ -237,7 +239,7 @@ python -B -m opsfeast.package_security assess \
   --output-dir /data/new-package-report
 ```
 
-The report recipe writes `package-security.html`, `.md`, `.json` and `.sarif` under its new
+The report recipe writes `package-security.html`, `.md`, `.json`, `.sarif` and `.findings.json` under its new
 run artifact directory; normal report history/artifact interfaces apply. The
 standalone CLI requires a **new** output directory and returns artifact receipts
 on JSON stdout. Both accept direct inventory objects or general raw execution
@@ -353,4 +355,4 @@ Read [native vendor security 0.3.0](native-vendor-security.md) for FreeBSD, Prox
 and ESXi acquisition, exact branch matching, API/import examples and coverage limits.
 Report/run outputs are 0.3.0; inventory stays 0.2.0 and vendor snapshots stay 0.1.0.
 
-*Last modified: 2026-12-28 15:33:45*
+*Last modified: 2026-12-28 15:49:44*

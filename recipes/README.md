@@ -107,7 +107,7 @@ need the human's corresponding scope.
 ## OS package security
 
 - [Complete OS package snapshot](system/software/inventory/os-packages/README.md): Linux/Proxmox dpkg/RPM, FreeBSD pkg/base/kernel and ESXi VIB/component identities, source times, pagination and explicit completeness; no application/container crawl.
-- [Vendor vulnerability report](feast/report/package-security/README.md): explicit inventory/advisory inputs, offline HTML/Markdown/JSON/SARIF 2.1.0 and comparison evidence.
+- [Vendor vulnerability report](feast/report/package-security/README.md): explicit inventory/advisory inputs, offline HTML/Markdown/JSON/SARIF 2.1.0/Findings 0.1.0 and comparison evidence.
 
 Read [vendor support and acquisition limits](../docs/os-package-security.md). Debian/Ubuntu and explicitly declared RHEL streams have native version analysis; selected RHSA fetch is not exhaustive. FreeBSD VuXML/base SAs, Proxmox VE PSAs and ESXi VMSA matrices have native comparison with explicit branch/coverage limits. Synthetic tests do not establish native SSH/platform execution.
 
@@ -136,4 +136,4 @@ from source inspection, download or offline reporting.
 
 All 28 bundled Recipes now declare [staged execution](../docs/staged-recipe-execution.md): host operations and meals use a Python stage, and offline reports use a controller-scoped Python stage. CLI, scheduled inventory and Web plate entrypoints retain their existing authorization and result contracts.
 
-*Last modified: 2026-12-28 15:33:45*
+*Last modified: 2026-12-28 15:49:44*

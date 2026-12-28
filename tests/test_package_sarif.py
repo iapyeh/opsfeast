@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 
+from opsfeast import sarif as renderer
 from opsfeast.package_security import report, sarif
 from test_package_security import snapshot, vendor, AS_OF
 
@@ -52,6 +53,28 @@ class SarifTests(unittest.TestCase):
         self.assertEqual(run['properties']['omitted_findings'], 2)
         self.assertEqual(run['invocations'][0]['toolExecutionNotifications'][0]['level'], 'warning')
 
+    def test_shared_contract_preserves_final_decisions_and_identity(self):
+        import hashlib
+        data = fixture()
+        r = data['reports'][0]
+        affected = r['findings'][0]
+        r['findings'] = [dict(affected, status=status)
+                         for status in ('affected', 'fixed', 'not_affected', 'unknown')]
+        r['findings'][-1].update(advisory_id=None, uncertainty=['missing_feed'])
+        r.update(assessment_complete=False, finding_count=4,
+                 counts=dict(fixed=1, unknown=1, not_affected=1, affected=1))
+        doc = sarif.to_findings(data)
+        rows = doc['runs'][0]['evaluations']
+        self.assertEqual([e['status'] for e in rows], ['fail', 'pass', 'pass', 'unknown'])
+        self.assertEqual(rows[-1]['properties']['uncertainty'], ['missing_feed'])
+        self.assertEqual(rows[-1]['properties']['candidate_status'], 'affected')
+        self.assertEqual(rows[2]['properties']['status'], 'not_affected')
+        self.assertEqual(rows[0]['evidence'][0]['record_id'], 'package-security.json#/reports/0/findings/0')
+        result, = renderer.render(doc)['runs'][0]['results']
+        keys = ('host_id', 'package_kind', 'package', 'architecture', 'advisory_id')
+        original = json.dumps([affected[k] for k in keys], ensure_ascii=False)
+        self.assertEqual(result['partialFingerprints'], {'opsfeastPackage/v1': hashlib.sha256(original.encode()).hexdigest()})
+
     def test_invalid_input(self):
         data = fixture()
         for invalid in ({}, [], dict(data, reports=[]), dict(data, schema_version='9')):
@@ -69,6 +92,9 @@ class SarifTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             report.render(fixture(), root)
+            common = root / 'package-security.findings.json'
+            self.assertEqual(renderer.encode(json.loads(common.read_bytes())),
+                             (root / 'package-security.sarif').read_bytes())
             output = root / 'converted.sarif'
             src = root / 'package-security.json'
             def run():

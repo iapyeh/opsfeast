@@ -12,15 +12,15 @@ Version 0.3.0 consumes inventory 0.2.0 with [native platform details](../../../.
 Read [native vendor security](../../../../../docs/native-vendor-security.md) for automatic
 source selection, explicit official URLs/imports and unsupported predicates.
 
-See [SARIF 2.1.0 export](../../../../../docs/os-package-security.md#sarif-210) for the fourth artifact, Web download and offline conversion of existing JSON reports.
+See [SARIF 2.1.0 export](../../../../../docs/os-package-security.md#sarif-210) for Web download and offline conversion of existing JSON reports. The fifth artifact [package-security.findings.json](../../../../../docs/findings.md) carries all rule evaluations, including non-failures.
 
 ## Staged execution
 
-Version 0.3.2 declares one Python `execute` stage under
+Version 0.3.3 declares one Python `execute` stage under
 [staged Recipe execution 0.1.0](../../../../../docs/staged-recipe-execution.md).
 Normal CLI runs record one execution and river across the selected hosts.
 Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-12-28 15:33:45*
+*Last modified: 2026-12-28 15:49:44*
