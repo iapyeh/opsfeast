@@ -133,6 +133,11 @@ def check_access(config, host, timeout=30, session_class=None, *, inventory=Fals
                 report.update(status='success', reason_code=access.get('reason_code', 'access_verified'))
     except Exception as exc:
         report.update(status='failed', error_type=type(exc).__name__)
+        if not report['connected']:
+            from opsfeast import connection_error
+            category = connection_error(exc).get('reason')
+            if category:
+                report['connection_reason'] = category
         if isinstance(exc, RuntimeEnvironmentError):
             from host_runtime import diagnostic_error
             report['error'] = diagnostic_error(exc)
@@ -376,11 +381,13 @@ def check_host_accounts(config, host, timeout=30, session_class=None, *, progres
     return report
 
 
-def check_many(root, hosts, timeout=30, threads=1, session_class=None, *, progress=None, include_users=False, inventory=False):
+def check_many(root, hosts, timeout=30, threads=1, session_class=None, *, progress=None, include_users=False, inventory=False, config=None):
     from concurrent.futures import ThreadPoolExecutor
     from opsfeast import Validator
-    config = Validator(root)
-    config.load(config.root / 'hosts.yaml')
+    # Web passes the exact configuration snapshot reviewed before launch.
+    if config is None:
+        config = Validator(root)
+        config.load(config.root / 'hosts.yaml')
     config.check_connections()
     if any(host not in config.hosts for host in hosts):
         raise ConfigError('unknown access-check target')

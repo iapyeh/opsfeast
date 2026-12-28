@@ -96,6 +96,7 @@ def inspect(installation,*,profile):
         rows.append({'host_id':host_id,'source':config.sources[host_id].relative_to(selected.root).as_posix(),
             'parent_group':parent,'groups':list(dict.fromkeys(group_names(value.get('group',[]),'host group'))),
             'enabled':value.get('enabled',True),'label':value.get('label',''),'description':value.get('description',''),
+            'has_proxy_command':'proxy_command' in connection,
             'connection':safe,'advanced_connection':bool(set(connection)-CONNECTION_FIELDS) or ('via' in connection and 'via' not in safe),
             'login_user':login,'users':[{'name':name,'sudo':settings.get('sudo',True),'has_password':'password' in settings} for name,settings in value.get('users',{}).items()],
             'recipe_references':list(value.get('recipes',{})) if isinstance(value.get('recipes',{}),dict) else [],

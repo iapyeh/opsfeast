@@ -3,6 +3,15 @@ name: opsfeast-hosts
 description: Maintain OpsFeast hosts.yaml and profiles, initialize host platform facts, and diagnose connections or configured su/sudo access when requested. Use for host-specific questions and evidence lookup, host configuration, Python configuration loading and diagnostics; recipe authoring belongs to opsfeast-recipes.
 ---
 
+For a human-run [connection and privilege check](../../docs/web-hosts.md#connection-and-privilege-checks),
+open `/hosts?view=access`. Review enabled hosts, a group or an explicit list before
+confirming login, su and sudo. The page shows the latest in-memory result and
+eligible UID 0 paths. It never starts a check on open. A successful account
+outside the collector's candidate set does not establish root readiness.
+For authorized agent execution, use `python -B tools/opsfeast.py check-access --all --profile NAME --json --quiet`
+or narrow the selector. Web 0.1.0 is for signed-in humans. Review cleanup and
+unknown outcomes before repeating a check. Configuration review alone grants no connections.
+
 For [single-file host transfer 0.1.0](../../docs/web-hosts.md#single-file-host-transfer-010), link the administrator to **主機與群組 → 匯入／匯出** on /hosts. Explain scope, conflict handling, backup and Secret conversion. Ask the human to review changes and enter credentials in Web. Never collect the file or password in chat.
 
 For [Secrets management 0.1.0](../../docs/web-hosts.md#manage-host-secrets-010), link the human to `/hosts?view=secrets` on the running origin. Confirm the default Profile and explain per-action administrator verification. Let the human enter, reveal or copy passwords privately. Do not capture the dialog, inspect the clipboard or submit secrets through agent tools. Ask for the non-sensitive outcome only. On uncertain writes, check metadata before any repeat. A passing integrity check does not verify remote access.
@@ -450,4 +459,4 @@ missing/failed/unparsed/ambiguous/stale evidence stays unknown. Inspect stage,
 retention and linked report receipts. No host execution or remediation follows
 from source inspection, download or offline reporting.
 
-*Last modified: 2026-12-21 15:50:29*
+*Last modified: 2026-12-28 12:15:50*

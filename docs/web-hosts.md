@@ -10,6 +10,68 @@ addresses and notes case-insensitively; group selection uses exact catalog IDs. 
 new implicit groups, preserving ordered membership. The enclosing group of a
 bulk host remains its first membership under the canonical loader rules.
 
+## Connection and privilege checks
+
+Open **主機管理 → 連線與權限檢查** at `/hosts?view=access`. The initial view reads
+the default Profile and its latest in-memory check without contacting targets.
+Select all enabled hosts, a group, or individual checkboxes. Review the exact
+host IDs and declared accounts. Disabled hosts are always excluded. Selection
+is independent of filters on the host management list.
+
+For example, ask your agent “Show me where I can check the staging group's
+login and sudo access before collecting inventory. Do not connect yet.”
+Review the scope and choose **開始檢查** only when ready. Confirming starts real
+connections, possibly through configured proxies and jumps. Authentication
+can generate audit records or trigger lockouts. Up to four hosts run concurrently
+with a 30-second operation timeout. No Recipe, inventory, or host initialization
+runs. No password, raw command output or transport exception text is displayed.
+
+The Web worker shares [check-access](inventory-access.md#check-access-without-collection)
+and its per-account summary. It verifies the connection and login identity,
+tests enabled login sudo, then independently checks su and enabled sudo for
+other declared accounts. Open **查看明細** for reasons and any identity restoration
+or cleanup failures. A disabled test is distinct from a failed or skipped test.
+A completed batch may contain failed hosts. An interrupted check leaves
+unfinished hosts unknown. Resolve uncertain effects before a new attempt.
+
+**採集 root** shows a verified UID 0 path among the
+[eligible collection candidates](inventory-access.md#inventory-account-selection).
+Another declared account may fail while a usable path exists. Conversely,
+a later account's successful sudo cannot establish collection readiness.
+Unverified means insufficient evidence. The diagnostic does not prove a
+particular command, shell transport or future Recipe will succeed.
+
+Leaving the page does not cancel work. Reopen it to check progress before
+retrying. Only the latest check per Profile and management root lives in the
+server process. Starting another check replaces it. Restarting Web clears it.
+Refresh the page after host edits. Results from an earlier revision are historical.
+
+### Web access API 0.1.0
+
+Both routes require a signed-in human administrator and same-origin checks.
+A bearer credential cannot start or read a check. Agents with separate operational
+authorization should use `python -B tools/opsfeast.py check-access --group staging --profile main --json --quiet`.
+
+- `GET /api/v1/hosts/access?profile=main` returns `{"run":null}` or the current run.
+- `POST /api/v1/hosts/access` expects a JSON object such as
+  `{"profile":"main","hosts":["web-01"],"expected_revision":"REVISION","previous_id":null,"confirm":true}`.
+  Use the revision from `GET /api/v1/hosts?profile=main` and the last run ID if present.
+  The service checks the explicit host list and uses the reviewed configuration snapshot.
+  A stale revision, overlapping run or superseded ID returns 409. Invalid or disabled
+  targets return 422. Never retry a lost response automatically.
+- HTTP 202 returns a run with id, profile, revision, started_at, status and hosts
+  keyed by ID. Poll GET while running. Terminal states are complete and error,
+  with finished_at. Host states are pending, running, success, failed, skipped
+  or unknown. Completed rows contain login, reason, tests and a nullable root
+  path with user and via. Test rows contain test, user, status and reason_code.
+
+The [API tests](../tests/test_host_access_web.py) use synthetic sessions.
+For an isolated browser check, launch
+`PYTHONPATH=.:tests .venv/bin/python -B tests/browser/host_access_fixture.py /tmp/access-test.json`
+with a new metadata filename and run
+`node tests/browser/host_access_smoke.mjs /path/to/chrome /tmp/access-test.json`.
+Stop the fixture afterward. These checks do not establish native SSH or PAM behavior.
+
 ## Single-file host transfer 0.1.0
 
 Open **主機與群組 → 匯入／匯出** on the running Web origin. Confirm the
@@ -547,4 +609,4 @@ later removed. Viewing history does not verify the host's present health.
 
 The host detail now includes a **主機筆記** tab with real shared profile-local notes, search, add/edit and confirmed delete. See [host notes 0.1.0](host-notes.md) for UUID/source/timestamp, CLI/API, concurrency and merge semantics. These notes are independent of configuration backups and preserved Vault README files.
 
-*Last modified: 2026-12-21 15:48:59*
+*Last modified: 2026-12-28 12:15:50*

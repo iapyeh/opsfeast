@@ -1,3 +1,9 @@
+For a human-run [connection and privilege check](web-hosts.md#connection-and-privilege-checks),
+open `/hosts?view=access`. Review enabled hosts, a group or an explicit list before
+confirming login, su and sudo. The page shows the latest in-memory result and
+eligible UID 0 paths. It never starts a check on open. A successful account
+outside the collector's candidate set does not establish root readiness.
+
 For [bundled collection accounts](recipe-results-and-accounts.md#bundled-collection-accounts), review possible su/sudo before execution. Host-wide queries prefer verified UID 0. Check actual actor evidence and gaps even when the command succeeds.
 
 For proactive use from another project, start with the
@@ -1123,4 +1129,4 @@ exclude these operations. Web, CLI and staged Agent runs use the same exact-ID r
 [CLI failure contract](cli.md#recipe-host-restrictions). No Recipe-side import
 is required. The checkout validator is internal.
 
-*Last modified: 2026-12-28 09:28:47*
+*Last modified: 2026-12-28 12:15:50*

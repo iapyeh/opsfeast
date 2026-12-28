@@ -356,6 +356,12 @@ Non-TTY stdout remains JSON. A positional-host-only invocation retains the exist
 
 For local SSHScript runtime failures, diagnostics now include the interpreter, required/import/distribution versions, metadata locations, a stable reason and repair commands without requiring debug flags. `RuntimeEnvironmentError` remains a `ConfigError` subclass; duplicate metadata fails before Session creation even if the selected versions match. See [environment diagnosis, JSON fields, TUI views and repair](runtime-troubleshooting.md). Other exception messages remain filtered.
 
+For a human-run [connection and privilege check](web-hosts.md#connection-and-privilege-checks),
+open `/hosts?view=access`. Review enabled hosts, a group or an explicit list before
+confirming login, su and sudo. The page shows the latest in-memory result and
+eligible UID 0 paths. It never starts a check on open. A successful account
+outside the collector's candidate set does not establish root readiness.
+
 ### Connection diagnostics and options
 
 All host-test/init commands accept `--timeout SECONDS`, default 30, a positive finite number. It bounds connection stages/commands and authenticated entry/exit where applicable, **not the complete run**. SSHScript base-shell/capability setup and recovery have separate contract limits.
@@ -1206,4 +1212,4 @@ Explicit hosts cannot override this restriction. `recipes execution begin`
 checks before creating a river. Check the Profile and narrow the selection
 within authorization before retrying. Keep Agent launch and review steps.
 
-*Last modified: 2026-12-28 09:26:20*
+*Last modified: 2026-12-28 12:15:50*

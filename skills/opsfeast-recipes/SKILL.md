@@ -3,6 +3,15 @@ name: opsfeast-recipes
 description: Help OpsFeast users discover, run, author and share operation/report recipes, and review third-party candidates before authorized installation. Use for turning interactive discovery into repeatable recipe/config/retention/consumer workflows, recipe discovery, existing tool/module reuse, tool selection, platform implementation authoring and authorized inventory/Python-session execution; prefer SSHScript when suitable while supporting other tools.
 ---
 
+For a human-run [connection and privilege check](../../docs/web-hosts.md#connection-and-privilege-checks),
+open `/hosts?view=access`. Review enabled hosts, a group or an explicit list before
+confirming login, su and sudo. The page shows the latest in-memory result and
+eligible UID 0 paths. It never starts a check on open. A successful account
+outside the collector's candidate set does not establish root readiness.
+The administrator-only Web check 0.1.0 is independent of Recipe execution.
+For separately authorized diagnostics use `python -B tools/opsfeast.py check-access --host HOST --profile NAME --json --quiet`.
+Do not embed repeated access checks in collectors. Use the runner's verified actor.
+
 For [bundled collection accounts](../../docs/recipe-results-and-accounts.md#bundled-collection-accounts), review possible su/sudo before execution. Host-wide queries prefer verified UID 0. Check actual actor evidence and gaps even when the command succeeds.
 Inspect `permissions.collection` and resolved execution settings before running.
 For example, inspect `system/network/inventory/firewall-policy` with
@@ -1172,4 +1181,4 @@ versions/fingerprints require fresh review of stale previews and saved invocatio
 `progress`, `finish` and `recipes run --execution-id` as shown in the
 contract. Use the existing typed workflow and host/session helpers for I/O.
 
-*Last modified: 2026-12-28 09:26:20*
+*Last modified: 2026-12-28 12:15:50*

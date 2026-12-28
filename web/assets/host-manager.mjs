@@ -51,6 +51,10 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
       return await mountSecrets(root,{profile,e,setBreadcrumb,request});
     }
     snapshot=await request('/api/v1/hosts?'+new URLSearchParams({profile}));
+    if(query.get('view')==='access'&&!query.has('host')){
+      const {mountAccess}=await import('./host-access.mjs');
+      return await mountAccess(root,{snapshot,profile,e,request,setBreadcrumb,back:listUrl(),title:l.title});
+    }
     if(query.get('new')==='1')renderEditor(null);
     else if(query.has('host'))renderDetail();
     else renderList();
@@ -61,7 +65,7 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
     setBreadcrumb([{label:l.title}]);
     const enabled=snapshot.hosts.filter(host=>host.enabled).length;
     const saved=snapshot.hosts.filter(host=>host.reference_ips.status==='known').length;
-    root.innerHTML=`<div class="page-heading host-page-heading"><div><h1>${e(l.title)}</h1><p class="intro">${e(l.listIntro)}</p></div><div class="secret-actions">${transferMenu}<a class="button" href="/hosts?view=secrets">Secrets 密碼管理</a><a class="button primary host-add" href="${e(listUrl()+'&new=1')}"><span aria-hidden="true">＋</span>${e(l.add)}</a></div></div><section class="host-metrics" aria-label="${e(l.configurationSummary)}">${[[l.totalHosts,snapshot.hosts.length,l.totalHint],[l.enabledState,enabled,l.enabledHint],[l.savedIpHosts,saved,l.savedHint]].map(([title,count,hint])=>`<article><span>${e(title)}</span><strong>${count}</strong><small>${e(hint)}</small></article>`).join('')}</section><details id="convert-secrets" class="panel host-secret-panel"><summary>將明文密碼轉為 Secret</summary>
+    root.innerHTML=`<div class="page-heading host-page-heading"><div><h1>${e(l.title)}</h1><p class="intro">${e(l.listIntro)}</p></div><div class="secret-actions">${transferMenu}<a class="button" href="${e(listUrl())}&amp;view=access">連線與權限檢查</a><a class="button" href="/hosts?view=secrets">Secrets 密碼管理</a><a class="button primary host-add" href="${e(listUrl()+'&new=1')}"><span aria-hidden="true">＋</span>${e(l.add)}</a></div></div><section class="host-metrics" aria-label="${e(l.configurationSummary)}">${[[l.totalHosts,snapshot.hosts.length,l.totalHint],[l.enabledState,enabled,l.enabledHint],[l.savedIpHosts,saved,l.savedHint]].map(([title,count,hint])=>`<article><span>${e(title)}</span><strong>${count}</strong><small>${e(hint)}</small></article>`).join('')}</section><details id="convert-secrets" class="panel host-secret-panel"><summary>將明文密碼轉為 Secret</summary>
       <p>檢查目前 Profile「${e(profile)}」的 hosts.yaml 和引用檔，包含帳號密碼與 su、sudo 密碼。預覽不會修改檔案或連線。</p>
       <button type="button" class="button" id="secret-preview">預覽轉換</button>
       <div id="secret-plan" aria-live="polite"></div></details><section class="panel host-list-panel"><div class="host-list-heading"><div><h2>${e(l.listTitle)}</h2><p>${e(l.intro)}</p></div></div><div class="host-filters"><label class="host-search" for="host-filter">${e(l.search)}<input type="search" id="host-filter" placeholder="${e(l.searchHint)}" aria-controls="managed-host-list" autocomplete="off"></label><label for="host-group-filter">${e(l.groupFilter)}<select id="host-group-filter"><option value="">${e(l.allGroups)}</option>${snapshot.groups.map(item=>option(item.id,item.label,false)).join('')}</select></label><label for="host-state-filter">${e(l.configuration)}<select id="host-state-filter"><option value="">${e(l.allStates)}</option>${option('enabled',l.enabledState,false)}${option('disabled',l.disabled,false)}</select></label><button class="button host-clear" id="host-clear" type="button">${e(l.clearFilters)}</button></div><p id="host-filter-count" class="host-filter-count" role="status" aria-atomic="true"></p><div id="managed-host-list"></div></section><p class="host-evidence-note">${e(l.evidenceNote)}</p>`;

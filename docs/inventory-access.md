@@ -147,6 +147,14 @@ account. Both preflight and collection verify each nested parent after context e
 a working original SSH channel does not prove recovery of an inner su console. Raw errors preserve IdentityProbeError.reason_code and the summary names the
 identity failure, rather than only reporting a generic collection error.
 
+## Diagnose from Web
+
+For a human-run [connection and privilege check](web-hosts.md#connection-and-privilege-checks),
+open `/hosts?view=access`. Review enabled hosts, a group or an explicit list before
+confirming login, su and sudo. The page shows the latest in-memory result and
+eligible UID 0 paths. It never starts a check on open. A successful account
+outside the collector's candidate set does not establish root readiness.
+
 ## Check access without collection
 
 ```sh
@@ -343,4 +351,4 @@ was performed. Existing data schemas and dependency settings need no update beca
 the API addition reuses existing contracts and SSHScript 5.0.0. Human/agent docs,
 capability routing and public reproducible tests are included in this delivery.
 
-*Last modified: 2026-12-28 09:26:20*
+*Last modified: 2026-12-28 12:15:50*

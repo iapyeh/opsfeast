@@ -50,7 +50,7 @@ def create_app(installation=None, *, data_root=None, agent_token=None, edit_toke
         response = await call_next(request)
         widget_styles = ''
         uses_widgets = (
-            (request.url.path == '/hosts' and request.query_params.get('view') == 'profiling')
+            (request.url.path == '/hosts' and request.query_params.get('view') in ('profiling', 'access'))
             or (request.url.path == '/logs' and not request.query_params.get('result'))
         )
         if uses_widgets and response.status_code == 200:
@@ -180,6 +180,9 @@ def create_app(installation=None, *, data_root=None, agent_token=None, edit_toke
     from .secrets_api import install as install_secrets
     install_secrets(app, product=product, root=root, require_admin=require_admin,
                     human_authenticated=human_authenticated, json_body=json_body)
+    from .access_api import install as install_access
+    install_access(app, product=product, human_authenticated=human_authenticated,
+                   require_admin=require_admin, json_body=json_body)
     from .host_api import install as install_hosts
     install_hosts(app,product=product,human_authenticated=human_authenticated,require_admin=require_admin,json_body=json_body)
 

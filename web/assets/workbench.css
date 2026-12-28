@@ -2085,3 +2085,27 @@ main :is(.profile-import,#execution-settings-form) > label {
 #transfer-preview:not(:empty) { background:var(--ui-subtle); border-left:3px solid var(--ui-accent); padding:12px; }
 #transfer-preview h3 { margin:0; }
 #transfer-preview ul { max-height:10rem; overflow:auto; }
+
+/* Host access checks */
+.access-page {display:grid;gap:20px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.access-page .panel {min-width:0;margin:0}
+.access-page fieldset {border:0;padding:0;margin:0;min-width:0}
+.access-page [hidden] {display:none!important}
+.access-page .access-modes,#access-manual {display:flex;flex-wrap:wrap;gap:10px 22px;margin-block:16px}
+.access-page .access-modes label,#access-manual label {display:flex;gap:8px;align-items:center;min-height:32px}
+.access-page input:is([type=radio],[type=checkbox]) {width:18px;height:18px;margin:0;flex-shrink:0;accent-color:var(--host-accent)}
+#access-group-label {display:grid;gap:6px;max-width:26rem;margin-bottom:16px}
+#access-group {width:100%;min-width:0;padding:8px;border:1px solid var(--host-control-border)}
+#access-manual,#access-targets ul {max-height:16rem;overflow:auto}
+#access-targets summary,.access-open {color:var(--host-accent);cursor:pointer;font-weight:600}
+.access-open {background:none;border:0;text-decoration:underline;padding:4px}
+.access-page article {padding:14px 0;border-top:1px solid var(--host-border)}
+.access-page article h3,.access-page article p {margin:0 0 6px}
+#access-detail:not(:empty) {margin-block:18px;padding:12px;border-left:4px solid var(--host-accent)}
+.access-scroll {overflow:auto}
+.access-scroll table {width:100%;border-collapse:collapse;text-align:left}
+.access-scroll td,.access-scroll th {padding:9px 6px;border-bottom:1px solid var(--host-border)}
+.access-scroll th {min-width:4em}
+.access-page [data-state=failed],#access-error {color:var(--ui-danger,#a32222);font-weight:700}
+.access-page [data-state=success] {color:var(--ui-success,#136245)}
+#access-error:empty {display:none}
