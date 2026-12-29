@@ -11,6 +11,7 @@ BUNDLE_TAGS = {
     'feast/report/package-security': (
         ('system-platform',), ('check', 'report'), ('packages', 'vulnerabilities'),
     ),
+    'feast/report/operational-health': (('data', 'storage', 'hardware'), ('check', 'report'), ('status', 'retained-observations')),
     'feast/report/retention-summary': (
         (), ('report',), ('retained-observations',),
     ),

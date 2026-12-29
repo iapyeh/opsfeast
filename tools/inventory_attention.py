@@ -31,6 +31,15 @@ def resolve(value):
     return result
 
 
+def threshold_level(name, value, limits):
+    """Compare a valid scalar with the resolved policy shared by Vault and reports."""
+    for level in ('critical', 'warning'):
+        bound = limits[name][level]
+        if (value <= bound if name == 'memory_available_percent' else value >= bound):
+            return level
+    return None
+
+
 def evaluate(record, policy=None):
     """Preview thresholds over latest available observations; no live health claim.
 
@@ -76,25 +85,29 @@ def evaluate(record, policy=None):
     if filesystems:
         assessed.append('filesystem capacity')
     for sample in filesystems:
-        if sample['value'] >= limits['filesystem_used_percent']['warning']:
+        level = threshold_level('filesystem_used_percent', sample['value'], limits)
+        if level:
             flag('Filesystem ' + str(sample['keys'].get('mountpoint') or sample['keys'].get('name') or '(unnamed)') +
-                 ' reported ' + format(sample['value'], '.6g') + '% used (thresholds: ' + thresholds('filesystem_used_percent', '%') + ').' , sample, sample['value'] >= limits['filesystem_used_percent']['critical'])
+                 ' reported ' + format(sample['value'], '.6g') + '% used (thresholds: ' + thresholds('filesystem_used_percent', '%') + ').' , sample, level == 'critical')
     cpu = latest.get('metrics.cpu_utilization_percent')
     if cpu and 0 <= cpu['value'] <= 100:
         assessed.append('CPU utilization')
-        if cpu['value'] >= limits['cpu_utilization_percent']['warning']:
-            flag('CPU utilization reported ' + format(cpu['value'], '.6g') + '% (thresholds: ' + thresholds('cpu_utilization_percent', '%') + ').' , cpu, cpu['value'] >= limits['cpu_utilization_percent']['critical'])
+        level = threshold_level('cpu_utilization_percent', cpu['value'], limits)
+        if level:
+            flag('CPU utilization reported ' + format(cpu['value'], '.6g') + '% (thresholds: ' + thresholds('cpu_utilization_percent', '%') + ').' , cpu, level == 'critical')
     load, cores = latest.get('metrics.load_5m'), latest.get('hardware.logical_cpus')
     if load and cores and load['value'] >= 0 and cores['value'] > 0:
         assessed.append('5-minute load')
-        if load['value'] / cores['value'] >= limits['load_5m_per_cpu']['warning']:
+        level = threshold_level('load_5m_per_cpu', load['value'] / cores['value'], limits)
+        if level:
             flag('5-minute load ' + format(load['value'], '.6g') + ' compared with the reported ' + format(cores['value'], '.6g') +
-                 ' logical CPUs (load per CPU ' + format(load['value'] / cores['value'], '.6g') + '; thresholds: ' + thresholds('load_5m_per_cpu') + '). This does not identify CPU versus I/O pressure.', load, load['value'] / cores['value'] >= limits['load_5m_per_cpu']['critical'], baseline=cores)
+                 ' logical CPUs (load per CPU ' + format(load['value'] / cores['value'], '.6g') + '; thresholds: ' + thresholds('load_5m_per_cpu') + '). This does not identify CPU versus I/O pressure.', load, level == 'critical', baseline=cores)
     available, total = latest.get('metrics.memory_available_bytes'), latest.get('hardware.memory_total_bytes')
     if available and total and total['value'] > 0 and 0 <= available['value'] <= total['value']:
         assessed.append('memory headroom')
         ratio = available['value'] / total['value'] * 100
-        if ratio <= limits['memory_available_percent']['warning']:
+        level = threshold_level('memory_available_percent', ratio, limits)
+        if level:
             flag('Available memory reported ' + format(ratio, '.3g') + '% of the reported total (thresholds: ' + thresholds('memory_available_percent', '%') + ').' ,
-                 available, ratio <= limits['memory_available_percent']['critical'], baseline=total)
+                 available, level == 'critical', baseline=total)
     return {'policy': policy, 'findings': flags, 'assessed': assessed, 'disabled': False}

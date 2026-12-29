@@ -115,7 +115,10 @@ decode = findings.decode
 
 def download(content):
     """Build an in-memory attachment and a non-identifying Web summary."""
-    data = decode(content)
+    return download_report(decode(content))
+
+
+def download_report(data):
     output = encode(data)
     reports = data['reports']
     return output, {

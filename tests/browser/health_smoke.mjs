@@ -1,0 +1,35 @@
+import {runBrowser} from './synthetic_chrome.mjs';
+import assert from 'node:assert/strict';
+await runBrowser(async ({send,sessionId,evaluate,wait,navigate})=>{
+  const size=width=>send('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false},sessionId);
+  await size(1440);
+  await navigate('/login');
+  assert.equal(await evaluate(`fetch('/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'test-owner',password:'synthetic-browser-test'})}).then(r=>r.status)`),200);
+  await navigate('/sarif');
+  await wait('document.querySelector("#health button")');
+  await evaluate(`document.querySelectorAll('#health [name=recipe]').forEach(c=>c.checked=c.value.endsWith('storage-capacity'));const scope=document.querySelector('#health-scope');scope.value='groups';scope.dispatchEvent(new Event('change'))`);
+  await wait('document.querySelector("#health [name=target]")');
+  await evaluate(`document.querySelector('#health [name=target]').click();window.confirm=()=>true;document.querySelector('#health button').click()`);
+  await wait(`document.querySelector('#health [role=alert]').innerText||document.querySelector('#health [role=status]').innerText.includes('筆觀測')`);
+  const info=await evaluate('document.querySelector("#health").innerText');
+  assert.match(info,/異常 1/);
+  await size(390);
+  assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
+  const result=await evaluate(`(async()=>{
+    const links=document.querySelectorAll('#health a[download]');
+    const log=await (await fetch(links[0].href)).json();
+    const body=await (await fetch(links[1].href)).blob();
+    const response=await fetch('/api/v1/reports/sarif',{method:'POST',headers:{'Content-Type':'application/json'},body});
+    return [log.runs[0].results[0].ruleId,response.status,JSON.stringify(log)===JSON.stringify(await response.json())];
+  })()`);
+  assert.deepEqual(result,['OPS-FS-001',200,true]);
+  await navigate('/recipes?recipe=system%2Finventory%2Fstorage-capacity');
+  const url=await wait(`document.querySelector('.recipe-saved-record a[href^="/sarif?"]')?.href`);
+  await send("Page.navigate",{url},sessionId);
+  await wait(`document.querySelector('#health-record p')?.textContent.includes('node')`);
+  assert.ok(await evaluate('document.querySelector("#health-filters").hidden'));
+  await evaluate(`window.confirm=()=>true;document.querySelector('#health button').click()`);
+  await wait(`document.querySelector('#health [role=status]').innerText.includes('異常 1')`);
+  assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
+  console.log('Operational health desktop, mobile, pinned observation and SARIF round-trip passed');
+});

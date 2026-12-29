@@ -113,4 +113,13 @@ Web plates retain their own shared execution, including grouped routine workers.
 Recipe scope, permissions, result/retention schemas and native verification limits
 are unchanged. Earlier saved results are preserved; no migration or replay occurs.
 
-*Last modified: 2026-11-18 15:56:07*
+
+
+## Export Findings and SARIF
+
+For an offline assessment of the saved observation, open **SARIF 弱點與維運報告**
+or select `{"recipes":["system/storage/inventory/disks-raid"]}` as the variables file for
+[Operational Health 0.1.0](../../../../feast/report/operational-health/README.md). The collector keeps its original output.
+Review the source time and coverage before using the report. No repeat collection is needed.
+
+*Last modified: 2026-12-29 09:31:07*

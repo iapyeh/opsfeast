@@ -139,17 +139,19 @@ def create_app(installation=None, *, data_root=None, agent_token=None, edit_toke
     async def sarif_download(request: Request):
         from fastapi.responses import Response
         from starlette.concurrency import run_in_threadpool
-        from opsfeast.package_security import sarif
+        from opsfeast import sarif
+        from .sarif_download import download
         from opsfeast.report_view import MAX_BYTES
         require_admin(request)
         if request.headers.get('content-type', '').split(';')[0] != 'application/json':
             raise HTTPException(415, 'json_required')
         content = await bounded_body(request, MAX_BYTES)
         try:
-            output, headers = await run_in_threadpool(sarif.download, content)
-        except (ValueError, TypeError, RecursionError):
-            raise HTTPException(422, 'invalid_package_security_report') from None
-        headers['Content-Disposition'] = 'attachment; filename="package-security.sarif"'
+            output, headers = await run_in_threadpool(download, content)
+        except (ValueError, TypeError, RecursionError, OverflowError):
+            raise HTTPException(422, 'invalid_sarif_input') from None
+        filename = 'findings.sarif' if headers.get('X-Sarif-Source') else 'package-security.sarif'
+        headers['Content-Disposition'] = f'attachment; filename="{filename}"'
         return Response(output, media_type=sarif.MEDIA_TYPE, headers=headers)
 
     async def landing(request: Request):

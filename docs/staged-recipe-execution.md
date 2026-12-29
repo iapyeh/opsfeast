@@ -91,7 +91,7 @@ stage orchestration.
 
 ## CLI, inventory scheduling and activity
 
-All 28 bundled Recipes declare staged execution. Host operations, the eleven
+All 29 bundled Recipes declare staged execution. Host operations, the eleven
 Inventory children and Overview use one Python stage while retaining their existing
 runner contracts. The stage coordinates lifecycle and evidence; it does not replace
 Core Recipe scopes, routine permission phases, selectors or retention schemas.
@@ -104,7 +104,7 @@ and unsaved queries do not create executions.
 
 ### Offline reports
 
-The three bundled `python-report` Recipes use one Python stage. `run_report` and
+The four bundled `python-report` Recipes use one Python stage. `run_report` and
 `recipes run REPORT` create it automatically with `scope: controller`, no host
 targets and `trigger: report`. No SSHScript session or live Web service is required.
 The Console session is labelled as controller work, without inventing a host.
@@ -211,4 +211,4 @@ exclusive claims, changed bindings, sequential Agent/Agent/Python/Agent
 handoff and live-to-history activity links. They do not run billing, contact
 managed hosts or send email.
 
-*Last modified: 2026-11-24 16:00:41*
+*Last modified: 2026-12-29 09:31:07*

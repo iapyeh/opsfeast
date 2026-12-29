@@ -9,6 +9,9 @@ export function renderReportList(data,{e,profile}) {
 export function renderReport(report,{e,profile,artifact}) {
  const meta=report.artifacts.find(a=>a.path===artifact)||(!artifact?report.artifacts[0]:null);
  let html=`<a href="${e(url('/recipe-plate',{profile}))}">← ${e(c.back)}</a><div class="page-heading"><div><h1>${e(c.title)}</h1><p>${e(report.recipe_reference)}</p><p>${e(c.status)}：${e(c.states[report.status]||report.status)} · ${e(c.generated)}：${e(time(report.completed_at||report.started_at))}</p></div></div><p class="field-hint">${e(c.verified)}</p><div class="recipe-actions">${report.artifacts.map(a=>`<a class="button" href="${e(url('/recipe-plate',{profile,report:report.result_id,artifact:a.path}))}">${e(a.title||a.path)} · ${e(a.path)}</a>`).join('')}</div>`;
+ if(report.artifacts.some(a=>a.path==='operational-health.sarif')){
+   html+=`<p><a class="button primary" href="${e(artifactUrl(profile,report.result_id,'operational-health.sarif','download'))}">下載 SARIF 2.1.0</a></p>`;
+ }
  if(report.artifacts.some(a=>a.path==='package-security.json')){
    const ready=report.artifacts.some(a=>a.path==='package-security.sarif');
    const href=ready?artifactUrl(profile,report.result_id,'package-security.sarif','download'):url('/sarif',{profile,report:report.result_id});

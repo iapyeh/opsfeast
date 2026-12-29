@@ -45,6 +45,7 @@ BUNDLED = {
     'system/inventory/storage-capacity': ('inventory-storage-capacity', '0.1.4'),
     'system/inventory/storage-layout': ('inventory-storage-layout', '0.1.5'),
     'feast/report/execution-summary': ('report-summary', '0.1.4'),
+    'feast/report/operational-health': ('operational-health-report', '0.1.0'),
     'feast/report/retention-summary': ('report-retention', '0.1.1'),
 }
 

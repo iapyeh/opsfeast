@@ -1,6 +1,6 @@
 # Find, run and reuse recipes and reports
 
-The three bundled offline reports now use [staged execution](staged-recipe-execution.md#offline-reports): one controller-scoped Python stage without hosts. Their normal result JSON adds execution_id, execution_status and river; artifacts remain in their original report directory. Report Agent/multiple stages and --execution-id are unsupported. Existing saved invocations must be reviewed against changed Recipe versions/fingerprints.
+The four bundled offline reports now use [staged execution](staged-recipe-execution.md#offline-reports): one controller-scoped Python stage without hosts. Their normal result JSON adds execution_id, execution_status and river; artifacts remain in their original report directory. Report Agent/multiple stages and --execution-id are unsupported. Existing saved invocations must be reviewed against changed Recipe versions/fingerprints.
 
 [Recipe definition authoring 0.1.0](recipe-definition-authoring.md) use ordinary descriptors with stable, automatically refreshed Web detail pages during conversational authoring. Empty execution declarations remain non-runnable; the same service also updates executable definitions. Existing execution and packaging contracts remain authoritative.
 
@@ -55,12 +55,21 @@ Offline reports use runner.contract python-report 0.1.0 and do not accept host/g
 
 ## Offline report contract
 
+For [Operational Health 0.1.0](../recipes/feast/report/operational-health/README.md), use
+`python -B tools/opsfeast.py recipes run feast/report/operational-health --profile main --json`
+or open `/sarif`. This writes new reports for retained MySQL replication, disk/RAID,
+filesystem and resource observations without connecting. Use `--vars-file selection.json`
+for hosts, groups, recipes, record_ids, as_of and attention. Inspect gaps and incomplete
+runs separately from violations. Keep original evidence private and never refresh it
+on report-only authorization.
+
 Descriptor 0.3.0 accepts runner `{contract: python-report, version: 0.1.0, entrypoint: main.py}`. Other validation rules are shared with [Python-session recipes](recipe-execution.md#descriptor-030-and-python-session-010): literal VERSION must match recipe version, declared input definitions/defaults are validated, entrypoint/helpers stay inside their recipe, and output.schema_version versions recipe-owned data. Metadata/entrypoint inspection reports valid-python-report or invalid-python-report. The report has a synchronous `execute(*, context, timeout)` interface and no Session argument:
 
 ```python
 VERSION = "1.0.0"
 
 def execute(*, context, timeout):
+    # context.groups: current group IDs mapped to tuples of member host IDs
     # context.vars: independent typed parameters
     # context.inputs: selected JSON objects, already loaded
     # context.artifact_dir: this run's new private artifact directory
@@ -238,4 +247,4 @@ missing/failed/unparsed/ambiguous/stale evidence stays unknown. Inspect stage,
 retention and linked report receipts. No host execution or remediation follows
 from source inspection, download or offline reporting.
 
-*Last modified: 2026-11-18 15:56:07*
+*Last modified: 2026-12-29 09:31:07*

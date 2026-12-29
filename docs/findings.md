@@ -110,6 +110,27 @@ runner status, collection, cleanup, retention and content receipts independent.
   is `opsfeastFinding/v1`. Producers with an established identity may declare
   their stable key on the run.
 
+## Operational Health
+
+For [Operational Health 0.1.0](../recipes/feast/report/operational-health/README.md), use
+`python -B tools/opsfeast.py recipes run feast/report/operational-health --profile main --json`
+or open `/sarif`. This writes new reports for retained MySQL replication, disk/RAID,
+filesystem and resource observations without connecting. Use `--vars-file selection.json`
+for hosts, groups, recipes, record_ids, as_of and attention. Inspect gaps and incomplete
+runs separately from violations. Keep original evidence private and never refresh it
+on report-only authorization.
+
+The checkout API `from opsfeast.operational_health import generate` accepts
+validated retention envelopes. For example, use
+`generate(records, recipes=["system/inventory/storage-capacity"])` and
+`sarif.encode(document)`. Add new producers with their own contract/version
+checks and target/evidence mapping. Never parse Alert display text.
+The authenticated same-origin `POST /api/v1/reports/sarif` also accepts a
+Findings document as JSON up to 16 MiB. It validates fingerprints and returns
+`findings.sarif` with X-Sarif-Source set to findings, plus Runs, Incomplete,
+Affected (failed evaluations), Unknown, Errors and Omitted counts.
+Invalid input returns HTTP 422. The summary JSON is not a Findings document.
+
 ## Package Security mapping
 
 Recipe 0.3.3 adapts the saved final vendor decision. Affected maps to fail.
@@ -130,4 +151,4 @@ Package Security JSON. Use the shared CLI for Findings documents. Synthetic
 [contract tests](../tests/test_findings.py) and [package tests](../tests/test_package_sarif.py)
 do not certify third-party SARIF viewer behavior.
 
-*Last modified: 2026-12-28 15:49:44*
+*Last modified: 2026-12-29 09:31:07*

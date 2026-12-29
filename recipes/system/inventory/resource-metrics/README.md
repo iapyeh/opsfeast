@@ -115,4 +115,13 @@ are unchanged. Earlier saved results are preserved; no migration or replay occur
 
 Load comes from the 1/5/15-minute unnormalized `vm.loadavg` values. CPU busy percentage uses the second `top` sample. `iostat -Id -c 1` supplies cumulative disk transfers and rounded MiB across reads and writes. `netstat -ibdn` supplies one link row per interface for cumulative bytes, errors and transmit queue drops. Receive discards, available memory and PSI remain unavailable from these probes.
 
-*Last modified: 2026-12-28 09:26:20*
+
+
+## Export Findings and SARIF
+
+For an offline assessment of the saved observation, open **SARIF 弱點與維運報告**
+or select `{"recipes":["system/inventory/resource-metrics"]}` as the variables file for
+[Operational Health 0.1.0](../../../feast/report/operational-health/README.md). The collector keeps its original output.
+Review the source time and coverage before using the report. No repeat collection is needed.
+
+*Last modified: 2026-12-29 09:31:07*

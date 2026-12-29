@@ -64,6 +64,7 @@ class ReportContext:
     inputs: list
     artifact_dir: Path
     retention: object = None
+    groups: dict | None = None
 
 
 def validate_artifacts(directory, declarations, *, max_bytes=None):
@@ -163,7 +164,8 @@ def _run_report(root, item, inputs, values=None, assignments=(), timeout=30, *, 
         if selected.get('VERSION') != metadata['version'] or not callable(selected.get('execute')):
             raise ConfigError('report runtime VERSION or execute differs from contract')
         stage = 'execution'
-        result = selected['execute'](context=ReportContext(effective, documents, artifacts, reader), timeout=timeout)
+        groups = {key: tuple(group['hosts']) for key, group in config.groups.items()}
+        result = selected['execute'](context=ReportContext(effective, documents, artifacts, reader, groups), timeout=timeout)
         stage = 'result_validation'
         if not isinstance(result, dict) or not {'status', 'reason_code', 'message', 'data', 'artifacts'} <= set(result) or set(result) - {'status', 'reason_code', 'message', 'data', 'artifacts', 'assessment'}:
             raise ConfigError('report result requires common result fields plus artifacts')

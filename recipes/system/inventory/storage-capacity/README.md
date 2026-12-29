@@ -100,4 +100,13 @@ are unchanged. Earlier saved results are preserved; no migration or replay occur
 
 `df -Pk` supplies capacity and `df -ki` supplies reported inode counts. The Recipe converts the displayed `vm.swapusage` totals to bytes. The source rounds each value to two decimal places in MiB, so the resulting byte counts are approximate.
 
-*Last modified: 2026-12-28 09:26:20*
+
+
+## Export Findings and SARIF
+
+For an offline assessment of the saved observation, open **SARIF 弱點與維運報告**
+or select `{"recipes":["system/inventory/storage-capacity"]}` as the variables file for
+[Operational Health 0.1.0](../../../feast/report/operational-health/README.md). The collector keeps its original output.
+Review the source time and coverage before using the report. No repeat collection is needed.
+
+*Last modified: 2026-12-29 09:31:07*

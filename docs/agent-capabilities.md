@@ -961,6 +961,14 @@ Reuse checkout module `opsfeast.note_bundles.create/inspect/read_file/export/del
 
 ## OS package security 0.3.0
 
+For [Operational Health 0.1.0](../recipes/feast/report/operational-health/README.md), use
+`python -B tools/opsfeast.py recipes run feast/report/operational-health --profile main --json`
+or open `/sarif`. This writes new reports for retained MySQL replication, disk/RAID,
+filesystem and resource observations without connecting. Use `--vars-file selection.json`
+for hosts, groups, recipes, record_ids, as_of and attention. Inspect gaps and incomplete
+runs separately from violations. Keep original evidence private and never refresh it
+on report-only authorization.
+
 For [Rule, Evaluation and Finding 0.1.0](findings.md), use `from opsfeast import findings, sarif`, `findings.validate(document)` and `sarif.render(document)`. For saved Findings use `python -B -m opsfeast.sarif --input package-security.findings.json --output review.sarif` with a new output path. Exit 0 reports run, finding and incomplete counts. Invalid input or I/O exits 1 with sanitized JSON stderr. Preserve unknown and error coverage, report evidence gaps and keep data local. Only Package Security currently supplies this bundled artifact.
 
 For [SARIF 2.1.0](os-package-security.md#sarif-210), use the saved attachment or convert an existing 0.3.0 report offline with `python -B -m opsfeast.package_security sarif --input package-security.json --output package-security.sarif`. Web offers `/sarif` for files up to 16 MiB. Use a new output path, report incomplete coverage and preserve the source JSON. Do not rerun collection or publish data for a conversion request.

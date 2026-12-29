@@ -1,0 +1,28 @@
+descriptor_version: 0.3.0
+id: operational-health-report
+version: 0.1.0
+execution:
+  version: 0.1.0
+  stages:
+    - id: report
+      executor: python
+author: {name: Bundle, contacts: [Bundle]}
+license: MIT
+title: Operational Health
+description: Assess saved MySQL replication, disk and RAID health, filesystem capacity and resource metrics offline.
+runner: {contract: python-report, version: 0.1.0, entrypoint: main.py}
+inputs:
+  variables:
+    hosts: {type: array, default: []}
+    groups: {type: array, default: []}
+    recipes: {type: array, default: []}
+    record_ids: {type: array, default: []}
+    as_of: {type: string, default: ''}
+    attention: {type: object, default: {}}
+output: {schema_version: 0.1.0}
+dependencies: {controller: [Python 3.11+, PyYAML 6.0.3, OpsFeast Operational Health 0.1.0]}
+permissions: {connections: false, sudo: false}
+side_effects: [Writes local HTML, Markdown, JSON, Findings and SARIF report artifacts]
+verification: {synthetic: tested, ssh: not-applicable}
+
+# Last modified: 2026-12-29 09:31:07

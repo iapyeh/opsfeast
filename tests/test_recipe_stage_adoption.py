@@ -29,7 +29,7 @@ class RecipeStageAdoptionTests(unittest.TestCase):
 
     def test_all_bundled_descriptors_have_valid_stages_and_matching_program_versions(self):
         paths = list(REPOSITORY_RECIPES.rglob('recipe.yaml'))
-        self.assertEqual(len(paths), 28)
+        self.assertEqual(len(paths), 29)
         for path in paths:
             with self.subTest(recipe=str(path.parent)):
                 metadata = read_yaml(path)

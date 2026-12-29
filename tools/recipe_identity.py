@@ -19,6 +19,7 @@ BUNDLED = tuple('system/inventory/'+leaf for leaf in ('hardware','system','netwo
     'system/software/check/package-security',
     'feast/report/package-security',
     'feast/report/execution-summary',
+    'feast/report/operational-health',
     'feast/report/retention-summary',
     'system/access/inventory/ssh-policy',
     'system/account/inventory/sudo-policy',

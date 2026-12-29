@@ -77,7 +77,7 @@ if (settingsPage) {
 }
 const firstUsePage=path==="/setup" || (["/","/login"].includes(path)&&!authState.unavailable&&!authState.configured);
 const publicPage = firstUsePage || path === "/" || path === "/login";
-const title = path === "/sarif" ? "SARIF 弱點報告" : agentGuide ? s.agent : workspacePaths.includes(path) ? workspaceCopy.titles[path] : path === "/" ? s.entry : path === "/login" ? a.loginTitle : settingsPage ? (m.settings.categories[settingsCategory]?.title || m.settings.title) : path === "/hosts" ? s.hosts : s.home;
+const title = path === "/sarif" ? "SARIF 弱點與維運報告" : agentGuide ? s.agent : workspacePaths.includes(path) ? workspaceCopy.titles[path] : path === "/" ? s.entry : path === "/login" ? a.loginTitle : settingsPage ? (m.settings.categories[settingsCategory]?.title || m.settings.title) : path === "/hosts" ? s.hosts : s.home;
 document.documentElement.lang = locale;
 document.title = `${siteName} · ${title}`;
 document.querySelector('link[rel="icon"]').href = siteAssetUrl(site, "logo");
@@ -112,7 +112,7 @@ function profileLabel() {
 function sidebarView() {
   const links = [["home", "/workspace", "home"], ["hosts", "/hosts", "hosts"], ["recipes", "/recipes", "recipes"], ["recipe-plate", "/recipe-plate", "plate"], ["logs", "/logs", "logs"], ["sarif", "/sarif", "sarif"], ["work", "/work", "work"], ["apps", "/apps", "apps"], ["settings", "/settings", "settings"]];
   function nav([id, href, icon]) {
-    const label = id === "sarif" ? "SARIF 弱點報告" : id === "settings" ? m.settings.title : (workspaceCopy.nav[id] || s[id]);
+    const label = id === "sarif" ? "SARIF 弱點與維運報告" : id === "settings" ? m.settings.title : (workspaceCopy.nav[id] || s[id]);
     const active = key === id || id === "recipes" && (path === "/recipes/data" || path === "/retention") || id === "settings" && settingsPage;
     return `<a href="${href}" title="${e(label)}"${active ? ' class="active" aria-current="page"' : ""}>
       <span class="nav-icon">${uiIcon(icon)}</span><span class="sidebar-link-label">${e(label)}</span>

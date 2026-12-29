@@ -37,6 +37,7 @@ GUIDANCE = {
     'system/network/check/port': ('TCP 連通測試', 'network', '由指定主機對明確的位址與 TCP port 連線一次。', '會發出連線；TCP 成功不等於應用健康。'),
     'system/account/check/identity': ('執行身分確認', 'identity', '觀測供應給 recipe 的 session 身分。', '不是帳號清冊；不自行提升權限。'),
     'feast/report/execution-summary': ('執行結果報告', 'reports', '將明確選取的既有結果產生為 HTML／JSON。', '離線報告；需指定已保存結果 JSON，沒有新採集。'),
+    'feast/report/operational-health': ('維運健康報告', 'reports', '離線分析 MySQL 複寫、磁碟與 RAID、檔案系統容量和資源指標。', '使用已保存觀測產生 Findings 與 SARIF，不會連線。'),
     'feast/report/retention-summary': ('保存資料報告', 'reports', '將既有 retention 整理為 Markdown／HTML。', '離線報告；只讀所選資料並產生本機成果，沒有新採集。'),
 }
 

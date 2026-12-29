@@ -6,7 +6,7 @@ External HTTP plans default to human review. See [optional broad approval](conso
 
 For agent-owned Web startup and password management, use [owner controller 0.1.0](agent-owner.md): `python -B -u -m opsfeast.web --agent-control`, then JSON-lines request/admin.password/worker.start/worker.send controls. No token files are generated.
 
-All bundled Recipes now declare [staged execution](staged-recipe-execution.md). Normal recipes run creates the execution/river automatically. The three offline reports use one controller-scoped Python stage with no host selection; their result JSON adds execution_id, execution_status and river, and still rejects --execution-id. Saved inventory and due dispatch retain their existing selectors and scheduling authorization. Changed Recipe versions/fingerprints require review of saved invocations; histories are preserved.
+All bundled Recipes now declare [staged execution](staged-recipe-execution.md). Normal recipes run creates the execution/river automatically. The four offline reports use one controller-scoped Python stage with no host selection; their result JSON adds execution_id, execution_status and river, and still rejects --execution-id. Saved inventory and due dispatch retain their existing selectors and scheduling authorization. Changed Recipe versions/fingerprints require review of saved invocations; histories are preserved.
 
 # Ops command-line reference
 
@@ -1143,6 +1143,14 @@ Use `python -B -m opsfeast.note_bundles --installation PRODUCT --profile NAME --
 
 For [Rule, Evaluation and Finding 0.1.0](findings.md), use `from opsfeast import findings, sarif`, `findings.validate(document)` and `sarif.render(document)`. For saved Findings use `python -B -m opsfeast.sarif --input package-security.findings.json --output review.sarif` with a new output path. Exit 0 reports run, finding and incomplete counts. Invalid input or I/O exits 1 with sanitized JSON stderr. Preserve unknown and error coverage, report evidence gaps and keep data local. Only Package Security currently supplies this bundled artifact.
 
+For [Operational Health 0.1.0](../recipes/feast/report/operational-health/README.md), use
+`python -B tools/opsfeast.py recipes run feast/report/operational-health --profile main --json`
+or open `/sarif`. This writes new reports for retained MySQL replication, disk/RAID,
+filesystem and resource observations without connecting. Use `--vars-file selection.json`
+for hosts, groups, recipes, record_ids, as_of and attention. Inspect gaps and incomplete
+runs separately from violations. Keep original evidence private and never refresh it
+on report-only authorization.
+
 For [SARIF 2.1.0](os-package-security.md#sarif-210), use the saved attachment or convert an existing 0.3.0 report offline with `python -B -m opsfeast.package_security sarif --input package-security.json --output package-security.sarif`. Web offers `/sarif` for files up to 16 MiB. Use a new output path, report incomplete coverage and preserve the source JSON. Do not rerun collection or publish data for a conversion request.
 
 `python -B -m opsfeast.package_security fetch|import|assess` is the JSON module CLI for explicit official-vendor snapshots and offline report generation. Fetch/import require vendor, release and a new output path; import also requires original source URL/retrieval time. Assess requires explicit inventory/advisory files and a new output directory. Exit 0 means generation/acquisition completed, not absence of vulnerabilities; invalid input/I/O returns exit 1 with sanitized JSON stderr. Use `recipes run system/software/inventory/os-packages` for authorized host collection and `recipes run feast/report/package-security --input INVENTORY --input ADVISORIES` for normal report history/artifacts. Read [all arguments, native matching, freshness and limitations](os-package-security.md) before selecting these commands. No new top-level `security` command or automatic feed refresh exists.
@@ -1218,4 +1226,4 @@ Explicit hosts cannot override this restriction. `recipes execution begin`
 checks before creating a river. Check the Profile and narrow the selection
 within authorization before retrying. Keep Agent launch and review steps.
 
-*Last modified: 2026-12-28 15:49:44*
+*Last modified: 2026-12-29 09:31:07*

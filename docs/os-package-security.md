@@ -20,7 +20,7 @@ the meal, offline report Recipe and module `assess` produce both
 The original `package-security.json` remains 0.3.0. Consumers that assume three
 or four files must select by path. Existing saved reports remain unchanged.
 
-In Web, open **SARIF 弱點報告** at `/sarif` and select the JSON file. A saved
+In Web, open **SARIF 弱點與維運報告** at `/sarif` and select the JSON file. A saved
 report also offers direct download or a conversion link for an older report.
 Confirm the default Profile and exact report ID before using that link.
 Web sends the selected bytes to the authenticated local service in memory,
@@ -355,4 +355,4 @@ Read [native vendor security 0.3.0](native-vendor-security.md) for FreeBSD, Prox
 and ESXi acquisition, exact branch matching, API/import examples and coverage limits.
 Report/run outputs are 0.3.0; inventory stays 0.2.0 and vendor snapshots stay 0.1.0.
 
-*Last modified: 2026-12-28 15:49:44*
+*Last modified: 2026-12-29 09:31:07*
