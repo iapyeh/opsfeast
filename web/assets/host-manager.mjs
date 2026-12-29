@@ -229,54 +229,52 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
       const saved=host?.has_proxy_command;
       fields.insertAdjacentHTML('beforeend',`
         <div class="host-proxy">
-          ${saved?`<p>${e(l.proxyLabel)} · ${e(l.proxySaved)}</p>
-            <button type="button" class="button" id="host-proxy-toggle" aria-expanded="false" aria-controls="host-proxy-editor">${e(l.proxyShow)}</button>`:''}
-          <div id="host-proxy-editor" ${saved?'hidden':''}>
-            <label for="host-proxy">${e(l.proxyLabel)}
-              <textarea id="host-proxy" name="proxy_command" rows="4" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="host-proxy-hint host-proxy-status"></textarea>
-            </label>
-          </div>
+          <label for="host-proxy">${e(l.proxyLabel)}
+            <textarea id="host-proxy" name="proxy_command" rows="4" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="host-proxy-hint host-proxy-status"></textarea>
+          </label>
           <p class="field-hint" id="host-proxy-hint">${e(l.proxyHint)} ${saved?e(host.has_proxy_environment?l.proxyEnvironment:l.proxyRemove):''}</p>
           <p id="host-proxy-status" role="status"></p>
+          ${creating?'':`<button type="submit" class="button primary" id="host-proxy-save" aria-describedby="host-backup-note" hidden>${e(l.save)}</button>`}
         </div>`);
-      const box=fields.querySelector('#host-proxy-editor'),input=fields.querySelector('#host-proxy');
+      const input=fields.querySelector('#host-proxy'),save=fields.querySelector('#host-proxy-save');
       const status=fields.querySelector('#host-proxy-status'),via=form.elements.via;
+      let ready=!saved;
       function syncProxy(){
-        const active=box.hidden||!!input.value.trim();
+        const active=!ready||!!input.value.trim();
         if(via)via.disabled=active;
-        input.disabled=box.hidden||!!via?.value;
+        input.disabled=!ready||!!via?.value;
+        if(!ready)return;
         const error=host?.has_proxy_environment&&!active?l.proxyEnvironment:'';
         input.setCustomValidity(error);
         status.textContent=error;
+        if(save)save.hidden=input.value===originalProxy;
       }
       input.oninput=syncProxy;
       if(via)via.onchange=syncProxy;
       syncProxy();
-      if(!saved)return;
-      const toggle=fields.querySelector('#host-proxy-toggle');
-      toggle.onclick=async()=>{
-        if(busy)return;
-        if(box.hidden){
-          toggle.disabled=true;
-          status.textContent=l.loading;
-          try{
-            const result=await request('/api/v1/hosts/proxy-command',{method:'POST',headers:{'Content-Type':'application/json'},
-              body:JSON.stringify({profile,host_id:host.host_id,expected_revision:snapshot.revision})});
-            if(typeof result.proxy_command!=='string')throw new Error();
-            input.value=result.proxy_command;
-            originalProxy=input.value;
-          }catch(error){editorError(status,error,l.proxyReadFailed);return;}
-          finally{toggle.disabled=false;}
-        }else{
-          input.value=originalProxy='';
-          if(via)via.value='';
+      if(saved)loadProxy();
+      async function loadProxy(){
+        status.textContent=l.loading;
+        try{
+          const result=await request('/api/v1/hosts/proxy-command',{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({profile,host_id:host.host_id,expected_revision:snapshot.revision})});
+          if(typeof result.proxy_command!=='string')throw new Error();
+          input.value=result.proxy_command;
+          originalProxy=input.value;
+          ready=true;
+          syncProxy();
+        }catch(error){
+          editorError(status,error,l.proxyReadFailed);
+          if(error.status!==409){
+            const retry=document.createElement('button');
+            retry.type='button';
+            retry.className='button';
+            retry.textContent=l.proxyRetry;
+            retry.onclick=loadProxy;
+            status.append(retry);
+          }
         }
-        box.hidden=!box.hidden;
-        toggle.textContent=box.hidden?l.proxyShow:l.proxyHide;
-        toggle.setAttribute('aria-expanded',String(!box.hidden));
-        syncProxy();refreshActions();
-        if(!box.hidden)input.focus();
-      };
+      }
     }
     function chips(){
       target.querySelector('#host-group-chips').innerHTML=groups.map((group,index)=>`<span class="host-group-chip">${e(group)}<button type="button" data-group-remove="${index}" aria-label="${e(l.groupRemove+' '+group)}" ${group===host?.parent_group?'disabled':''}>×</button></span>`).join('');
@@ -345,12 +343,14 @@ export async function mountHostManager(root,{m,e,search,setBreadcrumb}) {
           if(JSON.stringify(data[key])===JSON.stringify(before[key]))delete data[key];
         }
       }
+      const proxySave=form.querySelector('#host-proxy-save');
+      if(proxySave)proxySave.disabled=true;
       busy=true;target.querySelector('#host-submit').disabled=true;
       const message=target.querySelector('#host-form-status');message.textContent=l.saving;
       try{
         await request('/api/v1/hosts',{method:creating?'POST':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({profile,host_id:hostId,expected_revision:snapshot.revision,changes:data})});
         location.href=hostManagementUrl(profile,hostId,'settings');
-      }catch(error){editorError(message,error);message.focus();busy=false;target.querySelector('#host-submit').disabled=false;}
+      }catch(error){editorError(message,error);message.focus();busy=false;if(proxySave)proxySave.disabled=false;target.querySelector('#host-submit').disabled=false;}
     };
     if(!creating){
       const dialog=target.querySelector('#host-delete-dialog'),confirm=target.querySelector('#host-delete-confirm');

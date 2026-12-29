@@ -425,15 +425,16 @@ arguments and destination. Saving does not run it or prove connectivity.
 
 - For a new explicit SSH connection, enter the complete command. Use concrete
   values as described in [hosts.yaml](hosts-yaml.md). Do not paste YAML keys.
-- For an existing command, **顯示並編輯** loads the private value into the
-  editor. Avoid screen sharing. Hide to discard the command draft, or clear
-  the field and save to remove it. Save becomes available after a change.
-  Leaving a hidden or unchanged command alone preserves it.
-  If the session expires while revealing a proxy or saving host settings,
-  choose **重新登入（新分頁）**. Sign in, then return to the original tab to
-  keep unsaved edits and retry explicitly. Login does not reveal a command or
-  replay a save. If the revision or default Profile changed, reload and review
-  the current settings before editing again.
+- Opening the host settings page automatically loads the saved command into
+  the visible **代理命令** textarea. Avoid screen sharing. Edit the command or
+  clear it to remove it. The **儲存主機設定** button below the changed command
+  saves all pending host form edits, just like the button at the bottom.
+  An unchanged or unreadable command is omitted from the update.
+  If loading fails, the command and jump selector stay disabled. For an
+  expired session, choose **重新登入（新分頁）**, sign in and return to the
+  original tab. Choose **重新讀取代理命令** to retry a failed read or submit
+  the preserved draft again after a failed save. A stale revision requires
+  reloading and reviewing the settings.
 - Select no jump before entering a proxy, or clear the command before choosing
   a jump. Local connections, SSH config aliases and inline jumps do not offer
   this editor. If `proxy_environment` is present, maintain that field in the
@@ -684,4 +685,4 @@ later removed. Viewing history does not verify the host's present health.
 
 The host detail now includes a **主機筆記** tab with real shared profile-local notes, search, add/edit and confirmed delete. See [host notes 0.1.0](host-notes.md) for UUID/source/timestamp, CLI/API, concurrency and merge semantics. These notes are independent of configuration backups and preserved Vault README files.
 
-*Last modified: 2026-12-28 16:14:38*
+*Last modified: 2026-12-29 09:19:14*

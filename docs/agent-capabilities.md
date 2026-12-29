@@ -634,7 +634,7 @@ Checkout readers `recipe_reports.results(..., kind=None)`, `show_result(..., kin
 
 `recipes run` human TTY completion now supplies saved raw paths and successful readable Vault entrypoints after its compact ID table. JSON and pipe contracts remain unchanged. For agent-side composition use the checkout helper `host_vault.result_locations(profile.root, host=HOST_ID, record_id=RETAINED_RECORD_ID)` after checking the publication receipt. It returns existing manifest-owned index/host/current paths, with missing pages omitted; current means latest state. It performs read-only config/retention/manifest access, never rebuilds or connects, and rejects unsafe/symlink paths. Invalid configuration or record lookup can raise ConfigError/OSError; presentation must preserve the original execution outcome. This is a checkout module interface, not a new Core method. Follow [the handoff workflow](../skills/opsfeast-recipes/references/exploration-to-recipe.md#finish-the-user-handoff-not-just-the-program) to apply authorized private settings and provide actual copy/paste commands and result locations.
 
-For [SSH proxy command editing](web-hosts.md#ssh-proxy-commands), use Hosts → Settings or the host settings 0.3.0 update interface with `{"connection":{"proxy_command":"ssh -W app.example:22 jump.example"}}`. Inspect the revision and `has_proxy_command` first. Changes affect dependent hosts. Saving never tests the connection.
+For [SSH proxy command editing](web-hosts.md#ssh-proxy-commands), use Hosts → Settings (automatically displays the private command to the administrator) or the host settings 0.3.0 update interface with `{"connection":{"proxy_command":"ssh -W app.example:22 jump.example"}}`. Inspect the revision and `has_proxy_command` first. Changes affect dependent hosts. Saving never tests the connection.
 
 ## Reuse proxy subprocess environment support
 
@@ -1141,4 +1141,4 @@ exclude these operations. Web, CLI and staged Agent runs use the same exact-ID r
 [CLI failure contract](cli.md#recipe-host-restrictions). No Recipe-side import
 is required. The checkout validator is internal.
 
-*Last modified: 2026-12-28 16:14:38*
+*Last modified: 2026-12-29 09:31:07*

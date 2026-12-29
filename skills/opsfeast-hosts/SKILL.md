@@ -62,7 +62,7 @@ repair historical observations or authorize fresh collection. Partial terminal
 summaries list exact incomplete properties; inspect the printed result ID locally.
 
 
-For [proxy command changes](../../docs/web-hosts.md#ssh-proxy-commands), select the host that owns the proxy. Guide the human to **設定 → 連線設定 → 代理命令 → 顯示並編輯** for private values. The snapshot exposes `has_proxy_command`. Authorized CLI updates take `connection.proxy_command` as a nonblank string or null for removal. Check jump conflicts and the revision. Never echo command contents or connect on configuration authority.
+For [proxy command changes](../../docs/web-hosts.md#ssh-proxy-commands), select the host that owns the proxy. Guide the human to **設定 → 連線設定 → 代理命令**. Opening the settings page displays the saved command automatically. Keep it private. The nearby **儲存主機設定** saves all pending host edits. The snapshot exposes `has_proxy_command`. Authorized CLI updates take `connection.proxy_command` as a nonblank string or null for removal. Check jump conflicts and the revision. Never echo command contents or connect on configuration authority.
 
 If a host editor reports an expired session, direct the human to **重新登入（新分頁）**, then back to the original tab for an explicit retry. A page left open after a Web restart can still show the previous administrator label. Keep private values out of chat. Do not replay a save or run the proxy.
 
@@ -469,4 +469,4 @@ missing/failed/unparsed/ambiguous/stale evidence stays unknown. Inspect stage,
 retention and linked report receipts. No host execution or remediation follows
 from source inspection, download or offline reporting.
 
-*Last modified: 2026-12-28 16:14:38*
+*Last modified: 2026-12-29 09:19:14*

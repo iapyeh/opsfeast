@@ -41,7 +41,7 @@ export default {
  connectionNote:'儲存只會更新本機設定，不會連線或執行代理命令。登入密碼與其他進階設定會保留。',
  editorExpired:'登入已失效，這次操作未完成。請在新分頁登入，再回到此頁重試。',editorLogin:'重新登入（新分頁）',
  proxyReadFailed:'無法讀取代理命令，設定未變更。請確認本機 Web 服務後再試。',
- proxyLabel:'代理命令（proxy_command）',proxyShow:'顯示並編輯',proxySaved:'已設定代理命令，內容可能包含敏感資訊。',proxyHide:'隱藏並放棄命令變更',
+ proxyLabel:'代理命令（proxy_command）',proxyRetry:'重新讀取代理命令',
  proxyHint:'連線時會在本機執行，也會影響經由這台主機的連線。請只填入可信任的完整命令，不會展開 %h 或 %p。跳板主機與代理命令只能擇一。',
  proxyRemove:'清空後儲存即可移除代理命令。',proxyEnvironment:'已設定 proxy_environment，請先在來源檔案移除此設定才能刪除代理命令。',
  proxyInline:'這台主機已在來源檔案中定義內嵌跳板，無法同時設定代理命令。',proxyReload:'請更新 Web 服務並重新載入頁面以編輯代理命令。',
